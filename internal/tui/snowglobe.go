@@ -12,6 +12,13 @@ const (
 	snowglobeHeight = 28
 )
 
+// SnowglobeLines is how many terminal rows RenderSnowglobe draws. Two raster
+// rows share a cell, so a caller budgeting space can ask without rendering.
+const SnowglobeLines = snowglobeHeight / 2
+
+// SnowglobeWidth is how many columns RenderSnowglobe draws.
+const SnowglobeWidth = snowglobeWidth
+
 // snowglobeRaster is a terminal-sized color map derived from the current
 // Basecamp snowglobe mark. Spaces are transparent; digits and A index the
 // glass-blue and mountain-green palette below.
