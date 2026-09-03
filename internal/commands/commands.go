@@ -111,6 +111,7 @@ func CommandCategories() []CommandCategory {
 				{Name: "boost", Category: "communication", Description: "Manage boosts (reactions)", Actions: []string{"list", "show", "create", "update", "delete"}},
 				{Name: "notifications", Category: "communication", Description: "View and manage notifications", Actions: []string{"list", "read", "bubbleups"}},
 				{Name: "inbox", Category: "communication", Description: "Poll addressed items from the account event feed (agents only)"},
+				{Name: "watch", Category: "communication", Description: "Follow your notifications as they arrive"},
 			},
 		},
 		{
