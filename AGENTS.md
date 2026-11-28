@@ -71,8 +71,8 @@ the running connector would hand over now, each byte for byte the line plain `co
 and writes nothing, so a lost line is taken again and two readers get the same one. next and
 pending go over a socket in the state directory (`session-queue/`), because only the running
 connector can say what it would admit now (the hold, a hold's review, served projects and
-`--project`, Pings heard, and the policy fingerprint the verdict was made under:
-`admission.Policy.Fingerprint`); ack writes the ledger directly, as discard does. It is opt-in
+`--project`, Pings heard, and the policy fingerprint the verdict was made under, scoped to the request's own
+bucket: `admission.Policy.Fingerprint`); ack writes the ledger directly, as discard does. It is opt-in
 per start (never kept in runner.json), and refused with `--shadow` or an orchestrator. The
 code is `internal/connector/session_queue.go`, `ledger_session.go` and
 `internal/commands/connect_session_queue.go`; keep the exit codes in `next`'s help stable.

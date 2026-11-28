@@ -86,9 +86,9 @@ type Decision struct {
 	// dispatch and completion until retention drops it, and any move to
 	// blocked or discarded clears it.
 	Snapshot json.RawMessage
-	// PolicyFingerprint is admission.Policy.Fingerprint of the policy the
-	// verdict was made under; empty for a verdict written before the ledger
-	// kept one.
+	// PolicyFingerprint is admission.Policy.Fingerprint, for the record's
+	// bucket, of the policy the verdict was made under; empty for a verdict
+	// written before the ledger kept one.
 	PolicyFingerprint string
 }
 

@@ -16,9 +16,10 @@ import (
 // it would have.
 //
 // policy_fingerprint is the admission.Policy.Fingerprint a verdict was made
-// under, written with every verdict. A request is handed to a session only
-// while the connector would still admit under the same policy: whoever was
-// taken out of a Ping or off the allowlist since is not answered.
+// under, for its bucket, written with every verdict. A request is handed to
+// a session only while the connector would still admit under the same rules
+// for that bucket: whoever was taken out of the Ping or off the allowlist
+// since is not answered, while serving another project changes nothing.
 //
 // session_queued_at is when the request was kept, the queue's order (oldest
 // first, then by id). It stays once the request is acked, so an ack is told

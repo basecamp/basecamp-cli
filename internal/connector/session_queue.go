@@ -186,16 +186,12 @@ func (q *SessionQueue) entries(ctx context.Context, id int64) ([]SessionEntry, e
 		return nil, err
 	}
 	served, servedErr := q.opts.Served()
-	var fingerprint string
-	if servedErr == nil {
-		policy := q.opts.Policy
-		policy.Projects = served
-		fingerprint = policy.Fingerprint()
-	}
+	policy := q.opts.Policy
+	policy.Projects = served
 	out := make([]SessionEntry, 0, len(rows))
 	for _, row := range rows {
 		entry := SessionEntry{EventID: row.record.ID}
-		entry.Withheld = q.withheld(row, held, served, servedErr, fingerprint)
+		entry.Withheld = q.withheld(row, held, policy, servedErr)
 		if entry.Withheld == "" {
 			line, err := q.line(ctx, row.record)
 			switch {
@@ -214,7 +210,7 @@ func (q *SessionQueue) entries(ctx context.Context, id int64) ([]SessionEntry, e
 
 // withheld is why row is not handed over, in the order a person would fix
 // them: the hold, its review, the file, the scope, the policy.
-func (q *SessionQueue) withheld(row sessionRow, held bool, served map[int64]admission.Project, servedErr error, fingerprint string) string {
+func (q *SessionQueue) withheld(row sessionRow, held bool, policy admission.Policy, servedErr error) string {
 	r := row.record
 	switch {
 	case held:
@@ -227,7 +223,7 @@ func (q *SessionQueue) withheld(row sessionRow, held bool, served map[int64]admi
 	// As handoffRecords selects: a served project inside --project, or a
 	// Ping the run hears.
 	ping := admission.IsPingConversation(r.Decision.ConversationKey, r.BucketID)
-	_, isServed := served[r.BucketID]
+	_, isServed := policy.Projects[r.BucketID]
 	inScope := len(q.opts.Buckets) == 0 || slices.Contains(q.opts.Buckets, r.BucketID)
 	switch {
 	case ping && (!q.opts.Pings || len(q.opts.Buckets) > 0):
@@ -236,7 +232,7 @@ func (q *SessionQueue) withheld(row sessionRow, held bool, served map[int64]admi
 		return WithheldNotServed
 	case !ping && !inScope:
 		return WithheldOutOfScope
-	case r.Decision.PolicyFingerprint != fingerprint:
+	case r.Decision.PolicyFingerprint != policy.Fingerprint(r.BucketID):
 		return WithheldPolicyChanged
 	}
 	return ""
