@@ -777,9 +777,11 @@ Status 0 hands you requests (*Start it, and watch its output*). Otherwise:
 
 If its log says `could not get the agent's token yet`, it hasn't stopped:
 Basecamp's token endpoint is limiting it or failing, and it retries on its
-own. Tell the person and leave it running; restarting doesn't help. Arm a
-monitor now; arm the waiter only once the log says `connector: running`,
-since until then nothing answers it.
+own. Tell the person and leave it running; restarting doesn't help. With a
+monitor, arm it now. With the queue, nothing answers the waiter until the log
+says `connector: running`: run one background `until grep -q 'connector:
+running' '<output file>'; do sleep 2; done`, whose exit wakes you, and arm
+the waiter then.
 
 The background task notifies you when the connector exits, and the waiter
 ends with it. Read the end of its output, tell the person what it means, and
@@ -794,8 +796,10 @@ don't go on as if it ran:
   With the queue, if this session has no connector task of its own and
   `basecamp connect pending -P '<profile>'` answers, an earlier session left
   that connector running (a crash does). Ask the person whether another
-  session still works from it; if none does, take it over: arm the waiter
-  and settle what's pending as *After a compaction* says.
+  session still works from it. If none does, stop that connector (SIGINT
+  to the pid the refusal names, `held by pid …`), start your own with the
+  queue, and settle what's pending as *After a compaction* says. The
+  requests it kept stay kept, and the connector you start is yours to stop.
 - **`BASECAMP_TOKEN` is set**: the person unsets it, then you start it again.
 - **Anything else**: show the error, and run `basecamp connect doctor -P
   '<profile>'`. If doctor passes and you didn't stop it yourself, start it
