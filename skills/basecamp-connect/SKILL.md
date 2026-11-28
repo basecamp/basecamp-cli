@@ -791,9 +791,15 @@ don't go on as if it ran:
 - **Already running**: another connector holds the profile's lock in this
   state directory. Don't start a second. An older build holding legacy state
   must be stopped and its existing profile restarted on this build first.
+  With the queue, if this session has no connector task of its own and
+  `basecamp connect pending -P '<profile>'` answers, an earlier session left
+  that connector running (a crash does). Ask the person whether another
+  session still works from it; if none does, take it over: arm the waiter
+  and settle what's pending as *After a compaction* says.
 - **`BASECAMP_TOKEN` is set**: the person unsets it, then you start it again.
 - **Anything else**: show the error, and run `basecamp connect doctor -P
-  '<profile>'`.
+  '<profile>'`. If doctor passes and you didn't stop it yourself, start it
+  again once, as below; if it stops again, tell the person and leave it.
 
 Requests that arrive while it's stopped are not picked up later. Requests it
 kept stay kept. Start it again the way this session started it, as
@@ -827,7 +833,9 @@ hold before you arm the waiter.
 ## Stopping
 
 When the person asks you to stop, or the session is ending, stop the waiter
-and the connector task (TaskStop, or send it SIGINT). There's nothing else to
+and the connector task you started (TaskStop, or send that task's own
+process SIGINT; never a pattern such as `pkill -f`, which reaches other
+sessions' connectors). There's nothing else to
 clean up: no webhooks, nothing public. Subagents already running finish their
 requests and reply. Say that new mentions won't be picked up until it's
 started again.
