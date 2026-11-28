@@ -1,6 +1,7 @@
 package connector
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"os"
@@ -145,4 +146,48 @@ VALUES ('abc', '2026-09-17T11:00:00.000000000Z', 'recording:1', '/work/app', '/w
 	require.True(t, ok)
 	assert.Equal(t, StateBlocked, record.State)
 	assert.False(t, record.Decision.Served)
+}
+
+// migrationsBeforeSessionQueue is the last migration a ledger without the
+// session queue's columns had applied.
+const migrationsBeforeSessionQueue = 16
+
+// A ledger from before the session queue takes its columns, and what it
+// already held keeps working: an admitted record is handed off as before,
+// with no fingerprint and nothing kept for a session.
+func TestTheSessionQueueMigratesALedgerThatPredatesIt(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "state", "connector.db")
+	old := applyMigrationsThrough(t, path, migrationsBeforeSessionQueue)
+	_, err := old.ExecContext(ctx, `
+INSERT INTO events (id, state, lane, event_type, kind, action, bucket_id, creator_id, recording_id, created_at, seen_at, updated_at)
+VALUES (1, 'seen', 'poll', 'comment.created', 'comment_created', 'created', 48699913, 26909558, 10304028972,
+        '2026-09-16T10:00:00.000000000Z', '2026-09-16T10:00:00.000000000Z', '2026-09-16T10:00:00.000000000Z')`)
+	require.NoError(t, err)
+	_, err = old.ExecContext(ctx, `SELECT session_queued_at FROM events`)
+	require.Error(t, err, "the column is the new migration's")
+	require.NoError(t, old.Close())
+
+	ledger := openUpgraded(t, path)
+	r := getRecord(t, ledger, 1)
+	assert.Empty(t, r.Decision.PolicyFingerprint)
+	assert.Nil(t, r.SessionQueuedAt)
+	var index int
+	require.NoError(t, ledger.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'events_session_queue'`).Scan(&index))
+	assert.Equal(t, 1, index)
+
+	_, err = ledger.Admission().Commit(ctx, admittedVerdict(1, r.Revision, "recording:1"))
+	require.NoError(t, err)
+	var out bytes.Buffer
+	require.NoError(t, handOffReady(ctx, handoffOptions(ledger, &out)))
+	assert.Contains(t, out.String(), `"type":"request"`)
+	r = getRecord(t, ledger, 1)
+	assert.Equal(t, ReasonHandedOff, r.Reason)
+	assert.Nil(t, r.SessionQueuedAt, "a printed request was never the queue's")
+
+	// A fresh ledger is at the same schema.
+	fresh := newTestLedger(t)
+	version, err := fresh.SchemaVersion(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, migrationsBeforeSessionQueue+1, version)
 }

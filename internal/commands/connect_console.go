@@ -268,6 +268,11 @@ func readConnectConsoleLedger(ctx context.Context, snap *console.Snapshot, state
 		return
 	}
 	snap.Connector.Hold, snap.Connector.LastChange, snap.Held = status.Hold, status.Connection, status.Held
+	queue := status.SessionQueue
+	if withheld, ok := connectSessionQueueWithheld(ctx, stateDir); ok {
+		queue.On, queue.Withheld = true, &withheld
+	}
+	snap.Connector.SessionQueue = &queue
 	recent, err := ledger.RecentRequests(ctx, connectConsoleRecent)
 	if err != nil {
 		snap.Notes = append(snap.Notes, "The latest requests could not be read: "+setup.ErrorText(err))

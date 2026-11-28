@@ -124,6 +124,10 @@ type Verdict struct {
 	RecordingURL string
 	// Snapshot is set on an admitted verdict only.
 	Snapshot *Snapshot
+	// PolicyFingerprint is Policy.Fingerprint of the policy this decision
+	// ran against, served projects as they were read for it. A request kept
+	// for a session is let through only while the policy still has it.
+	PolicyFingerprint string
 
 	// AskRecordingID is set on an admitted boost the operator gave, on the
 	// agent's own recording: the ask that boost would be the go for, if the
@@ -321,6 +325,7 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 	}
 
 	policy := a.policyNow()
+	v.PolicyFingerprint = policy.Fingerprint()
 	gate := Gate(ev, policy, a.matrix)
 	if gate.Discarded() {
 		if policy.ProjectsUnknown && gate.Reason == ReasonNoRoute {

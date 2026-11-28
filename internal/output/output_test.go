@@ -41,6 +41,9 @@ func TestExitCodeFor(t *testing.T) {
 		// arms must catch them before the shared default flattens them to 7.
 		{CodeValidation, ExitValidation},
 		{CodeLimitExceeded, ExitLimit},
+		// The session queue's two, which its readers act on by status.
+		{CodeSessionQueueNotRunning, 11},
+		{CodeSessionQueueStopped, 12},
 		{"unknown_code", ExitAPI}, // Unknown codes default to ExitAPI
 		{"", ExitAPI},             // Empty code defaults to ExitAPI
 	}

@@ -111,6 +111,9 @@ type Status struct {
 	Indeterminate []IntentStatus   `json:"indeterminate_intents"`
 	Held          []HeldStatus     `json:"held_records"`
 	Dispatches    []DispatchStatus `json:"dispatches"`
+
+	// SessionQueue is the requests kept for a session (--session-queue).
+	SessionQueue SessionQueueStatus `json:"session_queue"`
 }
 
 // ConnectionStatus is the run command's own record of its last run: running
@@ -283,7 +286,7 @@ func (l *Ledger) status(ctx context.Context) (Status, error) {
 		return Status{}, fmt.Errorf("connector: status generation: %w", err)
 	}
 	for _, step := range []func(context.Context, *sql.Tx, *Status) error{
-		statusPositions, statusGaps, statusQueues, statusTasks, statusIntents, statusHeld, statusDispatches,
+		statusPositions, statusGaps, statusQueues, statusTasks, statusIntents, statusHeld, statusDispatches, l.statusSessionQueue,
 	} {
 		if err := step(ctx, tx, &s); err != nil {
 			return Status{}, err
@@ -294,8 +297,8 @@ func (l *Ledger) status(ctx context.Context) (Status, error) {
 
 // Glance is the part of Status that someone watching a connector reads
 // again and again: its own record of itself, its hold, and the records
-// waiting for a person. Each is a read of a row or of the held records
-// alone. Status's counts and diagnostics read the whole of the ledger's
+// waiting for a person, and the session queue's depth. Each is a read of a
+// row, of the held records alone or off an index. Status's counts and diagnostics read the whole of the ledger's
 // history, which only grows, and are for when a person asks.
 func (l *Ledger) Glance(ctx context.Context) (Status, error) {
 	tx, err := l.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -304,7 +307,7 @@ func (l *Ledger) Glance(ctx context.Context) (Status, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	var s Status
-	for _, step := range []func(context.Context, *sql.Tx, *Status) error{statusConnection, statusHold, statusHeld} {
+	for _, step := range []func(context.Context, *sql.Tx, *Status) error{statusConnection, statusHold, statusHeld, l.statusSessionQueue} {
 		if err := step(ctx, tx, &s); err != nil {
 			return Status{}, err
 		}
@@ -452,7 +455,7 @@ func statusQueues(ctx context.Context, tx *sql.Tx, s *Status) error {
 	}
 	return tx.QueryRowContext(ctx, `
 SELECT
-  (SELECT COUNT(*) FROM events WHERE review = 1 AND state IN ('seen', 'blocked', 'dispatched')
+  (SELECT COUNT(*) FROM events WHERE review = 1 AND state IN ('seen', 'blocked', 'dispatched', 'session_pending')
      AND NOT (authorized_at IS NOT NULL AND (state <> 'blocked' OR authorized_at >= blocked_at))),
   (SELECT COUNT(*) FROM events WHERE state = 'blocked' AND authorized_at >= blocked_at),
   (SELECT COUNT(*) FROM events WHERE redispatch_decision IS NOT NULL)`).Scan(&s.Review, &s.AuthorizedBlocked, &s.RedispatchPending)
@@ -656,7 +659,8 @@ FROM task_events WHERE task_id = ? ORDER BY event_id`, taskID)
 }
 
 // UnfinishedFromOthers counts the records not yet finished that someone other
-// than operatorID asked for: admitted, queued, held or dispatched, or blocked
+// than operatorID asked for: admitted, queued, held, dispatched or kept for a
+// session, or blocked
 // after its worker failed to start, by the person admission trusted at the
 // gate (the performer, else the creator). A record only seen, or blocked on
 // any other reason, is judged again under the trust the connector runs with
@@ -666,9 +670,9 @@ func (l *Ledger) UnfinishedFromOthers(ctx context.Context, operatorID int64) (in
 	var n int
 	err := l.db.QueryRowContext(ctx, `
 SELECT COUNT(*) FROM events
-WHERE (state IN (?, ?, ?, ?) OR (state = ? AND reason = ?))
+WHERE (state IN (?, ?, ?, ?, ?) OR (state = ? AND reason = ?))
   AND COALESCE(performed_by_id, creator_id) <> ?`,
-		string(StateAdmitted), string(StateQueued), string(StateHeld), string(StateDispatched),
+		string(StateAdmitted), string(StateQueued), string(StateHeld), string(StateDispatched), string(StateSessionPending),
 		string(StateBlocked), ReasonSpawnFailed, operatorID).Scan(&n)
 	return n, err
 }
@@ -692,7 +696,7 @@ type RequestStatus struct {
 const recentRequestsReach = 10000
 
 // RecentRequests lists the latest requests that passed admission, newest
-// first: those handed to a session, those waiting, held or blocked, those a
+// first: those handed to a session, those waiting (for a session too), held or blocked, those a
 // start found too old to run and those a person closed without running.
 // What admission turned away is not a request and is not listed.
 //
@@ -708,7 +712,7 @@ func (l *Ledger) RecentRequests(ctx context.Context, limit int) ([]RequestStatus
 
 func (l *Ledger) recentRequests(ctx context.Context, limit, reach int) ([]RequestStatus, error) {
 	const columns = `id, event_type, trigger_name, bucket_id, recording_url, state, reason, updated_at`
-	states := []RecordState{StateAdmitted, StateQueued, StateDispatched, StateHeld, StateBlocked, StateCompleted}
+	states := []RecordState{StateAdmitted, StateQueued, StateDispatched, StateHeld, StateBlocked, StateCompleted, StateSessionPending}
 	var query strings.Builder
 	args := make([]any, 0, 2*len(states)+8)
 	query.WriteString(`SELECT ` + columns + ` FROM (`)

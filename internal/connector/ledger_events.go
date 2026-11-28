@@ -43,6 +43,10 @@ type Record struct {
 	// Decision is admission's latest verdict on the record; its zero value
 	// until one is written.
 	Decision Decision
+	// SessionQueuedAt is when a session queue kept the record for a
+	// session. It stays once the session acks it, which is how an ack is
+	// told from a request printed to stdout.
+	SessionQueuedAt *time.Time
 }
 
 // Decision is what admission wrote onto a record with its verdict. The pointer
@@ -82,6 +86,10 @@ type Decision struct {
 	// dispatch and completion until retention drops it, and any move to
 	// blocked or discarded clears it.
 	Snapshot json.RawMessage
+	// PolicyFingerprint is admission.Policy.Fingerprint of the policy the
+	// verdict was made under; empty for a verdict written before the ledger
+	// kept one.
+	PolicyFingerprint string
 }
 
 // EffectivePerformer is the id the performers/exclude_performers filters
@@ -378,10 +386,15 @@ var lifecycle = map[RecordState][]RecordState{
 	// A blocked record's edges back into the working states are for the
 	// lifecycle's own bookkeeping. It returns to work with content only
 	// through a new verdict, because a move to blocked drops the snapshot.
-	StateSeen:     {StateAdmitted, StateQueued, StateBlocked, StateDiscarded},
-	StateAdmitted: {StateQueued, StateDispatched, StateBlocked, StateDiscarded},
-	StateQueued:   {StateDispatched, StateBlocked, StateDiscarded},
-	StateBlocked:  {StateAdmitted, StateQueued, StateDispatched, StateDiscarded},
+	//
+	// A request a session queue keeps (session_pending) is admitted or
+	// queued first, and leaves for discarded alone: the session's ack, or a
+	// person's discard.
+	StateSeen:           {StateAdmitted, StateQueued, StateBlocked, StateDiscarded},
+	StateAdmitted:       {StateQueued, StateDispatched, StateBlocked, StateDiscarded, StateSessionPending},
+	StateQueued:         {StateDispatched, StateBlocked, StateDiscarded, StateSessionPending},
+	StateBlocked:        {StateAdmitted, StateQueued, StateDispatched, StateDiscarded},
+	StateSessionPending: {StateDiscarded},
 	// A dispatched record whose spawn failed before any worker process
 	// existed has its exposure withdrawn (task_events.withdrawn_at) and
 	// returns to admitted; one a worker was handed otherwise leaves only to
@@ -486,7 +499,7 @@ func (l *Ledger) move(ctx context.Context, db dbtx, t transition) (bool, error) 
 		}
 	case StateHeld:
 		// A held record may keep the reason it was blocked on, or none.
-	case StateSeen, StateAdmitted, StateQueued, StateDispatched, StateCompleted:
+	case StateSeen, StateAdmitted, StateQueued, StateDispatched, StateCompleted, StateSessionPending:
 		if t.reason != "" {
 			return false, fmt.Errorf("connector: set state of %d: a %s record takes no reason", t.id, t.state)
 		}
@@ -731,7 +744,7 @@ SELECT id, state, reason, lane, event_type, kind, action, bucket_id, creator_id,
        blocked_at, retry_at, retry_since, next_retry_at,
        trigger_name, acknowledge, conversation_key,
        reply_kind, reply_recording_id, served, class, recording_url,
-       requester_id, snapshot
+       requester_id, snapshot, policy_fingerprint, session_queued_at
 FROM events`
 
 func scanRecords(rows *sql.Rows) ([]Record, error) {
@@ -749,7 +762,7 @@ func scanRecords(rows *sql.Rows) ([]Record, error) {
 			visibleToClients             sql.NullBool
 			decidedAt, blockedAt         sql.NullString
 			retryAt, retrySince          sql.NullString
-			nextRetryAt                  sql.NullString
+			nextRetryAt, sessionQueuedAt sql.NullString
 			acknowledge, served          int
 			snapshot                     []byte
 			d                            = &r.Decision
@@ -760,7 +773,7 @@ func scanRecords(rows *sql.Rows) ([]Record, error) {
 			&updatedAt, &contentDropped, &r.Revision, &decidedAt, &blockedAt,
 			&retryAt, &retrySince, &nextRetryAt, &d.Trigger, &acknowledge, &d.ConversationKey, &d.ReplyKind,
 			&d.ReplyRecordingID, &served, &d.Class, &d.RecordingURL,
-			&d.RequesterID, &snapshot); err != nil {
+			&d.RequesterID, &snapshot, &d.PolicyFingerprint, &sessionQueuedAt); err != nil {
 			return nil, fmt.Errorf("connector: scan event record: %w", err)
 		}
 		r.State = RecordState(state)
@@ -795,7 +808,7 @@ func scanRecords(rows *sql.Rows) ([]Record, error) {
 			raw sql.NullString
 			to  **time.Time
 		}{{decidedAt, &d.DecidedAt}, {blockedAt, &d.BlockedAt}, {retryAt, &d.RetryAt},
-			{retrySince, &d.RetrySince}, {nextRetryAt, &d.NextRetryAt}} {
+			{retrySince, &d.RetrySince}, {nextRetryAt, &d.NextRetryAt}, {sessionQueuedAt, &r.SessionQueuedAt}} {
 			if !stamped.raw.Valid {
 				continue
 			}

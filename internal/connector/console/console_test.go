@@ -639,3 +639,26 @@ func TestWrappingNeverSplitsAFlagOrAPath(t *testing.T) {
 	assert.Equal(t, []string{"abcd", "efgh", "ij k"}, wrap("abcdefghij k", 4), "a word longer than a line is cut")
 	assert.Equal(t, []string{"one", "", "two"}, wrap("one\n\ntwo", 10), "a blank line is kept")
 }
+
+// The session queue shows on the health screen: whether the running
+// connector has it on, how many requests wait and are withheld, and how old
+// the oldest is; and a request waiting for the session says so.
+func TestTheSessionQueueShows(t *testing.T) {
+	snap := running()
+	snap.Runner.Live = false
+	withheld := 1
+	snap.Connector.SessionQueue = &connector.SessionQueueStatus{On: true, Pending: 2, Withheld: &withheld, OldestQueuedAt: before(3 * time.Minute)}
+	m := open(t, snap, Options{}, 140, 50)
+	m, _ = press(t, m, "2")
+	shown := screen(m)
+	assert.Contains(t, shown, "Session queue     On · 2 pending · 1 withheld · the oldest kept 3m ago")
+	assert.Contains(t, shown, "started with --session-queue, so requests are kept")
+
+	snap.Connector.SessionQueue = &connector.SessionQueueStatus{Pending: 2}
+	m = step(t, m, snapshotMsg{snap})
+	assert.Contains(t, screen(m), "Session queue     Off · 2 pending")
+
+	word, tone := outcome(Request{State: "session_pending"})
+	assert.Equal(t, "Waiting for the session", word)
+	assert.Equal(t, toneWait, tone)
+}

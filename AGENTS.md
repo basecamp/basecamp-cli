@@ -59,6 +59,24 @@ picker's `(Global)` row, the prose lists in the installers and the docs are the 
 by hand. `setup <id>` never fabricates an agent's home directory: a skill-only agent that is not
 detected is reported missing, not created.
 
+## The session queue
+
+`basecamp connect -P <profile> --session-queue` keeps each trusted request for a session to
+take when it is ready, instead of printing its `"type":"request"` line: stdout says only
+`{"type":"queued",...}`, and the ledger is the queue. The record waits as `session_pending`,
+through any number of restarts, until the session acks it; no plain or runner start touches it,
+and nothing expires it. `basecamp connect next [--wait] [--except <ids>]` prints the requests
+the running connector would hand over now, each byte for byte the line plain `connect` prints;
+`pending [<id>]` says what is withheld and why; `ack <id>` closes one. Taking a line is a read
+and writes nothing, so a lost line is taken again and two readers get the same one. next and
+pending go over a socket in the state directory (`session-queue/`), because only the running
+connector can say what it would admit now (the hold, a hold's review, served projects and
+`--project`, Pings heard, and the policy fingerprint the verdict was made under:
+`admission.Policy.Fingerprint`); ack writes the ledger directly, as discard does. It is opt-in
+per start (never kept in runner.json), and refused with `--shadow` or an orchestrator. The
+code is `internal/connector/session_queue.go`, `ledger_session.go` and
+`internal/commands/connect_session_queue.go`; keep the exit codes in `next`'s help stable.
+
 ## The connector doing the work itself
 
 `basecamp connect -P <profile>` prints each trusted request for the session that started it,

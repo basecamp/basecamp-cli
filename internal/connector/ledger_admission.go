@@ -172,6 +172,7 @@ func (a Admission) commit(ctx context.Context, v admission.Verdict, state Record
 			{column: "recording_url", value: v.RecordingURL},
 			{column: "requester_id", value: v.RequesterID},
 			{column: "snapshot", value: snapshot},
+			{column: "policy_fingerprint", value: v.PolicyFingerprint},
 		},
 	})
 	if err != nil {

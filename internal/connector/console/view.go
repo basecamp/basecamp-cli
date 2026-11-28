@@ -173,6 +173,8 @@ func outcome(r Request) (string, tone) {
 		return "Closed without running", toneNone
 	case r.State == "held":
 		return "Held for review", toneWait
+	case r.State == string(connector.StateSessionPending):
+		return "Waiting for the session", toneWait
 	case r.State == "blocked":
 		if r.Reason != "" {
 			return "Blocked: " + strings.ReplaceAll(plain(r.Reason), "_", " "), toneWait
@@ -1062,12 +1064,31 @@ func (m model) healthLines(width int) []string {
 				tone = toneWait
 			}
 			m.check(&lines, tone, "Orchestrator", message, "", width)
+		case snap.handsOff() && c.SessionQueue != nil && c.SessionQueue.On:
+			m.check(&lines, toneNone, "Orchestrator", "None: it was started with --session-queue, so requests are kept for a coding agent session to take with basecamp connect next, and no worker is started here.",
+				"To have it do the work, stop it and start it with --run or --orchestrator.", width)
 		case snap.handsOff():
 			m.check(&lines, toneNone, "Orchestrator", "None: it was started without one, so requests are printed for the coding agent session that started it and no worker is started here.",
 				"To have it do the work, stop it and start it with --run or --orchestrator.", width)
 		default:
 			m.check(&lines, toneBusy, "Orchestrator", "Not answering yet.", "", width)
 		}
+	}
+	if q := c.SessionQueue; q != nil && (q.On || q.Pending > 0) {
+		tone, message, hint := toneGood, "On", ""
+		if !q.On {
+			tone, message = toneWait, "Off"
+			hint = "Requests kept for a session wait for a connector started with --session-queue: basecamp connect -P " + richtext.ShellQuote(snap.Profile) + " --session-queue"
+		}
+		message += " · " + strconv.Itoa(q.Pending) + " pending"
+		if q.Withheld != nil && *q.Withheld > 0 {
+			tone = toneWait
+			message += " · " + strconv.Itoa(*q.Withheld) + " withheld"
+		}
+		if q.OldestQueuedAt != nil {
+			message += " · the oldest kept " + ago(*q.OldestQueuedAt, now)
+		}
+		m.check(&lines, tone, "Session queue", message, hint, width)
 	}
 	if r := snap.Runner; r != nil && r.ConfigError != "" {
 		m.check(&lines, toneBad, "runner.json", "It cannot be read as written, so no agent is started: "+plain(r.ConfigError), "", width)
