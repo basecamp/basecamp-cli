@@ -83,10 +83,12 @@ What a start names is kept for the profile, so the next one is --run. Plain
 basecamp connect, with none of these, still only prints requests.
 
 With --session-queue the connector keeps each trusted request for a session
-to take when it is ready, instead of printing it: stdout says only
-{"type":"queued","event_id":N,"recording_id":M}, and the request waits in the
-ledger, through restarts, until the session acks it. It is for this start
-alone, and runs neither with --shadow nor with an orchestrator.
+to take when it is ready, instead of printing it: where the "type":"request"
+line would be, stdout says only {"type":"queued","event_id":N,"recording_id":M},
+and the request waits in the ledger, through restarts, until the session acks
+it. The other lines on stdout (each event taken in, and the verdict on it)
+are written as before. It is for this start alone, and runs neither with
+--shadow nor with an orchestrator.
 
   basecamp connect next --wait        wait for requests, and print them
   basecamp connect pending [<id>]     what the queue holds, or one request

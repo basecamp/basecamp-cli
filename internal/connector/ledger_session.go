@@ -210,6 +210,12 @@ func (l *Ledger) sessionRows(ctx context.Context, id int64) ([]sessionRow, bool,
 			}
 			tags = append(tags, t)
 		}
+		// An iteration that failed part-way ends as one that finished:
+		// a queue read short would be answered as the whole of it.
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return err
+		}
 		if err := rows.Close(); err != nil {
 			return err
 		}
@@ -237,10 +243,15 @@ func (l *Ledger) sessionRows(ctx context.Context, id int64) ([]sessionRow, bool,
 // SessionQueueStatus is the session queue as status shows it: counts and
 // times, no content.
 type SessionQueueStatus struct {
-	// On says the profile's running connector answers as a session queue.
-	// The ledger read leaves it, and Withheld, for the caller: only the
-	// running connector can say which of its requests it would hand over.
-	On bool `json:"on"`
+	// On says the profile's running connector answers as a session queue,
+	// and Unknown that whether one does cannot be told: something is at the
+	// queue's socket and did not answer, in time or at all (ProbeError says
+	// how). The ledger read leaves them, and Withheld, for the caller: only
+	// the running connector can say which of its requests it would hand
+	// over.
+	On         bool   `json:"on"`
+	Unknown    bool   `json:"unknown,omitempty"`
+	ProbeError string `json:"probe_error,omitempty"`
 	// Pending counts the requests kept for a session and not acked.
 	Pending int `json:"pending"`
 	// Withheld counts the pending ones the running connector would not hand
@@ -252,20 +263,38 @@ type SessionQueueStatus struct {
 	OldestAgeSeconds int64      `json:"oldest_age_seconds,omitempty"`
 }
 
-// statusSessionQueue reads the session queue's depth off its index.
+// statusSessionQueue reads the session queue's depth off its index. A
+// ledger with nothing pending leaves Status.SessionQueue nil, so a profile
+// that never ran the queue reads as it always has.
 func (l *Ledger) statusSessionQueue(ctx context.Context, tx *sql.Tx, s *Status) error {
-	var oldest sql.NullString
+	var (
+		pending int
+		oldest  sql.NullString
+	)
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), MIN(session_queued_at) FROM events WHERE state = ?`, string(StateSessionPending)).
-		Scan(&s.SessionQueue.Pending, &oldest); err != nil {
+		Scan(&pending, &oldest); err != nil {
 		return fmt.Errorf("connector: status session queue: %w", err)
 	}
+	if pending == 0 {
+		return nil
+	}
+	q := &SessionQueueStatus{Pending: pending}
 	if oldest.Valid {
 		at, err := parseStamp(oldest.String)
 		if err != nil {
 			return err
 		}
-		s.SessionQueue.OldestQueuedAt = &at
-		s.SessionQueue.OldestAgeSeconds = int64(max(l.now().Sub(at), 0) / time.Second)
+		q.SetOldest(&at, l.now())
 	}
+	s.SessionQueue = q
 	return nil
+}
+
+// SetOldest says when the oldest pending request was kept, and how long
+// before now that was.
+func (q *SessionQueueStatus) SetOldest(at *time.Time, now time.Time) {
+	q.OldestQueuedAt, q.OldestAgeSeconds = at, 0
+	if at != nil {
+		q.OldestAgeSeconds = int64(max(now.Sub(*at), 0) / time.Second)
+	}
 }

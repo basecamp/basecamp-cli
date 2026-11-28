@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -193,7 +194,13 @@ var ErrNoListener = errors.New("nothing is listening on the connector's socket")
 
 // Dial connects to the socket at path (SocketPath), as Call does. A socket
 // is only as trustworthy as the directory it is in: one another user could
-// have put there is not dialed. Nothing listening is ErrNoListener.
+// have put there is not dialed.
+//
+// Nothing listening is ErrNoListener: no directory, no socket in it, or a
+// socket an earlier run left that refuses the call. Any other failure to
+// connect (no descriptors left, a socket this user cannot open) is returned
+// as the *net.OpError it is, since it says nothing about whether a
+// connector runs.
 func Dial(ctx context.Context, path string) (net.Conn, error) {
 	switch err := checkSocketDir(filepath.Dir(path)); {
 	case errors.Is(err, os.ErrNotExist):
@@ -203,10 +210,13 @@ func Dial(ctx context.Context, path string) (net.Conn, error) {
 	}
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "unix", path)
-	if err != nil {
+	switch {
+	case err == nil:
+		return conn, nil
+	case errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ECONNREFUSED):
 		return nil, fmt.Errorf("%w (%w)", ErrNoListener, err)
 	}
-	return conn, nil
+	return nil, err
 }
 
 // listen opens the socket. A socket file an earlier run left is removed
@@ -383,7 +393,10 @@ var ErrNotRunning = errors.New("no connector is running with an orchestrator for
 // orchestrator's turn.
 func Call(ctx context.Context, path string, req Request, timeout time.Duration) (Response, error) {
 	conn, err := Dial(ctx, path)
-	if errors.Is(err, ErrNoListener) {
+	// The runner has always read every failure to connect as no runner,
+	// whatever it was; only a directory it will not trust is told apart.
+	var dialErr *net.OpError
+	if errors.Is(err, ErrNoListener) || errors.As(err, &dialErr) {
 		return Response{}, fmt.Errorf("%w (%w)", ErrNotRunning, err)
 	}
 	if err != nil {

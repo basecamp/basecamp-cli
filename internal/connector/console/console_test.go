@@ -654,9 +654,24 @@ func TestTheSessionQueueShows(t *testing.T) {
 	assert.Contains(t, shown, "Session queue     On · 2 pending · 1 withheld · the oldest kept 3m ago")
 	assert.Contains(t, shown, "started with --session-queue, so requests are kept")
 
+	// Working now names the reader the queue keeps requests for; a plain
+	// connector's words are as they were.
+	m, _ = press(t, m, "1")
+	working := strings.Join(strings.Fields(screen(m)), " ")
+	assert.Contains(t, working, "it keeps each request for a coding agent session to take with basecamp connect next")
+	assert.NotContains(t, working, "it prints each request")
+
 	snap.Connector.SessionQueue = &connector.SessionQueueStatus{Pending: 2}
 	m = step(t, m, snapshotMsg{snap})
+	assert.Contains(t, strings.Join(strings.Fields(screen(m)), " "),
+		"it prints each request for the coding agent session that started it, and a request is worked on only if such a session is reading them")
+	m, _ = press(t, m, "2")
 	assert.Contains(t, screen(m), "Session queue     Off · 2 pending")
+
+	// A probe that did not answer is unknown, never off.
+	snap.Connector.SessionQueue = &connector.SessionQueueStatus{Unknown: true, ProbeError: "context deadline exceeded", Pending: 2}
+	m = step(t, m, snapshotMsg{snap})
+	assert.Contains(t, screen(m), "Session queue     Unknown: its socket did not answer (context deadline exceeded) · 2 pending")
 
 	word, tone := outcome(Request{State: "session_pending"})
 	assert.Equal(t, "Waiting for the session", word)

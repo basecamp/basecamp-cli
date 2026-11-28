@@ -3,7 +3,6 @@ package commands
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -88,7 +87,7 @@ stdout whatever the output format.
 ` + connectSessionQueueExits,
 		Example: `  basecamp connect next -P agent --wait
   basecamp connect next -P agent --wait --except 9876543210,9876543211`,
-		Args: cobra.NoArgs,
+		Args: connectSessionQueueNoArgs,
 		Annotations: map[string]string{
 			"agent_notes": "stdout is NDJSON request lines, exactly as plain basecamp connect writes them; errors on stderr; the exit status says why it stopped.",
 			"stdout_wire": "connect",
@@ -108,6 +107,17 @@ stdout whatever the output format.
 	cmd.Flags().BoolVar(&wait, "wait", false, "Wait until there is at least one request to print")
 	cmd.Flags().Var(&except, "except", "Leave out these event ids, the requests this session already holds (repeatable, or comma-separated)")
 	return cmd
+}
+
+// connectSessionQueueNoArgs refuses any argument as the usage error the
+// help's exit status promises. cobra.NoArgs says "unknown command", which
+// the CLI does not read as one.
+func connectSessionQueueNoArgs(cmd *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return output.ErrUsageHint(fmt.Sprintf("%s takes no arguments, and was given %q", cmd.CommandPath(), args[0]),
+			"Run: "+cmd.CommandPath()+" --help")
+	}
+	return nil
 }
 
 func newConnectPendingCmd() *cobra.Command {
@@ -276,23 +286,39 @@ func callConnectSessionQueue(ctx context.Context, stateDir string, req connector
 	return connector.CallSessionQueue(ctx, conn, req)
 }
 
-// connectSessionQueueWithheld asks the running connector's session queue,
-// briefly, how many of its requests it withholds. ok is false when no
-// connector with the queue answers.
-func connectSessionQueueWithheld(ctx context.Context, stateDir string) (withheld int, ok bool) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+// connectSessionQueueProbeTimeout is how long status and the console wait
+// for the running connector to count its queue.
+const connectSessionQueueProbeTimeout = 2 * time.Second
+
+// probeConnectSessionQueue asks the profile's running connector, briefly,
+// for its session queue's counts, and says what status shows of the queue
+// given what the ledger read (queue, nil when nothing is pending). Nothing
+// listening is off: the ledger's read as it is. An answer is on, with the
+// connector's own counts. Anything else, a call that failed or did not
+// answer in time, is unknown and never off: something holds the queue's
+// socket. The result is nil when there is nothing to show: off, and
+// nothing pending.
+func probeConnectSessionQueue(ctx context.Context, stateDir string, queue *connector.SessionQueueStatus) *connector.SessionQueueStatus {
+	ctx, cancel := context.WithTimeout(ctx, connectSessionQueueProbeTimeout)
 	defer cancel()
-	resp, err := callConnectSessionQueue(ctx, stateDir, connector.SessionRequest{Op: connector.SessionOpPending})
-	if err != nil || resp.Stopped {
-		return 0, false
+	resp, err := callConnectSessionQueue(ctx, stateDir, connector.SessionRequest{Op: connector.SessionOpCounts})
+	if errors.Is(err, runner.ErrNoListener) {
+		return queue
 	}
-	for _, line := range resp.Lines {
-		var kind struct {
-			Type string `json:"type"`
-		}
-		if json.Unmarshal([]byte(line), &kind) == nil && kind.Type == "withheld" {
-			withheld++
-		}
+	if queue == nil {
+		queue = &connector.SessionQueueStatus{}
 	}
-	return withheld, true
+	switch {
+	case err != nil:
+		queue.Unknown, queue.ProbeError = true, err.Error()
+	case resp.Stopped:
+		queue.Unknown, queue.ProbeError = true, "the connector closed the call without answering"
+	case resp.Counts == nil:
+		queue.Unknown, queue.ProbeError = true, "the connector answered without its counts"
+	default:
+		counts := *resp.Counts
+		queue.On, queue.Pending, queue.Withheld = true, counts.Pending, &counts.Withheld
+		queue.SetOldest(counts.OldestQueuedAt, time.Now())
+	}
+	return queue
 }

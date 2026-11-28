@@ -3,6 +3,8 @@ package commands
 import (
 	"context"
 	"encoding/json"
+	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -16,6 +18,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/connector"
 	"github.com/basecamp/basecamp-cli/internal/connector/admission"
 	"github.com/basecamp/basecamp-cli/internal/connector/ndjson"
+	"github.com/basecamp/basecamp-cli/internal/connector/runner"
 	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
@@ -232,6 +235,46 @@ func TestTheSessionQueuesCommandsSayWhyThereIsNoAnswer(t *testing.T) {
 	assert.Equal(t, output.CodeUsage, usageError(t, err).Code)
 }
 
+// sessionQueueStatus is what status --json says of the session queue, nil
+// when it says nothing.
+func (f *sessionQueueFixture) sessionQueueStatus(t *testing.T) *connector.SessionQueueStatus {
+	t.Helper()
+	out, err := f.run(t, output.FormatJSON, "status")
+	require.NoError(t, err, out)
+	var envelope struct {
+		Data connectStatusReport `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &envelope), out)
+	return envelope.Data.Status.SessionQueue
+}
+
+// A profile that never ran the queue, and has nothing kept, reads in status
+// as it did before there was one: no session_queue object, and nothing of
+// the queue in the styled view.
+func TestStatusSaysNothingOfAQueueThatNeverRan(t *testing.T) {
+	f := newSessionQueueFixture(t)
+	admitInto(t, f.ledger, f.policy, f.file.Projects, 1)
+	handOffUntilDone(t, f.ledger, f, nil, 1)
+
+	out, err := f.run(t, output.FormatJSON, "status")
+	require.NoError(t, err, out)
+	var envelope struct {
+		Data struct {
+			Status map[string]json.RawMessage `json:"status"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &envelope), out)
+	require.NotEmpty(t, envelope.Data.Status)
+	assert.NotContains(t, envelope.Data.Status, "session_queue")
+	assert.NotContains(t, out, "session_pending")
+
+	out, err = f.run(t, output.FormatStyled, "status")
+	require.NoError(t, err)
+	assert.Contains(t, out, "Queues")
+	assert.NotContains(t, out, "session_pending")
+	assert.NotContains(t, out, "Session queue")
+}
+
 // Status says whether the running connector has the queue on, how many
 // requests it keeps and withholds, and how old the oldest is.
 func TestStatusShowsTheSessionQueue(t *testing.T) {
@@ -242,16 +285,13 @@ func TestStatusShowsTheSessionQueue(t *testing.T) {
 	require.NoError(t, err)
 
 	status := func() connector.SessionQueueStatus {
-		out, err := f.run(t, output.FormatJSON, "status")
-		require.NoError(t, err, out)
-		var envelope struct {
-			Data connectStatusReport `json:"data"`
-		}
-		require.NoError(t, json.Unmarshal([]byte(out), &envelope), out)
-		return envelope.Data.Status.SessionQueue
+		q := f.sessionQueueStatus(t)
+		require.NotNil(t, q, "a request is kept")
+		return *q
 	}
 	q := status()
 	assert.False(t, q.On)
+	assert.False(t, q.Unknown)
 	assert.Equal(t, 1, q.Pending)
 	assert.Nil(t, q.Withheld, "only a running connector can say")
 	require.NotNil(t, q.OldestQueuedAt)
@@ -266,4 +306,87 @@ func TestStatusShowsTheSessionQueue(t *testing.T) {
 	out, err := f.run(t, output.FormatStyled, "status")
 	require.NoError(t, err)
 	assert.Contains(t, out, "Session queue  on: 1 pending, 1 withheld, the oldest kept")
+	assert.Contains(t, out, "session_pending 1")
+}
+
+// A connector running the queue with nothing kept shows it on; one whose
+// socket does not answer, or cannot be called, is unknown, never off.
+func TestStatusTellsAQueueThatDoesNotAnswerFromOneThatIsOff(t *testing.T) {
+	f := newSessionQueueFixture(t)
+	assert.Nil(t, f.sessionQueueStatus(t), "nothing kept, nothing running")
+
+	f.serve(t)
+	q := f.sessionQueueStatus(t)
+	require.NotNil(t, q, "on with nothing kept")
+	assert.True(t, q.On)
+	assert.Zero(t, q.Pending)
+	require.NotNil(t, q.Withheld)
+	f.stop()
+
+	// Something holds the socket and never answers: the probe times out.
+	dir, err := connectStatePath("agent", f.file, false)
+	require.NoError(t, err)
+	listener, err := listenConnectSessionQueue(context.Background(), dir)
+	require.NoError(t, err)
+	var (
+		mu    sync.Mutex
+		calls []net.Conn
+	)
+	t.Cleanup(func() {
+		_ = listener.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		for _, conn := range calls {
+			_ = conn.Close()
+		}
+	})
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			calls = append(calls, conn) // held open, unanswered
+			mu.Unlock()
+		}
+	}()
+	q = f.sessionQueueStatus(t)
+	require.NotNil(t, q)
+	assert.False(t, q.On)
+	assert.True(t, q.Unknown)
+	assert.Contains(t, q.ProbeError, "deadline exceeded")
+	out, err := f.run(t, output.FormatStyled, "status")
+	require.NoError(t, err)
+	assert.Contains(t, out, "Session queue  unknown (the connector's socket did not answer: ")
+	assert.NotContains(t, out, "Session queue  off")
+}
+
+// A socket that cannot be called for a reason other than nobody listening
+// is that error, not exit 11: telling the person to start a connector that
+// may well be running would send them the wrong way. Status reads it as
+// unknown.
+func TestASocketThatCannotBeCalledIsNotANoConnector(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root opens any socket")
+	}
+	f := newSessionQueueFixture(t)
+	f.serve(t)
+	dir, err := connectStatePath("agent", f.file, false)
+	require.NoError(t, err)
+	socket := runner.SocketPath(connectSessionQueueDir(dir))
+	require.NoError(t, os.Chmod(socket, 0o000))
+	t.Cleanup(func() { _ = os.Chmod(socket, 0o600) })
+
+	_, err = f.run(t, output.FormatJSON, "next")
+	require.Error(t, err)
+	e := output.AsError(err)
+	assert.NotEqual(t, output.CodeSessionQueueNotRunning, e.Code)
+	assert.NotEqual(t, 11, output.ExitCodeFor(e.Code))
+	assert.Contains(t, e.Message, "permission denied")
+
+	q := f.sessionQueueStatus(t)
+	require.NotNil(t, q)
+	assert.True(t, q.Unknown)
+	assert.False(t, q.On)
 }

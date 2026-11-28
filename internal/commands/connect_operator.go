@@ -438,10 +438,7 @@ func runConnectStatus(cmd *cobra.Command, shadow bool) error {
 	}
 	if !shadow {
 		// Only the running connector can say what it would hand a session.
-		if withheld, ok := connectSessionQueueWithheld(cmd.Context(), dir); ok {
-			report := &status.SessionQueue
-			report.On, report.Withheld = true, &withheld
-		}
+		status.SessionQueue = probeConnectSessionQueue(cmd.Context(), dir, status.SessionQueue)
 	}
 	report := connectStatusReport{Profile: p.name, Shadow: shadow, Status: status}
 	if p.broken() {
@@ -558,15 +555,21 @@ func renderConnectStatus(w io.Writer, r connectStatusReport) {
 	}
 
 	fmt.Fprintf(w, "\n  Queues        ")
-	for _, state := range []string{"seen", "admitted", "queued", "blocked", "dispatched", "held", "session_pending"} {
+	states := []string{"seen", "admitted", "queued", "blocked", "dispatched", "held"}
+	if s.SessionQueue != nil {
+		// Only where the queue runs or holds something: a profile that never
+		// ran it reads as it always has.
+		states = append(states, "session_pending")
+	}
+	for _, state := range states {
 		fmt.Fprintf(w, " %s %d", state, s.Queues[state])
 	}
 	fmt.Fprintln(w)
 	for reason, n := range s.Blocked {
 		fmt.Fprintf(w, "  Blocked        %s: %d\n", clean(reason), n)
 	}
-	if q := s.SessionQueue; q.On || q.Pending > 0 {
-		fmt.Fprintf(w, "  Session queue  %s\n", connectSessionQueueWords(q))
+	if q := s.SessionQueue; q != nil {
+		fmt.Fprintf(w, "  Session queue  %s\n", connectSessionQueueWords(*q))
 	}
 	if s.Review > 0 || s.AuthorizedBlocked > 0 || s.RedispatchPending > 0 {
 		fmt.Fprintf(w, "  Review         %d tagged, %d authorized and blocked, %d redispatches waiting for their task\n", s.Review, s.AuthorizedBlocked, s.RedispatchPending)
@@ -612,8 +615,11 @@ func (r connectStatusReport) name() string { return r.Profile }
 // connectSessionQueueWords is the session queue as a person reads it.
 func connectSessionQueueWords(q connector.SessionQueueStatus) string {
 	words := "off"
-	if q.On {
+	switch {
+	case q.On:
 		words = "on"
+	case q.Unknown:
+		words = "unknown (the connector's socket did not answer: " + q.ProbeError + ")"
 	}
 	words += fmt.Sprintf(": %d pending", q.Pending)
 	if q.Withheld != nil {
@@ -622,7 +628,7 @@ func connectSessionQueueWords(q connector.SessionQueueStatus) string {
 	if q.OldestQueuedAt != nil {
 		words += fmt.Sprintf(", the oldest kept %s ago", (time.Duration(q.OldestAgeSeconds) * time.Second).String())
 	}
-	if !q.On && q.Pending > 0 {
+	if !q.On && !q.Unknown && q.Pending > 0 {
 		words += "; they wait for a connector started with --session-queue"
 	}
 	return words

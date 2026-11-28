@@ -109,7 +109,8 @@ type SessionQueue struct {
 	mu sync.Mutex
 	// changed is closed, and replaced, whenever the queue keeps a request.
 	changed chan struct{}
-	// waiting counts next calls waiting, for a test to see one end.
+	// waiting counts next calls blocked waiting for a change, for a test to
+	// see one begin and end.
 	waiting atomic.Int64
 }
 
@@ -185,13 +186,11 @@ func (q *SessionQueue) entries(ctx context.Context, id int64) ([]SessionEntry, e
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	served, servedErr := q.opts.Served()
-	policy := q.opts.Policy
-	policy.Projects = served
+	policy := q.policyNow()
 	out := make([]SessionEntry, 0, len(rows))
 	for _, row := range rows {
 		entry := SessionEntry{EventID: row.record.ID}
-		entry.Withheld = q.withheld(row, held, policy, servedErr)
+		entry.Withheld = q.withheld(row, held, policy)
 		if entry.Withheld == "" {
 			line, err := q.line(ctx, row.record)
 			switch {
@@ -208,16 +207,30 @@ func (q *SessionQueue) entries(ctx context.Context, id int64) ([]SessionEntry, e
 	return out, nil
 }
 
+// policyNow is the policy the connector would admit under now, as the
+// admitter reads it: the run's, with the served projects as they are now,
+// or marked unknown when they cannot be read.
+func (q *SessionQueue) policyNow() admission.Policy {
+	policy := q.opts.Policy
+	served, err := q.opts.Served()
+	if err != nil {
+		policy.Projects, policy.ProjectsUnknown = nil, true
+		return policy
+	}
+	policy.Projects = served
+	return policy
+}
+
 // withheld is why row is not handed over, in the order a person would fix
 // them: the hold, its review, the file, the scope, the policy.
-func (q *SessionQueue) withheld(row sessionRow, held bool, policy admission.Policy, servedErr error) string {
+func (q *SessionQueue) withheld(row sessionRow, held bool, policy admission.Policy) string {
 	r := row.record
 	switch {
 	case held:
 		return WithheldHeld
 	case row.review && !row.authorized:
 		return WithheldReview
-	case servedErr != nil:
+	case policy.ProjectsUnknown:
 		return WithheldProjectsUnreadable
 	}
 	// As handoffRecords selects: a served project inside --project, or a
@@ -262,10 +275,6 @@ func (q *SessionQueue) line(ctx context.Context, record Record) ([]byte, error) 
 // least one, looking again whenever a request is kept and every Interval,
 // or ctx's error when ctx ends first. It writes nothing.
 func (q *SessionQueue) Next(ctx context.Context, wait bool, except []int64) ([]SessionEntry, error) {
-	if wait {
-		q.waiting.Add(1)
-		defer q.waiting.Add(-1)
-	}
 	tick := time.NewTicker(q.opts.Interval)
 	defer tick.Stop()
 	for {
@@ -282,13 +291,53 @@ func (q *SessionQueue) Next(ctx context.Context, wait bool, except []int64) ([]S
 		if len(entries) > 0 || !wait {
 			return entries, nil
 		}
+		q.waiting.Add(1)
 		select {
 		case <-ctx.Done():
+			q.waiting.Add(-1)
 			return nil, ctx.Err()
 		case <-changed:
 		case <-tick.C:
 		}
+		q.waiting.Add(-1)
 	}
+}
+
+// SessionCounts is the queue as status shows it: how many requests it
+// holds, how many of those it would withhold now, and when the oldest was
+// kept. It carries nothing of what any request says.
+type SessionCounts struct {
+	Pending  int `json:"pending"`
+	Withheld int `json:"withheld"`
+	// OldestQueuedAt is when the oldest pending request was kept; nil when
+	// none is.
+	OldestQueuedAt *time.Time `json:"oldest_queued_at,omitempty"`
+}
+
+// Counts is the queue's depth and what it withholds, decided as Pending
+// decides it, without reading anything a request line needs beyond the
+// record itself.
+func (q *SessionQueue) Counts(ctx context.Context) (SessionCounts, error) {
+	rows, held, err := q.opts.Ledger.sessionRows(ctx, 0)
+	if err != nil || len(rows) == 0 {
+		return SessionCounts{}, err
+	}
+	policy := q.policyNow()
+	out := SessionCounts{Pending: len(rows), OldestQueuedAt: rows[0].record.SessionQueuedAt}
+	for _, row := range rows {
+		reason := q.withheld(row, held, policy)
+		if reason == "" {
+			// A record with no line is withheld as unreadable, as line finds;
+			// whether it holds a go changes the line, not whether there is one.
+			if _, err := handoffLine(row.record, q.opts.AgentID, false); err != nil {
+				reason = WithheldUnreadable
+			}
+		}
+		if reason != "" {
+			out.Withheld++
+		}
+	}
+	return out, nil
 }
 
 // Entry is one event's line for pending <id>: its request line or why it is
@@ -330,6 +379,9 @@ func (e SessionEntry) Encode() ([]byte, error) {
 const (
 	SessionOpNext    = "next"
 	SessionOpPending = "pending"
+	// SessionOpCounts answers with SessionCounts and no lines: what status
+	// and the console show.
+	SessionOpCounts = "counts"
 )
 
 // SessionRequest is one call on the session queue's socket.
@@ -349,6 +401,8 @@ type SessionResponse struct {
 	// Lines are the lines to print, each exactly as encoded, without its
 	// newline. A string keeps each byte for byte through this response.
 	Lines []string `json:"lines,omitempty"`
+	// Counts answers SessionOpCounts.
+	Counts *SessionCounts `json:"counts,omitempty"`
 }
 
 // sessionRequestTimeout bounds how long a caller has to send its request,
@@ -396,12 +450,26 @@ func (q *SessionQueue) answer(ctx context.Context, conn net.Conn) {
 	defer cancel()
 	var req SessionRequest
 	_ = conn.SetReadDeadline(time.Now().Add(sessionRequestTimeout))
+	// The connector stopping cuts short a request still being read, so a
+	// caller that sent half of one does not hold the stop up until the
+	// timeout. A request read whole is answered: a wait is told it stopped.
+	interrupt := context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Now()) })
 	dec := json.NewDecoder(io.LimitReader(conn, maxSessionRequest))
-	if err := dec.Decode(&req); err != nil {
+	err := dec.Decode(&req)
+	interrupted := !interrupt()
+	switch {
+	case err != nil && ctx.Err() != nil:
+		q.reply(conn, SessionResponse{Stopped: true, Error: "the connector stopped"})
+		return
+	case err != nil:
 		q.reply(conn, SessionResponse{Error: "the request could not be read: " + err.Error()})
 		return
 	}
-	_ = conn.SetReadDeadline(time.Time{})
+	if !interrupted {
+		// Interrupted, the deadline stays past: the read below ends at once,
+		// and with it the call, which the stop ends anyway.
+		_ = conn.SetReadDeadline(time.Time{})
+	}
 	// A caller sends nothing after its request, so a read that ends is the
 	// caller gone. Whatever it does send is ignored.
 	go func() {
@@ -460,6 +528,12 @@ func (q *SessionQueue) handle(ctx context.Context, req SessionRequest) SessionRe
 			}
 			lines = append(lines, line)
 		}
+	case SessionOpCounts:
+		counts, err := q.Counts(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		return SessionResponse{OK: true, Counts: &counts}
 	default:
 		return fail(fmt.Errorf("unknown operation %q", req.Op))
 	}

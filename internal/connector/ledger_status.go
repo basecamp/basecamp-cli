@@ -112,8 +112,10 @@ type Status struct {
 	Held          []HeldStatus     `json:"held_records"`
 	Dispatches    []DispatchStatus `json:"dispatches"`
 
-	// SessionQueue is the requests kept for a session (--session-queue).
-	SessionQueue SessionQueueStatus `json:"session_queue"`
+	// SessionQueue is the requests kept for a session (--session-queue):
+	// nil, and left out, while none is pending and no connector runs the
+	// queue.
+	SessionQueue *SessionQueueStatus `json:"session_queue,omitempty"`
 }
 
 // ConnectionStatus is the run command's own record of its last run: running
