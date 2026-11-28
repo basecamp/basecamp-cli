@@ -1,9 +1,11 @@
 package commands
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -172,48 +174,186 @@ func mainReloadNotice(skill string) string {
 		skill + " in full with the Read tool now, before you go on with anything, a request in hand included, then carry on from the step you were on. The connector, its monitor and any subagents in flight kept running through the compaction: don't start them again."
 }
 
-// bashLine is the transcript line Claude Code writes when the session runs
-// command with the Bash tool.
-func bashLine(t *testing.T, command string) string {
+// A session's background tasks, as Claude Code writes them into its
+// transcript: the call, what Claude Code answers it with, and its end.
+type sessionTask struct {
+	use, task, output string
+}
+
+// newSessionTask is a background task whose output file holds lines.
+func newSessionTask(t *testing.T, n int, lines ...string) sessionTask {
 	t.Helper()
-	line, err := json.Marshal(map[string]any{
+	dir := t.TempDir()
+	task := sessionTask{use: fmt.Sprintf("toolu_%02d", n), task: fmt.Sprintf("b%07d", n), output: filepath.Join(dir, fmt.Sprintf("b%07d.output", n))}
+	body := strings.Join(lines, "\n")
+	if body != "" {
+		body += "\n"
+	}
+	require.NoError(t, os.WriteFile(task.output, []byte(body), 0o600))
+	return task
+}
+
+// call is the session's own Bash call that started it, in the background.
+func (k sessionTask) call(t *testing.T, command string) string {
+	t.Helper()
+	return transcriptLine(t, map[string]any{
 		"type": "assistant",
 		"message": map[string]any{"role": "assistant", "content": []map[string]any{
-			{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": map[string]any{"command": command, "run_in_background": true}},
+			{"type": "tool_use", "id": k.use, "name": "Bash", "input": map[string]any{"command": command, "run_in_background": true, "description": "Start the connector"}},
 		}},
 	})
+}
+
+// started is Claude Code's answer to the call: the task's id and output file.
+func (k sessionTask) started(t *testing.T) string {
+	t.Helper()
+	return transcriptLine(t, map[string]any{
+		"type": "user",
+		"message": map[string]any{"role": "user", "content": []map[string]any{
+			{"tool_use_id": k.use, "type": "tool_result", "content": "Command running in background with ID: " + k.task +
+				". Output is being written to: " + k.output + ". You will be notified when it completes \u2014 do not poll that file or sleep while waiting."},
+		}},
+		"toolUseResult": map[string]any{"backgroundTaskId": k.task},
+	})
+}
+
+// ended is the notification Claude Code sends when the task exits.
+func (k sessionTask) ended(t *testing.T, status string) string {
+	t.Helper()
+	return transcriptLine(t, map[string]any{
+		"type": "user",
+		"message": map[string]any{"role": "user", "content": "<task-notification>\n<task-id>" + k.task + "</task-id>\n<tool-use-id>" + k.use +
+			"</tool-use-id>\n<output-file>" + k.output + "</output-file>\n<status>" + status + "</status>\n<summary>Background command \"Start the connector\" " +
+			status + "</summary>\n</task-notification>"},
+	})
+}
+
+// stopped is the session stopping the task with TaskStop.
+func (k sessionTask) stopped(t *testing.T) string {
+	t.Helper()
+	return transcriptLine(t, map[string]any{
+		"type": "assistant",
+		"message": map[string]any{"role": "assistant", "content": []map[string]any{
+			{"type": "tool_use", "id": "toolu_stop_" + k.task, "name": "TaskStop", "input": map[string]any{"task_id": k.task}},
+		}},
+	})
+}
+
+func transcriptLine(t *testing.T, record map[string]any) string {
+	t.Helper()
+	line, err := json.Marshal(record)
 	require.NoError(t, err)
 	return string(line)
 }
+
+// connectorStartedLine is the start line a connector logs, from the code
+// that logs it, for profile, with the session queue or without.
+func connectorStartedLine(profile string, queue bool) string {
+	var out bytes.Buffer
+	attrs := connectRunningAttrs(profile, "999", 42, false, 1, nil, connectPings{Hears: true, Because: pingsBecauseFirstConnection}, "/state/"+profile)
+	if queue {
+		attrs = append(attrs, "session_queue", true)
+	}
+	slog.New(slog.NewTextHandler(&out, nil)).Info("connector: running", attrs...)
+	return strings.TrimRight(out.String(), "\n")
+}
+
+const lockHeldOutput = `{"ok":false,"error":"connector: another connector holds this agent's lock in this state directory","code":"lock_unavailable"}`
 
 func compactInput(transcript string) agentHookInput {
 	return agentHookInput{HookEventName: "SessionStart", Source: "compact", TranscriptPath: transcript}
 }
 
-// Every session but one whose session-queue connector answers now reads
-// main's words, byte for byte: no connector, one started without the
-// queue, a queue start whose connector is gone, and one whose socket does
-// not answer in time.
+// With a session-queue connector answering on the profile's socket, every
+// session whose own connector is not that one reads main's words, byte for
+// byte. The socket may be another session's connector: this session's start
+// was refused for the lock it holds, or this session's own connector ended,
+// or the last one it started runs without the queue.
+func TestAgentHookConnectorReloadIsMainsWithoutItsOwnSessionQueue(t *testing.T) {
+	f := newSessionQueueFixture(t)
+	f.serve(t)
+	dir := connectorSkillDir(t)
+	skill := filepath.Join(dir, "SKILL.md")
+	ctx := context.Background()
+	queueStart := "basecamp connect -P 'agent' --session-queue"
+
+	// Each case is its own transcript, with its own tasks.
+	for name, lines := range map[string]func() []string{
+		"no connector start": func() []string { return []string{skillLoadLine(t, dir)} },
+		"a plain start, running": func() []string {
+			k := newSessionTask(t, 1, connectorStartedLine("agent", false))
+			return []string{skillLoadLine(t, dir), k.call(t, "basecamp connect -P 'agent'"), k.started(t)}
+		},
+		"a queue start refused for the lock another session holds": func() []string {
+			k := newSessionTask(t, 1, lockHeldOutput)
+			return []string{skillLoadLine(t, dir), k.call(t, queueStart), k.started(t), k.ended(t, "failed")}
+		},
+		"a queue start refused, before its notification": func() []string {
+			k := newSessionTask(t, 1, lockHeldOutput)
+			return []string{skillLoadLine(t, dir), k.call(t, queueStart), k.started(t)}
+		},
+		"a queue start still waiting for its token": func() []string {
+			k := newSessionTask(t, 1, `time=2026-11-28T10:00:00.000Z level=WARN msg="connector: could not get the agent's token yet" retry_in=30s`)
+			return []string{skillLoadLine(t, dir), k.call(t, queueStart), k.started(t)}
+		},
+		"a queue connector that ended": func() []string {
+			k := newSessionTask(t, 1, connectorStartedLine("agent", true))
+			return []string{skillLoadLine(t, dir), k.call(t, queueStart), k.started(t), k.ended(t, "completed")}
+		},
+		"a queue connector the session stopped": func() []string {
+			k := newSessionTask(t, 1, connectorStartedLine("agent", true))
+			return []string{skillLoadLine(t, dir), k.call(t, queueStart), k.started(t), k.stopped(t)}
+		},
+		"a queue connector, then a plain one": func() []string {
+			q := newSessionTask(t, 1, connectorStartedLine("agent", true))
+			p := newSessionTask(t, 2, connectorStartedLine("agent", false))
+			return []string{skillLoadLine(t, dir), q.call(t, queueStart), q.started(t), q.ended(t, "killed"),
+				p.call(t, "basecamp connect -P 'agent'"), p.started(t)}
+		},
+		"a queue connector still running, then a plain one": func() []string {
+			q := newSessionTask(t, 1, connectorStartedLine("agent", true))
+			p := newSessionTask(t, 2, connectorStartedLine("agent", false))
+			return []string{skillLoadLine(t, dir), q.call(t, queueStart), q.started(t),
+				p.call(t, "basecamp connect -P 'agent'"), p.started(t)}
+		},
+		"a plain start whose command names the queue": func() []string {
+			k := newSessionTask(t, 1, connectorStartedLine("agent", false))
+			return []string{skillLoadLine(t, dir), k.call(t, "basecamp connect -P 'agent'; echo --session-queue"), k.started(t)}
+		},
+		"a queue start line in a task that is not a connector call": func() []string {
+			k := newSessionTask(t, 1, connectorStartedLine("agent", true))
+			return []string{skillLoadLine(t, dir), k.call(t, "tail -f /tmp/other.log"), k.started(t)}
+		},
+		"a queue start with no answer from Claude Code": func() []string {
+			k := newSessionTask(t, 1, connectorStartedLine("agent", true))
+			return []string{skillLoadLine(t, dir), k.call(t, queueStart)}
+		},
+		"a queue start whose output file is gone": func() []string {
+			k := newSessionTask(t, 1, connectorStartedLine("agent", true))
+			require.NoError(t, os.Remove(k.output))
+			return []string{skillLoadLine(t, dir), k.call(t, queueStart), k.started(t)}
+		},
+		"a queue connector for a profile not set up": func() []string {
+			k := newSessionTask(t, 1, connectorStartedLine("nobody", true))
+			return []string{skillLoadLine(t, dir), k.call(t, "basecamp connect -P 'nobody' --session-queue"), k.started(t)}
+		},
+	} {
+		assert.Equal(t, mainReloadNotice(skill), connectorReloadNotice(ctx, compactInput(writeTranscript(t, lines()...))), name)
+	}
+}
+
+// Main's words too where nothing answers the queue: no socket at all, and a
+// socket that never answers, which the hook does not wait on.
 func TestAgentHookConnectorReloadIsMainsWithoutARunningSessionQueue(t *testing.T) {
 	f := newSessionQueueFixture(t)
 	dir := connectorSkillDir(t)
 	skill := filepath.Join(dir, "SKILL.md")
 	ctx := context.Background()
+	k := newSessionTask(t, 1, connectorStartedLine("agent", true))
+	transcript := writeTranscript(t, skillLoadLine(t, dir), k.call(t, "basecamp connect -P 'agent' --session-queue"), k.started(t))
 
-	for name, lines := range map[string][]string{
-		"no connector start": {skillLoadLine(t, dir)},
-		"a plain start":      {skillLoadLine(t, dir), bashLine(t, "basecamp connect -P 'agent'")},
-		"a queue start, nothing listening": {skillLoadLine(t, dir),
-			bashLine(t, "basecamp connect -P 'agent' --session-queue")},
-		"a queue start for a profile not set up": {skillLoadLine(t, dir),
-			bashLine(t, "basecamp connect -P 'nobody' --session-queue")},
-	} {
-		assert.Equal(t, mainReloadNotice(skill), connectorReloadNotice(ctx, compactInput(writeTranscript(t, lines...))), name)
-	}
+	assert.Equal(t, mainReloadNotice(skill), connectorReloadNotice(ctx, compactInput(transcript)), "nothing listening")
 
-	// A plain connector running: its socket is the runner's, if any, never
-	// the queue's, so the queue's is not there.
-	transcript := writeTranscript(t, skillLoadLine(t, dir), bashLine(t, "basecamp connect -P 'agent' --session-queue"))
 	stateDir, err := connectStatePath("agent", f.file, false)
 	require.NoError(t, err)
 	listener, err := listenConnectSessionQueue(ctx, stateDir)
@@ -246,28 +386,43 @@ func TestAgentHookConnectorReloadIsMainsWithoutARunningSessionQueue(t *testing.T
 	assert.Less(t, time.Since(start), 5*time.Second, "the hook does not wait on a socket that never answers")
 }
 
-// A session that started its connector with the session queue, while that
-// connector answers, is told to settle what the queue keeps before it arms
-// the waiter again.
+// A session whose own connector started with the session queue, by its own
+// start line, and still runs, is told to settle what the queue keeps before
+// it arms the waiter again.
 func TestAgentHookConnectorReloadAfterCompactionWithTheSessionQueue(t *testing.T) {
 	f := newSessionQueueFixture(t)
 	f.serve(t)
 	dir := connectorSkillDir(t)
 	skill := filepath.Join(dir, "SKILL.md")
-	transcript := writeTranscript(t, skillLoadLine(t, dir),
-		bashLine(t, "basecamp connect -P 'agent' --session-queue"),
-		bashLine(t, "basecamp connect next -P 'agent' --wait"))
-
 	ctx := context.Background()
-	notice := connectorReloadNotice(ctx, compactInput(transcript))
-	assert.NotEqual(t, mainReloadNotice(skill), notice)
-	assert.Contains(t, notice, "read "+skill+" in full with the Read tool now")
-	assert.Contains(t, notice, "`basecamp connect pending -P 'agent'`")
-	assert.Contains(t, notice, "*After a compaction*")
-	assert.Contains(t, notice, "`basecamp connect next`")
-	assert.NotContains(t, notice, "monitor")
+
+	connector := newSessionTask(t, 1, connectorStartedLine("agent", true), `{"type":"queued","event_id":1,"recording_id":77}`)
+	waiter := newSessionTask(t, 2)
+	refused := newSessionTask(t, 3, lockHeldOutput)
+	plainEarlier := newSessionTask(t, 4, connectorStartedLine("agent", false))
+	for name, lines := range map[string][]string{
+		"a queue start": {skillLoadLine(t, dir), connector.call(t, "basecamp connect -P 'agent' --session-queue"), connector.started(t)},
+		"a queue start over a line continuation": {skillLoadLine(t, dir),
+			connector.call(t, "basecamp \\\n  connect -P 'agent' \\\n  --session-queue"), connector.started(t)},
+		"a queue start, its waiter, and a second start refused for its lock": {skillLoadLine(t, dir),
+			connector.call(t, "basecamp connect -P 'agent' --session-queue"), connector.started(t),
+			waiter.call(t, "basecamp connect next -P 'agent' --wait"), waiter.started(t),
+			refused.call(t, "basecamp connect -P 'agent' --session-queue"), refused.started(t), refused.ended(t, "failed")},
+		"a plain connector that ended, then a queue one": {skillLoadLine(t, dir),
+			plainEarlier.call(t, "basecamp connect -P 'agent'"), plainEarlier.started(t), plainEarlier.ended(t, "killed"),
+			connector.call(t, "basecamp connect -P 'agent' --session-queue"), connector.started(t)},
+	} {
+		notice := connectorReloadNotice(ctx, compactInput(writeTranscript(t, lines...)))
+		assert.NotEqual(t, mainReloadNotice(skill), notice, name)
+		assert.Contains(t, notice, "read "+skill+" in full with the Read tool now", name)
+		assert.Contains(t, notice, "`basecamp connect pending -P 'agent'`", name)
+		assert.Contains(t, notice, "*After a compaction*", name)
+		assert.Contains(t, notice, "`basecamp connect next`", name)
+		assert.NotContains(t, notice, "monitor", name)
+	}
 
 	// And through the hook, as Claude Code runs it.
+	transcript := writeTranscript(t, skillLoadLine(t, dir), connector.call(t, "basecamp connect -P 'agent' --session-queue"), connector.started(t))
 	_, additional := hookSpecificOutput(t, sessionStart(t, "compact", transcript))
 	assert.Contains(t, additional, "`basecamp connect pending -P 'agent'`")
 	assert.Less(t, len(additional), 10000, "Claude Code caps additionalContext at 10,000 characters")
@@ -277,40 +432,60 @@ func TestAgentHookConnectorReloadAfterCompactionWithTheSessionQueue(t *testing.T
 	assert.Equal(t, mainReloadNotice(skill), connectorReloadNotice(ctx, compactInput(transcript)))
 }
 
-// Which Bash commands start a session-queue connector, and for which
-// profile. Only the session's own tool call counts.
-func TestAgentHookConnectorQueueProfileIn(t *testing.T) {
-	for command, want := range map[string]string{
-		"basecamp connect -P 'helper' --session-queue":                        "helper",
-		"basecamp connect --session-queue -P helper":                          "helper",
-		"basecamp connect --profile=helper --session-queue":                   "helper",
-		`basecamp connect --profile "helper" --session-queue`:                 "helper",
-		"cd /tmp && /usr/local/bin/basecamp connect -P 'a-1' --session-queue": "a-1",
-		"basecamp connect -P 'helper'":                                        "",
-		"basecamp connect next -P 'helper' --wait":                            "",
-		"basecamp connect --help | grep -c -- --session-queue":                "",
-		"basecamp connect -P 'helper'; echo --session-queue":                  "",
-		"basecamp connect --session-queue":                                    "",
-		"basecamp connect -P 'bad name' --session-queue":                      "",
-		"echo basecamp connect -P helper --session-queue-ish":                 "",
-	} {
-		assert.Equal(t, want, connectorQueueProfileIn([]byte(bashLine(t, command))), command)
-	}
-
-	// The command quoted anywhere but in the session's own Bash call.
-	command := "basecamp connect -P 'helper' --session-queue"
+// Only the session's own records count: a skill load, assistant text, or a
+// tool result that quotes a background call, or a subagent's call, starts
+// no connector of the session's.
+func TestAgentHookConnectorStartsCountOnlyTheSessionsOwnCalls(t *testing.T) {
+	k := newSessionTask(t, 1, connectorStartedLine("helper", true))
+	quoted := k.call(t, "basecamp connect -P 'helper' --session-queue")
+	sidechain := map[string]any{}
+	require.NoError(t, json.Unmarshal([]byte(quoted), &sidechain))
+	sidechain["isSidechain"] = true
 	for name, record := range map[string]any{
 		"a tool result": map[string]any{"type": "user", "message": map[string]any{"content": []map[string]any{
-			{"type": "tool_result", "content": bashLine(t, command)}}}},
+			{"type": "tool_result", "tool_use_id": "toolu_other", "content": quoted}}}},
 		"a skill load": map[string]any{"type": "user", "isMeta": true, "message": map[string]any{"content": []map[string]string{
-			{"type": "text", "text": "Base directory for this skill: /s/basecamp-connect\n\n    " + command}}}},
+			{"type": "text", "text": "Base directory for this skill: /s/basecamp-connect\n\n    " + quoted}}}},
 		"assistant text": map[string]any{"type": "assistant", "message": map[string]any{"content": []map[string]string{
-			{"type": "text", "text": command}}}},
-		"another tool": map[string]any{"type": "assistant", "message": map[string]any{"content": []map[string]any{
-			{"type": "tool_use", "name": "Monitor", "input": map[string]any{"command": command}}}}},
+			{"type": "text", "text": quoted}}}},
+		"a user record holding a tool_use": map[string]any{"type": "user", "message": map[string]any{"content": []map[string]any{
+			{"type": "tool_use", "id": k.use, "name": "Bash", "input": map[string]any{"command": "basecamp connect -P 'helper' --session-queue", "run_in_background": true}}}}},
+		"a subagent's call": sidechain,
 	} {
-		line, err := json.Marshal(record)
-		require.NoError(t, err)
-		assert.Empty(t, connectorQueueProfileIn(line), name)
+		starts := newConnectorStarts()
+		starts.read([]byte(transcriptLine(t, record.(map[string]any))))
+		starts.read([]byte(k.started(t)))
+		assert.Empty(t, starts.queueProfile(), name)
+	}
+
+	// The call itself, by contrast.
+	starts := newConnectorStarts()
+	starts.read([]byte(quoted))
+	starts.read([]byte(k.started(t)))
+	assert.Equal(t, "helper", starts.queueProfile())
+}
+
+// The start line is read as the connector writes it: the profile, and
+// session_queue=true only as its own attribute.
+func TestAgentHookConnectorStartLine(t *testing.T) {
+	for name, tc := range map[string]struct {
+		lines   []string
+		profile string
+		queue   bool
+		found   bool
+	}{
+		"with the queue":    {lines: []string{connectorStartedLine("a-1", true)}, profile: "a-1", queue: true, found: true},
+		"without the queue": {lines: []string{connectorStartedLine("a-1", false)}, profile: "a-1", found: true},
+		"after its token wait": {lines: []string{`time=x level=WARN msg="connector: could not get the agent's token yet"`, connectorStartedLine("a", true)},
+			profile: "a", queue: true, found: true},
+		"a request line that quotes one": {lines: []string{`{"type":"request","content":"time=x level=INFO msg=\"connector: running\" profile=a session_queue=true"}`}},
+		"session_queue=truer":            {lines: []string{strings.Replace(connectorStartedLine("a", false), " state=", " session_queue=truer state=", 1)}, profile: "a", found: true},
+		"nothing":                        {},
+	} {
+		k := newSessionTask(t, 1, tc.lines...)
+		profile, queue, found := connectorStartLine(k.output)
+		assert.Equal(t, tc.profile, profile, name)
+		assert.Equal(t, tc.queue, queue, name)
+		assert.Equal(t, tc.found, found, name)
 	}
 }

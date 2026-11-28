@@ -421,7 +421,7 @@ func (l *Ledger) discard(ctx context.Context, eventID int64, by string) (Discard
 		}
 	case StateHeld, StateBlocked, StateSessionPending:
 	default:
-		return DiscardResult{}, refuse(fmt.Sprintf("is %s: only a held, blocked or unknown record, or one kept for a session, is discarded", record.State))
+		return DiscardResult{}, refuse(fmt.Sprintf("is %s: only a held, blocked or unknown record is discarded", record.State))
 	}
 
 	at := l.now()

@@ -50,11 +50,11 @@ type transcriptRecord struct {
 // SessionStart for any other reason, or a skill file no longer on disk, gets
 // "".
 //
-// A session that started its connector with --session-queue, for a profile
-// whose connector answers on the queue's socket now, is told what that flow
-// needs after a compaction: the queue, not its memory, says which requests it
-// still holds. Every other session, an older skill's included, gets the text
-// it always has, word for word.
+// A session whose own connector started with the session queue, by that
+// task's own start line, and still runs, answering on the queue's socket
+// now, is told what that flow needs after a compaction: the queue, not its
+// memory, says which requests it still holds. Every other session, an older
+// skill's included, gets the text it always has, word for word.
 func connectorReloadNotice(ctx context.Context, input agentHookInput) string {
 	if input.Source != "compact" || input.TranscriptPath == "" {
 		return ""
@@ -122,26 +122,19 @@ func connectorSessionQueueOn(ctx context.Context, profile string) bool {
 	return err == nil && !resp.Stopped && resp.Counts != nil
 }
 
-// The connector start the skill runs for the session queue, as a Bash
-// command in the transcript: basecamp connect, then --session-queue and the
-// profile among its words, before anything that ends the command.
-var (
-	connectorQueueStart   = regexp.MustCompile(`(?:^|[\s/;&|(])basecamp\s+connect\s[^;&|\n]*`)
-	connectorQueueFlag    = regexp.MustCompile(`\s--session-queue(?:\s|$)`)
-	connectorQueueProfile = regexp.MustCompile(`\s(?:-P|--profile)[ =](?:'([a-zA-Z0-9][a-zA-Z0-9_-]*)'|"([a-zA-Z0-9][a-zA-Z0-9_-]*)"|([a-zA-Z0-9][a-zA-Z0-9_-]*))(?:\s|$)`)
-)
-
 // scanConnectorTranscript returns the directory of the last basecamp-connect
 // skill load in the transcript, or "" for none or an unreadable transcript,
-// and the profile of the last session-queue connector the session started,
-// or "". Transcripts of long-lived sessions run to hundreds of megabytes, so
-// it streams them a line at a time.
+// and the profile of the session-queue connector this session started and
+// still runs, or "" (connectorStarts.queueProfile). Transcripts of
+// long-lived sessions run to hundreds of megabytes, so it streams them a
+// line at a time.
 func scanConnectorTranscript(path string) (dir, queueProfile string) {
 	f, err := os.Open(path) //nolint:gosec // G304: the transcript path Claude Code hands its own hook
 	if err != nil {
 		return "", ""
 	}
 	defer f.Close()
+	starts := newConnectorStarts()
 	r := bufio.NewReaderSize(f, 1<<20)
 	for {
 		line, err := r.ReadSlice('\n')
@@ -159,13 +152,9 @@ func scanConnectorTranscript(path string) (dir, queueProfile string) {
 				dir = found
 			}
 		}
-		if bytes.Contains(line, connectorQueuePrefilter) {
-			if found := connectorQueueProfileIn(line); found != "" {
-				queueProfile = found
-			}
-		}
+		starts.read(line)
 		if err == io.EOF {
-			return dir, queueProfile
+			return dir, starts.queueProfile()
 		}
 		if err != nil {
 			return "", ""
@@ -173,47 +162,229 @@ func scanConnectorTranscript(path string) (dir, queueProfile string) {
 	}
 }
 
-// connectorQueuePrefilter skips decoding transcript lines that can't hold a
-// session-queue start.
-var connectorQueuePrefilter = []byte("--session-queue")
+// connectorStarts follows the background Bash tasks a session ran that
+// could be its connector, from the session's own records in its transcript:
+// the call (an assistant tool_use), the output file Claude Code gave it (the
+// tool_result), and its end (a task notification, or the session's own
+// TaskStop). A command line says what was asked, not what happened, so
+// which connector a task is, and whether it runs the queue, is read from
+// the task's own output: the connector's start line.
+type connectorStarts struct {
+	order   []string          // tool_use ids, in the order the session ran them
+	output  map[string]string // tool_use id → its output file
+	taskUse map[string]string // background task id → tool_use id
+	ended   map[string]bool   // tool_use ids whose task ended
+}
 
-// connectorQueueProfileIn returns the profile a Bash command in an assistant
-// transcript line starts a session-queue connector for, or "". Only the
-// session's own tool call counts: a skill load or a tool result that quotes
-// the command is not one.
-func connectorQueueProfileIn(line []byte) string {
-	var record transcriptRecord
-	if json.Unmarshal(line, &record) != nil || record.Type != "assistant" {
-		return ""
+func newConnectorStarts() *connectorStarts {
+	return &connectorStarts{output: map[string]string{}, taskUse: map[string]string{}, ended: map[string]bool{}}
+}
+
+// What a transcript line has to hold to be worth decoding for a task.
+var (
+	connectorCallPrefilter         = []byte("connect")
+	connectorBackgroundPrefilter   = []byte("run_in_background")
+	connectorOutputPrefilter       = []byte("Output is being written to: ")
+	connectorNotificationPrefilter = []byte("task-notification") // "<" may be written escaped
+	connectorTaskStopPrefilter     = []byte(`"TaskStop"`)
+	connectorKillShellPrefilter    = []byte(`"KillShell"`)
+)
+
+var (
+	// A basecamp connect invocation in a command, its line continuations
+	// joined first.
+	connectorCall = regexp.MustCompile(`(?:^|[\s/;&|(])basecamp\s+connect(?:\s|$)`)
+	// What Claude Code answers a background Bash call with.
+	connectorBackgroundID     = regexp.MustCompile(`Command running in background with ID: ([A-Za-z0-9_-]+)`)
+	connectorBackgroundOutput = regexp.MustCompile(`Output is being written to: (\S+?)\.?(?:\s|$)`)
+	connectorNotifiedUse      = regexp.MustCompile(`<tool-use-id>([A-Za-z0-9_-]+)</tool-use-id>`)
+)
+
+// connectorRecord is the part of a transcript line a task lives in.
+type connectorRecord struct {
+	Type        string `json:"type"`
+	IsSidechain bool   `json:"isSidechain"`
+	Message     struct {
+		Content json.RawMessage `json:"content"`
+	} `json:"message"`
+}
+
+// connectorBlock is one content block of a record, as far as a task needs.
+type connectorBlock struct {
+	Type      string          `json:"type"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Text      string          `json:"text"`
+	ToolUseID string          `json:"tool_use_id"`
+	Content   json.RawMessage `json:"content"`
+	Input     struct {
+		Command         string `json:"command"`
+		RunInBackground bool   `json:"run_in_background"`
+		TaskID          string `json:"task_id"`
+		ShellID         string `json:"shell_id"`
+	} `json:"input"`
+}
+
+func (s *connectorStarts) read(line []byte) {
+	call := bytes.Contains(line, connectorCallPrefilter) && bytes.Contains(line, connectorBackgroundPrefilter)
+	stop := bytes.Contains(line, connectorTaskStopPrefilter) || bytes.Contains(line, connectorKillShellPrefilter)
+	result := bytes.Contains(line, connectorOutputPrefilter)
+	notified := bytes.Contains(line, connectorNotificationPrefilter)
+	if !call && !stop && !result && !notified {
+		return
 	}
-	var blocks []struct {
-		Type  string `json:"type"`
-		Name  string `json:"name"`
-		Input struct {
-			Command string `json:"command"`
-		} `json:"input"`
+	var record connectorRecord
+	if json.Unmarshal(line, &record) != nil || record.IsSidechain {
+		return
 	}
-	if json.Unmarshal(record.Message.Content, &blocks) != nil {
-		return ""
-	}
-	var profile string
-	for _, block := range blocks {
-		if block.Type != "tool_use" || block.Name != "Bash" {
-			continue
+	switch record.Type {
+	case "assistant":
+		var blocks []connectorBlock
+		if json.Unmarshal(record.Message.Content, &blocks) != nil {
+			return
 		}
-		for _, start := range connectorQueueStart.FindAllString(block.Input.Command, -1) {
-			if !connectorQueueFlag.MatchString(start) {
+		for _, b := range blocks {
+			if b.Type != "tool_use" || b.ID == "" {
 				continue
 			}
-			// The last -P wins, as it does for the CLI; one name in its
-			// quotes, or bare.
-			if m := connectorQueueProfile.FindAllStringSubmatch(start, -1); len(m) > 0 {
-				last := m[len(m)-1]
-				profile = last[1] + last[2] + last[3]
+			switch b.Name {
+			case "Bash":
+				command := strings.ReplaceAll(b.Input.Command, "\\\n", " ")
+				if b.Input.RunInBackground && connectorCall.MatchString(command) {
+					s.order = append(s.order, b.ID)
+				}
+			case "TaskStop", "KillShell":
+				if use, ok := s.taskUse[b.Input.TaskID+b.Input.ShellID]; ok {
+					s.ended[use] = true
+				}
+			}
+		}
+	case "user":
+		var text string
+		if json.Unmarshal(record.Message.Content, &text) == nil {
+			s.notified(text)
+			return
+		}
+		var blocks []connectorBlock
+		if json.Unmarshal(record.Message.Content, &blocks) != nil {
+			return
+		}
+		for _, b := range blocks {
+			switch b.Type {
+			case "text":
+				s.notified(b.Text)
+			case "tool_result":
+				s.started(b.ToolUseID, blockText(b.Content))
 			}
 		}
 	}
-	return profile
+}
+
+// started records what Claude Code answered a background call with: its
+// task id and its output file.
+func (s *connectorStarts) started(use, text string) {
+	if use == "" {
+		return
+	}
+	if m := connectorBackgroundOutput.FindStringSubmatch(text); m != nil {
+		s.output[use] = m[1]
+	}
+	if m := connectorBackgroundID.FindStringSubmatch(text); m != nil {
+		s.taskUse[m[1]] = use
+	}
+}
+
+// notified records the end of each task a notification names.
+func (s *connectorStarts) notified(text string) {
+	if !strings.Contains(text, "<task-notification>") {
+		return
+	}
+	for _, m := range connectorNotifiedUse.FindAllStringSubmatch(text, -1) {
+		s.ended[m[1]] = true
+	}
+}
+
+// blockText is a tool_result's content as text: a string, or its text
+// blocks joined.
+func blockText(raw json.RawMessage) string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var blocks []connectorBlock
+	if json.Unmarshal(raw, &blocks) != nil {
+		return ""
+	}
+	var parts []string
+	for _, b := range blocks {
+		if b.Type == "text" {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// queueProfile is the profile of the connector this session started last
+// and has not seen end, when that connector started with the session
+// queue: its own start line says session_queue=true. A task with no start
+// line (one still waiting for its token, or one refused because another
+// connector holds the profile's lock) started no connector, so an earlier
+// one may still be the session's. The last connector the session started,
+// plain or with the queue, decides; any doubt is "".
+func (s *connectorStarts) queueProfile() string {
+	for i := len(s.order) - 1; i >= 0; i-- {
+		use := s.order[i]
+		path, ok := s.output[use]
+		if !ok || s.ended[use] {
+			continue
+		}
+		profile, queue, found := connectorStartLine(path)
+		if !found {
+			continue
+		}
+		if !queue {
+			return ""
+		}
+		return profile
+	}
+	return ""
+}
+
+// connectorStartReadLimit bounds how much of a task's output the hook reads
+// for the connector's start line, which comes before anything the
+// connector hears.
+const connectorStartReadLimit = 8 << 20
+
+// The connector's start line, as its log handler writes it.
+var (
+	connectorStartProfile = regexp.MustCompile(` profile=([a-zA-Z0-9][a-zA-Z0-9_-]*)(?: |$)`)
+	connectorStartQueue   = regexp.MustCompile(` session_queue=true(?: |$)`)
+)
+
+// connectorStartLine reads the first connector start line in a task's
+// output file: the profile it runs as, and whether it runs the session
+// queue. found is false for an output with no start line, or one that
+// cannot be read.
+func connectorStartLine(path string) (profile string, queue, found bool) {
+	f, err := os.Open(path) //nolint:gosec // G304: an output file Claude Code named in the session's own transcript
+	if err != nil {
+		return "", false, false
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(io.LimitReader(f, connectorStartReadLimit))
+	scanner.Buffer(make([]byte, 0, 64<<10), 1<<20)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if !strings.HasPrefix(line, "time=") || !strings.Contains(line, ` msg="connector: running" `) {
+			continue
+		}
+		m := connectorStartProfile.FindStringSubmatch(line)
+		if m == nil {
+			return "", false, false
+		}
+		return m[1], connectorStartQueue.MatchString(line), true
+	}
+	return "", false, false
 }
 
 // connectorSkillDirIn returns the basecamp-connect directory a transcript

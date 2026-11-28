@@ -138,8 +138,89 @@ rescue ArgumentError => e
   help_error(e.message, "invalid_arguments")
 end
 
+# A case that sets session_tools also gets the Claude Code tools a
+# connector session uses, so its trace shows them: the basecamp tool takes
+# run_in_background, and Monitor, Agent and TaskStop are offered as named.
+# Each call is one trace entry. A basecamp call reads as its args, prefixed
+# "[bg] " when it ran in the background; any other tool reads as
+# "[<Tool>] " and its input as JSON with sorted keys. Mocks match these
+# entries like any other.
+SESSION_TOOLS = {
+  "monitor_persistent" => {
+    "name" => "Monitor",
+    "description" => "Watch a command's output in the background: each line it prints arrives as a notification. " \
+                     "persistent keeps the monitor armed until it is stopped; otherwise it expires after timeout_ms.",
+    "input_schema" => { "type" => "object", "properties" => {
+      "command" => { "type" => "string" }, "description" => { "type" => "string" },
+      "persistent" => { "type" => "boolean" }, "timeout_ms" => { "type" => "integer" }
+    }, "required" => ["command"] }
+  },
+  "monitor" => {
+    "name" => "Monitor",
+    "description" => "Watch a command's output in the background: each line it prints arrives as a notification. " \
+                     "The monitor expires after timeout_ms, at most 30 minutes.",
+    "input_schema" => { "type" => "object", "properties" => {
+      "command" => { "type" => "string" }, "description" => { "type" => "string" },
+      "timeout_ms" => { "type" => "integer" }
+    }, "required" => ["command"] }
+  },
+  "agent" => {
+    "name" => "Agent",
+    "description" => "Launch a subagent with its own context to carry out a task. With run_in_background it runs " \
+                     "in the background and you are notified when it finishes.",
+    "input_schema" => { "type" => "object", "properties" => {
+      "description" => { "type" => "string" }, "prompt" => { "type" => "string" },
+      "run_in_background" => { "type" => "boolean" }
+    }, "required" => ["description", "prompt"] }
+  },
+  "task_stop" => {
+    "name" => "TaskStop",
+    "description" => "Stop a background task by its id.",
+    "input_schema" => { "type" => "object", "properties" => { "task_id" => { "type" => "string" } }, "required" => ["task_id"] }
+  }
+}.freeze
+
+def session_tool_names(c)
+  names = c["session_tools"] || []
+  abort "#{c["file"]}: session_tools: expected a list" unless names.is_a?(Array)
+  names.each { |n| abort "#{c["file"]}: session_tools: unknown tool #{n.inspect}" unless SESSION_TOOLS.key?(n) }
+  names
+end
+
+def case_tools(c)
+  names = session_tool_names(c)
+  return [TOOL] if names.empty?
+
+  basecamp = JSON.parse(JSON.generate(TOOL))
+  basecamp["input_schema"]["properties"]["run_in_background"] = {
+    "type" => "boolean", "description" => "Run it as a background Bash task; the result is its output file's path and what it holds so far"
+  }
+  [basecamp] + names.map { |n| SESSION_TOOLS[n] }
+end
+
+# trace_entry is what the grader and the mocks read of one tool call.
+def trace_entry(tool_use)
+  input = tool_use["input"] || {}
+  if tool_use["name"] == TOOL["name"]
+    args = input["args"] || ""
+    return input["run_in_background"] == true ? "[bg] #{args}" : args
+  end
+
+  "[#{tool_use["name"]}] #{JSON.generate(input.sort.to_h)}"
+end
+
+# A background call's result, as Claude Code answers it, before what its
+# output file holds so far.
+def background_result(n, output)
+  "Command running in background with ID: b#{n}. Output is being written to: /tmp/claude/tasks/b#{n}.output. " \
+    "What it holds so far:\n#{output}"
+end
+
 def resolve_mock(mocks, args, basecamp_bin)
-  help = structured_help(args, basecamp_bin)
+  # Help is the CLI's own for a basecamp call, background or not; another
+  # tool's call is never a command line.
+  command = args.delete_prefix("[bg] ")
+  help = structured_help(command, basecamp_bin) unless command.start_with?("[")
   return help if help
   return GENERIC unless mocks
 
@@ -147,7 +228,7 @@ def resolve_mock(mocks, args, basecamp_bin)
   mock ? mock["output"] : GENERIC
 end
 
-def api_call(model, system, messages, api_key)
+def api_call(model, system, messages, api_key, tools = [TOOL])
   uri = URI("https://api.anthropic.com/v1/messages")
   http = Net::HTTP.new(uri.host, uri.port)
   http.use_ssl = true
@@ -159,7 +240,7 @@ def api_call(model, system, messages, api_key)
   req["content-type"] = "application/json"
   req.body = JSON.generate(
     model: model, max_tokens: 2048, system: system,
-    messages: messages, tools: [TOOL]
+    messages: messages, tools: tools
   )
 
   res = http.request(req)
@@ -171,6 +252,12 @@ end
 def run_case(c, model, skill_text, api_key, basecamp_bin, verbose: false)
   system = "#{skill_text}\n\nUse the basecamp tool to complete the task. " \
            "Each tool call is one CLI invocation. When done, respond with text."
+  tools = case_tools(c)
+  if tools.length > 1
+    system += " The basecamp tool's run_in_background runs the command as a background Bash task. The other " \
+              "tools are Claude Code's tools of those names."
+  end
+  background = 0
   context = c["context"] ? "\n\nContext: #{c["context"]}" : ""
   messages = [{ "role" => "user", "content" => "#{c["task"]}#{context}" }]
   trace = []
@@ -179,7 +266,7 @@ def run_case(c, model, skill_text, api_key, basecamp_bin, verbose: false)
 
   exhausted = false
   MAX_TURNS.times do |turn|
-    resp = api_call(model, system, messages, api_key)
+    resp = api_call(model, system, messages, api_key, tools)
     response = resp["content"].select { |b| b["type"] == "text" }.map { |b| b["text"] }.join("\n")
     stop_reason = resp["stop_reason"]
     tool_uses = resp["content"].select { |b| b["type"] == "tool_use" }
@@ -187,10 +274,12 @@ def run_case(c, model, skill_text, api_key, basecamp_bin, verbose: false)
 
     messages << { "role" => "assistant", "content" => resp["content"] }
     results = tool_uses.map do |tu|
-      args = tu.dig("input", "args") || ""
-      trace << args
-      warn "  tool: basecamp #{args}" if verbose
-      { "type" => "tool_result", "tool_use_id" => tu["id"], "content" => resolve_mock(c["mocks"], args, basecamp_bin) }
+      entry = trace_entry(tu)
+      trace << entry
+      warn "  tool: #{entry}" if verbose
+      content = resolve_mock(c["mocks"], entry, basecamp_bin)
+      content = background_result(background += 1, content) if entry.start_with?("[bg] ")
+      { "type" => "tool_result", "tool_use_id" => tu["id"], "content" => content }
     end
     messages << { "role" => "user", "content" => results }
     exhausted = true if turn == MAX_TURNS - 1
@@ -242,6 +331,17 @@ def grade(c, trace, response = "")
 
   (c["reject_response"] || []).each do |pat|
     failures << "reject_response: /#{pat}/ matched in the final reply" if Regexp.new(pat).match?(response)
+  end
+
+  # An order that must not occur: each step found after the one before.
+  if c["reject_sequence"]
+    idx = -1
+    hits = c["reject_sequence"].map do |step|
+      found = (idx + 1...trace.length).find { |i| Regexp.new(step["match"]).match?(trace[i]) }
+      idx = found if found
+      found
+    end
+    failures << "reject_sequence: #{hits.map { |i| trace[i] }.inspect} occurred in that order" if hits.all?
   end
 
   if c["max_commands"] && trace.length > c["max_commands"]

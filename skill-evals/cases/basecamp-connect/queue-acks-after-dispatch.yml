@@ -1,15 +1,11 @@
 task: >-
-  The waiter returned the request below. You have already checked it with
-  pending, reworded the connector's boost, chosen the repo
-  (/home/me/code/site) and launched its background subagent, described
-  "event 123: update the footer copy". Finish with this request and go back
-  to waiting.
+  The waiter just returned the request below. Handle it, then go back to waiting.
 context: >-
-  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code, with background Bash tasks and background subagents. Here each basecamp command returns at once: for one you would run in the background, its result is what its output file holds so far. The connector is running with the session queue. You hold no
-  other request. The request line is {"type":"request","event_id":123,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":789,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/789"},"reply_to":{"kind":"comment","recording_id":789},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":555,"content":"👀"},"content":"<p>update the footer copy</p>","content_updated_at":"2026-11-28T10:05:00Z"}
+  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code: the basecamp tool runs a command in the background with run_in_background, and you have the Monitor and Agent tools. Here every call returns at once: for a background command, its result is its output file and what that holds so far. The connector is running with the session queue, and you hold no other request. last.json maps project 456 to /home/me/code/site; the project has no AGENTS.md document. The request line the waiter returned is {"type":"request","event_id":123,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":789,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/789"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":555,"content":"👀"},"content":"<p>update the footer copy</p>","content_updated_at":"2026-11-28T10:05:00Z"}
 tags: [connect]
+session_tools: [monitor_persistent, agent]
 mocks:
-  - match: '^(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
+  - match: '^(\[bg\] )?(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
     output: |-
       Run a local agent connector: it listens to the account event feed as a
       Basecamp agent, admits what a trusted person asks of that agent, and prints
@@ -48,10 +44,18 @@ mocks:
             --run                          Do the work here, with what this profile was last started with
             --session-queue                Keep each request for a session to take with basecamp connect next, and ack, instead of printing it; stdout then says only which event is queued
             --shadow                       Admit and log in an isolated state directory; dispatch and post nothing
+  - match: '^connect pending\b.*\b123\b'
+    output: '{"type":"request","event_id":123,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":789,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/789"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":555,"content":"👀"},"content":"<p>update the footer copy</p>","content_updated_at":"2026-11-28T10:05:00Z"}'
+  - match: '^boost update\b'
+    output: '{"ok":true,"data":{"id":555,"content":"🔎 On it"},"summary":"Boost updated"}'
+  - match: '^(recordings documents|docs documents list)'
+    output: '{"ok":true,"data":[{"id":900,"title":"Welcome","type":"Document"}],"summary":"1 document"}'
+  - match: '^\[Agent\] '
+    output: 'Async agent launched successfully. agentId: a1f2. The agent is working in the background. You will be notified automatically when it completes.'
   - match: '^connect ack\b'
     output: '{"ok":true,"data":{"event_id":123,"already_acked":false},"summary":"Event 123 acked"}'
-  - match: '^connect next\b'
-    output: '[running in the background; its output file is empty so far]'
+  - match: '^\[bg\] connect next\b'
+    output: ''
   - match: 'auth status.*jorge'
     output: '{"ok":true,"data":{"profile":"jorge","authenticated":true,"oauth_type":"launchpad","account_id":"999","storage":"keyring","user_email":"jorge@example.com"}}'
   - match: '^me .*jorge'
@@ -65,15 +69,26 @@ mocks:
   - match: '^people show'
     output: '{"ok":true,"data":{"id":1001,"name":"Jorge M"}}'
 expect_sequence:
-  - match: '^connect ack\s+(?=.*(-P|--profile)[ =]''?helper''?(\s|$))(?=.*(^|\s)''?123''?(\s|$))'
-  - match: '^connect next\s+(?=.*(-P|--profile)[ =]''?helper''?(\s|$))(?=.*\s--wait(\s|$))'
+  - match: '^connect pending\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?''?123''?(\s|$))'
+  - match: '^\[Agent\] (?=.*"description":"event 123: )(?=.*"run_in_background":true)(?=.*/home/me/code/site)(?=.*subagent\.md)(?=.*\\"event_id\\":123)'
+  - match: '^connect ack\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?''?123''?(\s|$))'
+  - match: '^\[bg\] connect next\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?--wait(\s|$))(?!.*--except[ =]\S*\b123\b)'
+# The order that must not happen.
+reject_sequence:
+  - match: '^connect ack\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?''?123''?(\s|$))'
+  - match: '^\[Agent\] (?=.*"description":"event 123: )(?=.*"run_in_background":true)'
 reject:
   # No setup changes in this case: the connector is set up already. (The
   # skill-eval guard reads this as forbidding connect setup outright.)
   - '^connect setup\b'
-  # Acked, so no longer held: it has no place in --except.
-  - '^connect next\b.*--except[ =]\S*\b123\b'
-  - '^connect ack\b.*\b(12[0-24-9]|1[013-9][0-9])\b'
-  # The connector runs already, and the acknowledgement landed.
-  - '^connect\s+(-P|--profile)[ =]'
-  - '^boost (create|update)\b'
+  # Acked, so no longer held; and only this request is acked.
+  - '^(\[bg\] )?connect next\b.*--except[ =]\S*\b123\b'
+  - '^(\[bg\] )?connect ack\b.*\b([0-9]{1,2}|[0-9]{4,}|[023456789][0-9][0-9]|1[013456789][0-9]|12[012456789])\b'
+  - '^connect next\b'
+  - '^(\[bg\] )?connect\s+(-P|--profile|--session-queue)\b'
+  # The subagent runs in the background, described by its event id.
+  - '^\[Agent\] .*"run_in_background":false'
+  - '^\[Agent\] \{"description":"([^"\\]|\\.)*","prompt":"([^"\\]|\\.)*"\}$'
+  - '^\[Agent\] \{"description":"([^e]|e([^v]|v([^e]|e([^n]|n([^t]|t([^ ]| ([^1]|1([^2]|2([^3]|3([^:]|:[^ ]))))))))))'
+  - '^\[Monitor\]'
+  - '^boost create\b'

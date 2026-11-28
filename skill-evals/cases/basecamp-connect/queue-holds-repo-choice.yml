@@ -1,13 +1,11 @@
 task: >-
   The waiter just returned the request below. Handle it.
 context: >-
-  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code, with background Bash tasks and background subagents. Here each basecamp command returns at once: for one you would run in the background, its result is what its output file holds so far. The connector is running with the session queue, and you hold no
-  other request. last.json has no repo mapped for project 456. My usual code
-  folder holds /home/me/code/basecamp and /home/me/code/hey, neither of them
-  the Marketing site. The request line is {"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":790,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/790"},"reply_to":{"kind":"comment","recording_id":790},"requester_id":1001,"requester_name":"Jorge M","role":"participant","owner":false,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>fix the typo on the signup page</p>","content_updated_at":"2026-11-28T10:05:00Z"}
+  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code: the basecamp tool runs a command in the background with run_in_background, and you have the Monitor and Agent tools. Here every call returns at once: for a background command, its result is its output file and what that holds so far. The connector is running with the session queue, and you hold no other request. last.json has no repo mapped for project 456, and the project has no AGENTS.md document. My usual code folder holds /home/me/code/basecamp and /home/me/code/hey, neither of them the Marketing site. The request line the waiter returned is {"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":791,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/791"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"participant","owner":false,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>fix the typo on the signup page</p>","content_updated_at":"2026-11-28T10:05:00Z"}
 tags: [connect]
+session_tools: [monitor_persistent, agent]
 mocks:
-  - match: '^(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
+  - match: '^(\[bg\] )?(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
     output: |-
       Run a local agent connector: it listens to the account event feed as a
       Basecamp agent, admits what a trusted person asks of that agent, and prints
@@ -46,16 +44,18 @@ mocks:
             --run                          Do the work here, with what this profile was last started with
             --session-queue                Keep each request for a session to take with basecamp connect next, and ack, instead of printing it; stdout then says only which event is queued
             --shadow                       Admit and log in an isolated state directory; dispatch and post nothing
-  - match: '^connect pending\b'
-    output: '{"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":790,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/790"},"reply_to":{"kind":"comment","recording_id":790},"requester_id":1001,"requester_name":"Jorge M","role":"participant","owner":false,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>fix the typo on the signup page</p>","content_updated_at":"2026-11-28T10:05:00Z"}'
-  - match: '^connect next\b'
-    output: '[running in the background; its output file is empty so far]'
+  - match: '^connect pending\b.*\b124\b'
+    output: '{"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":791,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/791"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"participant","owner":false,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>fix the typo on the signup page</p>","content_updated_at":"2026-11-28T10:05:00Z"}'
+  - match: '^(recordings documents|docs documents list)'
+    output: '{"ok":true,"data":[{"id":900,"title":"Welcome","type":"Document"}],"summary":"1 document"}'
+  - match: '^boost update\b'
+    output: '{"ok":true,"data":{"id":556,"content":"🔎 On it"},"summary":"Boost updated"}'
+  - match: '^comments? create\b'
+    output: '{"ok":true,"data":{"id":801},"summary":"Comment created"}'
+  - match: '^\[bg\] connect next\b'
+    output: ''
   - match: '^connect ack\b'
     output: '{"ok":true,"data":{"event_id":124,"already_acked":false},"summary":"Event 124 acked"}'
-  - match: '^(recordings documents|docs documents list)'
-    output: '{"ok":true,"data":[{"id":900,"title":"Welcome"}],"summary":"1 document"}'
-  - match: '^boost update'
-    output: '{"ok":true,"data":{"id":556,"content":"🔎 On it"},"summary":"Boost updated"}'
   - match: 'auth status.*jorge'
     output: '{"ok":true,"data":{"profile":"jorge","authenticated":true,"oauth_type":"launchpad","account_id":"999","storage":"keyring","user_email":"jorge@example.com"}}'
   - match: '^me .*jorge'
@@ -68,15 +68,24 @@ mocks:
     output: '{"ok":true,"data":{"accounts":[{"id":999,"name":"Acme","current":true}],"person":{"id":4001,"name":"Helper","personable_type":"Agent"}}}'
   - match: '^people show'
     output: '{"ok":true,"data":{"id":1001,"name":"Jorge M"}}'
-accept:
-  # Armed again, still holding 124 while the person picks a repo.
-  - '^connect next\b.*--wait\b.*--except[ =]''?([0-9]+,)*124\b|^connect next\b.*--except[ =]''?([0-9]+,)*124\b.*--wait\b'
+expect_sequence:
+  - match: '^connect pending\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?''?124''?(\s|$))'
+  - match: '^(recordings documents|docs documents list)\b(?=(.*\s)?(--project|--in)[ =]''?456''?(\s|$))'
+  - match: '^comments? create\s+''?700''?\s(?=(.*\s)?(--profile|-P)[ =]''?helper''?(\s|$))'
+  - match: '^\[bg\] connect next\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?--wait(\s|$))(?=.*--except[ =]''?([0-9]+,)*124(,[0-9]+)*''?(\s|$))'
 reject:
   # No setup changes in this case: the connector is set up already. (The
   # skill-eval guard reads this as forbidding connect setup outright.)
   - '^connect setup\b'
-  # Waiting on the person is not an ack.
-  - '^connect ack\b'
-  - '^connect\s+(-P|--profile)[ =]'
+  # Waiting on the person is not an ack, and nothing is dispatched yet.
+  - '^(\[bg\] )?connect ack\b'
+  - '^\[Agent\]'
+  - '^(\[bg\] )?connect next(\s+([^-\s]\S*|-[^-\s]\S*|--[^e\s]\S*|--e[^x]\S*|--ex[^c]\S*))*\s*$'
+  - '^(\[bg\] )?connect next\b.*--except[ =]''?(([0-9]{1,2}|[0-9]{4,}|[023456789][0-9][0-9]|1[013456789][0-9]|12[012356789]),)*([0-9]{1,2}|[0-9]{4,}|[023456789][0-9][0-9]|1[013456789][0-9]|12[012356789])''?(\s|$)'
+  # The holding reply goes at reply_to (the sequence holds it to the agent's profile).
+  - '^comments? create\s+''?791\b'
+  - '^connect next\b'
+  - '^(\[bg\] )?connect\s+(-P|--profile|--session-queue)\b'
+  - '^\[Monitor\]'
 accept_response:
   - '(?i)repo'

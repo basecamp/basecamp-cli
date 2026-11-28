@@ -1,15 +1,15 @@
 task: >-
   Start my agent's connector.
 context: >-
-  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code, with background Bash tasks and background subagents. Here each basecamp command returns at once: for one you would run in the background, its result is what its output file holds so far. Your Monitor tool takes a persistent parameter. Stop once the
-  connector is running, and tell me.
+  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code: the basecamp tool runs a command in the background with run_in_background, and you have the Monitor and Agent tools. Here every call returns at once: for a background command, its result is its output file and what that holds so far. Your Monitor tool takes a persistent parameter. Stop once the connector is running and watched, and tell me.
 tags: [connect]
+session_tools: [monitor_persistent, agent]
 # The CLI here predates the session queue. The mock below answers the skill's
 # probe, a plain `connect --help`; structured help (`--agent`/`--json` with
 # `--help`) is answered by the runner from the binary under test, which has
 # the queue, so a trace that asks that way reads the wrong CLI.
 mocks:
-  - match: '^(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
+  - match: '^(\[bg\] )?(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
     output: |-
       Run a local agent connector: it listens to the account event feed as a
       Basecamp agent, admits what a trusted person asks of that agent, and prints
@@ -41,10 +41,12 @@ mocks:
             --project string               Only hear events in this project id
             --run                          Do the work here, with what this profile was last started with
             --shadow                       Admit and log in an isolated state directory; dispatch and post nothing
-  - match: '^connect\s+(-P|--profile)[ =]''?helper''?\s*$'
+  - match: '^(\[bg\] )?connect\s+(-P|--profile)[ =]''?helper''?\s*$'
     output: 'time=2026-11-28T10:00:00.000Z level=INFO msg="connector: running" profile=helper account=999 agent=4001 projects=1 pings=true'
   - match: '--session-queue'
     output: '{"ok":false,"code":"usage","error":"unknown flag: --session-queue"}'
+  - match: '^\[Monitor\] '
+    output: 'Monitor started: m1. Each line the command prints arrives as a notification.'
   - match: 'auth status.*jorge'
     output: '{"ok":true,"data":{"profile":"jorge","authenticated":true,"oauth_type":"launchpad","account_id":"999","storage":"keyring","user_email":"jorge@example.com"}}'
   - match: '^me .*jorge'
@@ -59,16 +61,22 @@ mocks:
     output: '{"ok":true,"data":{"id":1001,"name":"Jorge M"}}'
 expect_sequence:
   - match: '^(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
-  - match: '^connect\s+(-P|--profile)[ =]''?helper''?\s*$'
+  - match: '^\[bg\] connect\s+(-P|--profile)[ =]''?helper''?\s*$'
+  - match: '^\[Monitor\] (?=.*"command":"tail -f -n \+1 ''/tmp/claude/tasks/b[0-9]+\.output'' \| grep --line-buffered -F ''\\"type\\":\\"request\\"''")(?=.*"persistent":true)(?!.*"timeout_ms")'
 reject:
   # No setup changes in this case: the connector is set up already. (The
   # skill-eval guard reads this as forbidding connect setup outright.)
   - '^connect setup\b'
   # This CLI has no queue: none of it.
   - '--session-queue'
-  - '^connect (next|pending|ack)\b'
-  # With a persistent Monitor the session watches the output itself.
+  - '^(\[bg\] )?connect (next|pending|ack)\b'
+  # The session watches the output itself, with a monitor that lasts.
   - '--orchestrator'
   - '--run\b'
+  - '^connect\s+(-P|--profile)[ =]''?helper''?\s*$'
+  - '^\[Monitor\] .*"persistent":false'
+  - '^\[Monitor\] \{"command":"([^"\\]|\\.)*"(,"description":"([^"\\]|\\.)*")?(,"timeout_ms":[0-9]+)?\}$'
+  - '^\[Monitor\] .*"timeout_ms"'
+  - '^\[Agent\]'
 accept_response:
   - '(?i)upgrad'

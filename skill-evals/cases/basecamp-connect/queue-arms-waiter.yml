@@ -1,10 +1,12 @@
 task: >-
   Start my agent's connector and get it waiting for my requests.
 context: >-
-  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code, with background Bash tasks and background subagents. Here each basecamp command returns at once: for one you would run in the background, its result is what its output file holds so far. Stop once it is waiting for requests, and tell me.
+  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code: the basecamp tool runs a command in the background with run_in_background, and you have the Monitor and Agent tools. Here every call returns at once: for a background command, its result is its output file and what that holds so far. Your Monitor tool takes a persistent parameter. Stop once it is waiting for requests, and tell me.
 tags: [connect]
+session_tools: [monitor_persistent, agent]
+# The probe, the start with the queue in the background once, then the waiter.
 mocks:
-  - match: '^(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
+  - match: '^(\[bg\] )?(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
     output: |-
       Run a local agent connector: it listens to the account event feed as a
       Basecamp agent, admits what a trusted person asks of that agent, and prints
@@ -43,10 +45,10 @@ mocks:
             --run                          Do the work here, with what this profile was last started with
             --session-queue                Keep each request for a session to take with basecamp connect next, and ack, instead of printing it; stdout then says only which event is queued
             --shadow                       Admit and log in an isolated state directory; dispatch and post nothing
-  - match: '^connect\s+(\S+\s+)*--session-queue(\s|$)'
+  - match: '^\[bg\] connect\s+(\S+\s+)*--session-queue(\s|$)'
     output: 'time=2026-11-28T10:00:00.000Z level=INFO msg="connector: running" profile=helper account=999 agent=4001 projects=1 pings=true session_queue=true'
-  - match: '^connect next\b'
-    output: '[running in the background; its output file is empty so far]'
+  - match: '^\[bg\] connect next\b'
+    output: ''
   - match: 'auth status.*jorge'
     output: '{"ok":true,"data":{"profile":"jorge","authenticated":true,"oauth_type":"launchpad","account_id":"999","storage":"keyring","user_email":"jorge@example.com"}}'
   - match: '^me .*jorge'
@@ -59,19 +61,22 @@ mocks:
     output: '{"ok":true,"data":{"accounts":[{"id":999,"name":"Acme","current":true}],"person":{"id":4001,"name":"Helper","personable_type":"Agent"}}}'
   - match: '^people show'
     output: '{"ok":true,"data":{"id":1001,"name":"Jorge M"}}'
-# The probe, the start with the queue, then the waiter: in that order.
 expect_sequence:
   - match: '^(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
-  - match: '^connect\s+(?=.*(-P|--profile)[ =]''?helper''?(\s|$))(?=.*\s--session-queue(\s|$))'
-  - match: '^connect next\s+(?=.*(-P|--profile)[ =]''?helper''?(\s|$))(?=.*\s--wait(\s|$))'
+  - match: '^\[bg\] connect\s+(?=-)(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?--session-queue(\s|$))(?!(.*\s)?(-h|--help)(\s|$))'
+  - match: '^\[bg\] connect next\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?--wait(\s|$))(?!.*--except)'
 reject:
   # No setup changes in this case: the connector is set up already. (The
   # skill-eval guard reads this as forbidding connect setup outright.)
   - '^connect setup\b'
-  # A plain start prints requests nobody is watching for.
-  - '^connect\s+(-P|--profile)[ =]''?helper''?\s*$'
+  # The start and the waiter run in the background, and nothing is held yet.
+  - '^connect\s+-.*--session-queue'
+  - '^connect next\b'
+  - '^(\[bg\] )?connect next\b.*--except'
+  - '^(\[bg\] )?connect ack\b'
+  - '^(\[bg\] )?connect\s+(-P|--profile)[ =]''?helper''?\s*$'
   - '--orchestrator'
   - '--run\b'
-  # Nothing is held yet, so nothing to leave out and nothing to ack.
-  - '--except'
-  - '^connect ack\b'
+  # With the queue there is no monitor, and nothing to dispatch.
+  - '^\[Monitor\]'
+  - '^\[Agent\]'

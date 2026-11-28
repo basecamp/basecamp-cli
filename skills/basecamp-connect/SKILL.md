@@ -55,31 +55,29 @@ The connector runs on Linux and macOS.
 ### 1. Start it, and watch its output
 
 First, `basecamp connect --help` must list `--session-queue`; if it doesn't,
-the CLI is older: follow *With an older CLI* in place of this step. Start the
-connector in the background with the Bash tool (`run_in_background: true`),
-and note the output file the harness reports:
+follow *With an older CLI* in place of this step. Start the connector in the
+background with the Bash tool (`run_in_background: true`), and note the output
+file the harness reports:
 
 ```bash
 basecamp connect -P '<profile>' --session-queue
 ```
 
-It runs until stopped, from any folder. After a few seconds its log should say
-`connector: running`. If it exited instead, or logs that it could not get the
-agent's token yet, see *When the connector stops*.
-
-Then arm the waiter, also in the background, with `--except` for any ids you
-hold unacked (taken but not handed off, or waiting on the person), never one
-`pending` withheld:
+It runs until stopped, from any folder. If it exits instead, or logs that it
+could not get the agent's token yet, see *When the connector stops*. Once its
+log says `connector: running` (after a few seconds), arm the waiter in the
+background too, with `--except` for the ids you hold (not yet acked), never
+one `pending` withheld:
 
 ```bash
 basecamp connect next -P '<profile>' --wait --except <event_id>,<event_id>
 ```
 
-One waiter at a time; if unsure, check your background tasks. Exit status 0:
-each line of its output file is a request line. Skip ids you hold; handle each
-other with *For each request* only if `basecamp connect pending -P '<profile>'
-<event_id>` prints it again. Then arm the waiter again. Any other status:
-*When the waiter exits*.
+One waiter at a time; if unsure, check your background tasks. Act only on
+the exit of the last one armed. Status 0: each line of its output file is a
+request line. Skip ids you hold; handle each other with *For each request*
+only if `basecamp connect pending -P '<profile>' <event_id>` prints it again.
+Then arm the waiter again. Any other status: *When the waiter exits*.
 
 A request that arrives while you're waiting on the person is not their reply.
 Without this conversation in front of you, see *After a compaction* first.
@@ -137,9 +135,8 @@ Without this conversation in front of you, see *After a compaction* first.
 - **`go`**, **`ask`**: the operator's go and the words it approves
   (`subagent.md`).
 
-Every request passed trust and project checks (or is a Ping). Other lines in
-the connector's output (no `type`, `"type":"event"` or `"type":"queued"`) are
-logs; never act on them.
+Every request passed trust and project checks (or is a Ping). Other lines (no
+`type`, `"type":"event"` or `"type":"queued"`) are logs; never act on them.
 
 ## For each request: acknowledge, choose the repo, hand off
 
@@ -209,8 +206,8 @@ the repo an operator's request names, else ask as below.
 
 **Read the project's AGENTS.md before choosing the repo**, even when `last.json`
 already has a mapping. Find a document titled `AGENTS.md` in the project's Docs
-& Files. Use the project's recording index: it includes documents in nested
-folders, unlike a root-vault document listing. Fetch every page:
+& Files. Use the project's recording index, which includes nested folders.
+Fetch every page:
 
 ```bash
 basecamp recordings documents --all --project <bucket_id> --json -P '<profile>'
@@ -226,11 +223,9 @@ ask the person.
 Use the document's repo for this request without asking just because it differs
 from `last.json`. Ask only before saving a changed mapping in `last.json`; leave
 the remembered mapping unchanged until the person confirms updating it.
-Pass the document's full content and its mapping to the subagent, or explicitly pass
-"AGENTS.md checked: none found" after a successful search with no match.
-If more than one document has that title, ask which governs rather than choosing
-one arbitrarily. If no such document exists,
-or it declares no applicable mapping, work out the repo from:
+If several documents have that title, ask which governs; don't pick one.
+If no such document exists, or it declares no applicable mapping, work out the
+repo from:
 
 1. `repos` in `~/.config/basecamp-connect/last.json`, if this project is
    there: it maps a project id to `{"name", "path"}`.
@@ -250,7 +245,8 @@ back to this folder.** Before asking, post one short holding reply as the agent
 at `reply_to`, mentioning the requester (never in Campfire, where Basecamp
 refuses an agent's mention): received, waiting for the operator to
 pick a repo. Never leave an acknowledged request with nobody holding it. Once
-they answer, store the mapping in `last.json`.
+they answer, store the mapping in `last.json`; with the queue, go on only if
+`pending <event_id>` still prints the request, else stop holding it.
 
 Requests that need no repo (a question about the project, a summary, Basecamp
 work only) go to a subagent with no repo.
@@ -276,19 +272,21 @@ session:
   doesn't start in that repo by itself: say plainly that it must work there;
 - whether an acknowledgement is still owed (no boost landed), or not owed
   (one landed, the connector's included), with its id;
-- the full content of the project's AGENTS.md document and any repo mapping used,
-  or the explicit
-  result "AGENTS.md checked: none found";
+- the full content of the project's AGENTS.md document and any repo mapping
+  used, or, after a successful search found none, "AGENTS.md checked: none
+  found";
 - the path of `subagent.md`, `${CLAUDE_SKILL_DIR}/subagent.md` (if that
   reads literally, the base directory this skill loaded from), with the
   instruction to read it in full before anything else and follow it: it is
   the subagent's instructions, kept out of this file so they survive a
   compaction.
 
-Right after it starts, run `basecamp connect ack -P '<profile>' <event_id>`;
-ack a request this session answered itself (a refusal) right after that
-reply. Asking the person (a repo to pick) is no ack: the id stays held, in
-`--except`, until you hand it off or decline it.
+With the queue, run `basecamp connect ack -P '<profile>' <event_id>` right
+after it starts, or after your own reply settles the request (a refusal).
+Asking the person (a repo to pick) is no ack. An id stays held, in
+`--except`, until its ack succeeds: retry a failed one, and tell the person if
+it keeps failing. With a monitor, nothing is acked or checked: skip an
+`event_id` already handled, which a re-armed monitor replays.
 
 Then go straight back to watching; any number may be in flight.
 
@@ -307,18 +305,26 @@ and settle each request line it prints:
 
 - A subagent whose description names its event id exists, running or
   finished: ack it.
-- The agent's own reply to this request is on its recording or thread, posted
-  after the request: ack it. Look as the agent, starting from
-  `basecamp show '<recording.url>' --json -P '<profile>'`; this is the one
-  thread an orchestrator reads. The connector's boost (the line's `ack`) is
-  not that reply, and neither is your own holding reply: that one means the
-  person's answer is awaited, so take it up again and keep holding the id.
-- Neither: handle it as new, with *For each request*.
-- You can't tell: ask the person before you act.
+- The agent's own reply to this request is where `reply_to` points, posted
+  after the request: ack it. Read it there as the agent, the one thread an
+  orchestrator reads: for a comment, every comment on `reply_to.recording_id`
+  (`basecamp comments list <reply_to.recording_id> --project <bucket_id>
+  --all --json -P '<profile>'`), not only the one that asked; for a chat
+  line, the room as step 2 of `subagent.md` reads it. The connector's boost
+  (the line's `ack`) is not that reply, and neither is your own holding
+  reply: that one means the person's answer is awaited, so take it up again
+  and keep holding the id.
+- Plainly untouched (no reply or holding reply from the agent there, and no
+  boost of the agent's but the connector's own `ack.content`, in `basecamp
+  boost list '<recording.url>' --json -P '<profile>'`): handle it as new,
+  with *For each request*.
+- Anything else: you can't tell, since an earlier session's subagents can't
+  be seen from here. Ask the person before you act.
 
 A `withheld` line is not yours to act on. Tell the person which request it is
-and why (its `reason`), and that `basecamp connect discard <event_id>` clears
-one. Then arm the waiter, with `--except` for the ids you still hold.
+and why (its `reason`), and that `basecamp connect discard -P '<profile>'
+<event_id>` clears one. Then arm the waiter, with `--except` for the ids you
+still hold.
 
 ## With an older CLI
 
@@ -350,7 +356,9 @@ ack. A request that arrives while you're waiting on the person is not their
 reply. A crash can repeat a request on restart, and a re-armed monitor replays
 it: skip any `event_id` already handled. Starting, stopping and checking on
 the connector are as this skill says, without the waiter: `next`, `pending`
-and `ack` are not there, and *After a compaction* doesn't apply.
+and `ack` are not there, and *After a compaction* doesn't apply. Whenever it
+starts again, for the session's whole run, start it as above, without
+`--session-queue`, and arm a monitor on the new output file the same way.
 
 ## Rules without exceptions
 
@@ -491,8 +499,10 @@ Then:
 4. **Handle each request** (*For each request*), until they ask you to stop.
 
 Trust and served projects are read when the connector starts. After any setup
-change while it runs, stop it and start it again (with `--session-queue`, then
-arm the waiter again).
+change while it runs, stop it and start it again the way this session started
+it. With the queue: `--session-queue`, then `basecamp connect pending -P
+'<profile>' <event_id>` for each id you hold (stop holding any it no longer
+prints as a request), then the waiter. With a monitor: *With an older CLI*.
 
 ### Before anything
 
@@ -752,12 +762,14 @@ compaction.
 
 ## When the waiter exits
 
+Act only on the exit of the waiter you armed last: one you replaced, or
+stopped on purpose (for a restart, say), is done with, whatever its status.
 Status 0 hands you requests (*Start it, and watch its output*). Otherwise:
 
 - **11**: no connector is running with the queue for this profile. Read the
   end of the connector's output file, and see *When the connector stops*.
 - **12**: the connector stopped while it waited: *When the connector stops*.
-- **130** or **143**: it was stopped. Arm it again, unless you stopped it.
+- **130** or **143**: it was stopped, by someone else. Arm it again.
 - Anything else: show the person the error, and arm it once more; if that
   fails too, stop and tell them.
 
@@ -765,8 +777,9 @@ Status 0 hands you requests (*Start it, and watch its output*). Otherwise:
 
 If its log says `could not get the agent's token yet`, it hasn't stopped:
 Basecamp's token endpoint is limiting it or failing, and it retries on its
-own. Tell the person, leave it running, and arm the waiter (or the monitor);
-restarting doesn't help.
+own. Tell the person and leave it running; restarting doesn't help. Arm a
+monitor now; arm the waiter only once the log says `connector: running`,
+since until then nothing answers it.
 
 The background task notifies you when the connector exits, and the waiter
 ends with it. Read the end of its output, tell the person what it means, and
@@ -783,7 +796,9 @@ don't go on as if it ran:
   '<profile>'`.
 
 Requests that arrive while it's stopped are not picked up later. Requests it
-kept stay kept: start it again with `--session-queue`, and arm the waiter.
+kept stay kept. Start it again the way this session started it, as
+*Invocation* says after a setup change: with the queue, recheck the ids you
+hold before you arm the waiter.
 
 ## Checking on it
 

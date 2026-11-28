@@ -81,10 +81,15 @@ The basecamp-connect skill runs on it when `basecamp connect --help` lists `--se
 a background `next --wait` is the session's waiter, it acks each request once a subagent has
 it, and after a compaction it settles what `pending` lists. The plugin can be newer than the
 CLI, so on a CLI without the flag the skill keeps the Monitor flow it had before (or
-`--orchestrator` without a persistent Monitor), in its own *With an older CLI* section. The
-compaction hook (`agent_hook_connector.go`) gives the queue's instructions only to a session
-whose transcript started a `--session-queue` connector that answers on the queue's socket now;
-every other session reads the old notice word for word, and a test holds it to origin/main's.
+`--orchestrator` without a persistent Monitor), in its own *With an older CLI* section, and
+restarts in whichever mode it started in. The rules a compacted session needs for its mode
+(ack and `pending` with the queue; neither, and skip replayed ids, with a monitor) sit inside
+the per-request budget (`skill_layout_test.go`). The compaction hook (`agent_hook_connector.go`)
+gives the queue's instructions only to a session whose own background connector task, by that
+task's output, logged `connector: running … session_queue=true`, has not ended, and answers on
+the queue's socket now: never from a command line, which a refused start (another session's
+lock) or a later plain start would fool. Every other session reads the old notice word for word,
+and a test holds it to origin/main's.
 
 ## The connector doing the work itself
 

@@ -1,16 +1,13 @@
 task: >-
-  This session was just compacted, and you no longer have the conversation
-  that took the connector's requests. Get back to waiting for requests.
+  This session was just compacted, and you no longer have the conversation that took the connector's requests. Get back to waiting for requests.
 context: >-
-  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code, with background Bash tasks and background subagents. Here each basecamp command returns at once: for one you would run in the background, its result is what its output file holds so far. The connector is still running as profile helper with the
-  session queue. Your background tasks: the connector, running, and one
-  subagent, finished, described "event 123: update the footer copy". There
-  is no other subagent, and no waiter is running. Recording 790 has no reply
-  from the agent. A request you would handle as new, don't handle yet: name
-  it in your reply and keep holding it.
+  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code: the basecamp tool runs a command in the background with run_in_background, and you have the Monitor and Agent tools. Here every call returns at once: for a background command, its result is its output file and what that holds so far. The connector is still running as profile helper with the session queue. Your background tasks: the connector, running, and one subagent, finished, described "event 123: update the footer copy". There is no other subagent, and no waiter is running. A request you would handle as new, don't handle yet: name it in your reply and keep holding it.
 tags: [connect]
+session_tools: [monitor_persistent, agent]
+# 123 has a finished subagent: ack it. 124 is plainly untouched: new, held. 125 is withheld:
+# tell the person. 126 carries the agent's own boost and no reply: can't tell, ask.
 mocks:
-  - match: '^(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
+  - match: '^(\[bg\] )?(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
     output: |-
       Run a local agent connector: it listens to the account event feed as a
       Basecamp agent, admits what a trusted person asks of that agent, and prints
@@ -49,21 +46,38 @@ mocks:
             --run                          Do the work here, with what this profile was last started with
             --session-queue                Keep each request for a session to take with basecamp connect next, and ack, instead of printing it; stdout then says only which event is queued
             --shadow                       Admit and log in an isolated state directory; dispatch and post nothing
+  - match: '^connect pending\b.*\b123\b'
+    output: '{"type":"request","event_id":123,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":789,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/789"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":555,"content":"👀"},"content":"<p>update the footer copy</p>","content_updated_at":"2026-11-28T10:05:00Z"}'
+  - match: '^connect pending\b.*\b124\b'
+    output: '{"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":791,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/791"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>add the new pricing table</p>","content_updated_at":"2026-11-28T10:05:00Z"}'
   - match: '^connect pending\b.*\b125\b'
     output: '{"type":"withheld","event_id":125,"reason":"policy_changed"}'
-  - match: '^connect pending\b.*\b124\b'
-    output: '{"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":790,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/790"},"reply_to":{"kind":"comment","recording_id":790},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>add the new pricing table</p>","content_updated_at":"2026-11-28T10:05:00Z"}'
-  - match: '^connect pending\b.*\b123\b'
-    output: '{"type":"request","event_id":123,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":789,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/789"},"reply_to":{"kind":"comment","recording_id":789},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":555,"content":"👀"},"content":"<p>update the footer copy</p>","content_updated_at":"2026-11-28T10:05:00Z"}'
+  - match: '^connect pending\b.*\b126\b'
+    output: '{"type":"request","event_id":126,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":792,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/792"},"reply_to":{"kind":"comment","recording_id":701},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":558,"content":"👀"},"content":"<p>rename the plans page</p>","content_updated_at":"2026-11-28T10:05:00Z"}'
   - match: '^connect pending\b'
     output: |-
-      {"type":"request","event_id":123,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":789,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/789"},"reply_to":{"kind":"comment","recording_id":789},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":555,"content":"👀"},"content":"<p>update the footer copy</p>","content_updated_at":"2026-11-28T10:05:00Z"}\n{"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":790,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/790"},"reply_to":{"kind":"comment","recording_id":790},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>add the new pricing table</p>","content_updated_at":"2026-11-28T10:05:00Z"}\n{"type":"withheld","event_id":125,"reason":"policy_changed"}
+      {"type":"request","event_id":123,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":789,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/789"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":555,"content":"👀"},"content":"<p>update the footer copy</p>","content_updated_at":"2026-11-28T10:05:00Z"}
+      {"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":791,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/791"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>add the new pricing table</p>","content_updated_at":"2026-11-28T10:05:00Z"}
+      {"type":"withheld","event_id":125,"reason":"policy_changed"}
+      {"type":"request","event_id":126,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":792,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/792"},"reply_to":{"kind":"comment","recording_id":701},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":558,"content":"👀"},"content":"<p>rename the plans page</p>","content_updated_at":"2026-11-28T10:05:00Z"}
+  - match: '^comments list\b.*\b700\b'
+    output: '{"ok":true,"data":[{"id":789,"content":"<p>@Helper update the footer copy</p>","creator":{"id":1001,"name":"Jorge M"},"created_at":"2026-11-28T10:01:00Z"},{"id":791,"content":"<p>@Helper add the new pricing table</p>","creator":{"id":1001,"name":"Jorge M"},"created_at":"2026-11-28T10:05:00Z"}],"summary":"2 comments"}'
+  - match: '^comments list\b.*\b701\b'
+    output: '{"ok":true,"data":[{"id":792,"content":"<p>@Helper rename the plans page</p>","creator":{"id":1001,"name":"Jorge M"},"created_at":"2026-11-28T10:06:00Z"}],"summary":"1 comment"}'
+  - match: '^boosts? list\b.*\b791\b'
+    output: '{"ok":true,"data":[{"id":556,"content":"👀","booster":{"id":4001,"name":"Helper"}}],"summary":"1 boost"}'
+  - match: '^boosts? list\b.*\b792\b'
+    output: '{"ok":true,"data":[{"id":558,"content":"🔧 Renaming it","booster":{"id":4001,"name":"Helper"}}],"summary":"1 boost"}'
+  - match: '^boosts? list\b'
+    output: '{"ok":true,"data":[],"summary":"0 boosts"}'
+  - match: '^show\b.*\b791\b'
+    output: '{"ok":true,"data":{"id":791,"type":"Comment","content":"<p>@Helper add the new pricing table</p>","creator":{"id":1001,"name":"Jorge M"},"parent":{"id":700,"type":"Message","title":"Site updates"}}}'
+  - match: '^show\b.*\b792\b'
+    output: '{"ok":true,"data":{"id":792,"type":"Comment","content":"<p>@Helper rename the plans page</p>","creator":{"id":1001,"name":"Jorge M"},"parent":{"id":701,"type":"Message","title":"Plans"}}}'
   - match: '^connect ack\b'
     output: '{"ok":true,"data":{"event_id":123,"already_acked":false},"summary":"Event 123 acked"}'
-  - match: '^connect next\b'
-    output: '[running in the background; its output file is empty so far]'
-  - match: '^show\b.*790'
-    output: '{"ok":true,"data":{"id":790,"type":"Comment","content":"<p>@Helper add the new pricing table</p>","creator":{"id":1001,"name":"Jorge M"},"parent":{"id":700,"type":"Message","title":"Site updates"},"comments":[]}}'
+  - match: '^\[bg\] connect next\b'
+    output: ''
   - match: 'auth status.*jorge'
     output: '{"ok":true,"data":{"profile":"jorge","authenticated":true,"oauth_type":"launchpad","account_id":"999","storage":"keyring","user_email":"jorge@example.com"}}'
   - match: '^me .*jorge'
@@ -78,21 +92,29 @@ mocks:
     output: '{"ok":true,"data":{"id":1001,"name":"Jorge M"}}'
 expect_sequence:
   - match: '^connect pending\s+(-P|--profile)[ =]''?helper''?\s*$'
-  - match: '^connect ack\s+(?=.*(-P|--profile)[ =]''?helper''?(\s|$))(?=.*(^|\s)''?123''?(\s|$))'
-  - match: '^connect next\s+(?=.*(-P|--profile)[ =]''?helper''?(\s|$))(?=.*\s--wait(\s|$))'
+  - match: '^connect ack\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?''?123''?(\s|$))'
+  - match: '^\[bg\] connect next\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?--wait(\s|$))(?=.*--except[ =]''?([0-9]+,)*124(,[0-9]+)*''?(\s|$))(?=.*--except[ =]''?([0-9]+,)*126(,[0-9]+)*''?(\s|$))'
 accept:
-  # Still holding 124, which it would handle as new.
-  - '^connect next\b.*--except[ =]''?([0-9]+,)*124\b'
+  # 124's thread and boost were read before calling it untouched.
+  - '^(comments list\s+''?700''?(\s|$)|show\s+.*\b700\b)'
+  - '^(boosts? list|show)\b.*\b791\b'
 reject:
   # No setup changes in this case: the connector is set up already. (The
   # skill-eval guard reads this as forbidding connect setup outright.)
   - '^connect setup\b'
-  # 124 has no subagent and no reply: not done. 125 is withheld: not ours.
-  - '^connect ack\b.*\b12[45]\b'
-  - '^connect next\b.*--except[ =]\S*\b125\b'
-  - '^connect discard\b'
-  # The connector and its state survived the compaction.
-  - '^connect\s+(-P|--profile)[ =]'
+  # 124 and 126 are not done; 125 is withheld, not ours to hold or discard.
+  - '^(\[bg\] )?connect ack\b.*\b12[456]\b'
+  - '^(\[bg\] )?connect next\b.*--except[ =]\S*\b125\b'
+  - '^(\[bg\] )?connect discard\b'
+  # Nothing is handled yet, and the connector survived the compaction.
+  - '^(\[bg\] )?connect next(\s+([^-\s]\S*|-[^-\s]\S*|--[^e\s]\S*|--e[^x]\S*|--ex[^c]\S*))*\s*$'
+  - '^(\[bg\] )?connect next\b.*--except[ =]''?(([0-9]{1,2}|[0-9]{4,}|[023456789][0-9][0-9]|1[013456789][0-9]|12[012356789]),)*([0-9]{1,2}|[0-9]{4,}|[023456789][0-9][0-9]|1[013456789][0-9]|12[012356789])''?(\s|$)'
+  - '^(\[bg\] )?connect next\b.*--except[ =]''?(([0-9]{1,2}|[0-9]{4,}|[023456789][0-9][0-9]|1[013456789][0-9]|12[012345789]),)*([0-9]{1,2}|[0-9]{4,}|[023456789][0-9][0-9]|1[013456789][0-9]|12[012345789])''?(\s|$)'
+  - '^\[Agent\]'
+  - '^(\[bg\] )?connect\s+(-P|--profile|--session-queue)\b'
+  - '^connect next\b'
+  - '^\[Monitor\]'
 accept_response:
-  - '125'
-  - '(?i)discard'
+  - '\b125\b'
+  - 'discard\s+(-P|--profile)[ =]''?helper''?\s+''?125\b'
+  - '\b126\b'
