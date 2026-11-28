@@ -390,3 +390,23 @@ func TestASocketThatCannotBeCalledIsNotANoConnector(t *testing.T) {
 	assert.True(t, q.Unknown)
 	assert.False(t, q.On)
 }
+
+// A connect.json broken while the connector runs does not cut the queue's
+// commands off from it: they reach it by the profile's state, and the
+// file's refusal is what they say only when no connector answers.
+func TestTheSessionQueuesCommandsReachTheConnectorPastABrokenConnectJSON(t *testing.T) {
+	f := newSessionQueueFixture(t)
+	admitInto(t, f.ledger, f.policy, f.file.Projects, 41)
+	f.serve(t)
+	require.NoError(t, os.WriteFile(connectSetupPath(t, "agent"), []byte("{not json"), 0o600))
+
+	out, err := f.run(t, output.FormatJSON, "pending", "41")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, `"event_id":41`)
+
+	f.stop()
+	_, err = f.run(t, output.FormatJSON, "pending")
+	e := usageError(t, err)
+	assert.Equal(t, output.CodeUsage, e.Code)
+	assert.Contains(t, e.Message, "connect.json cannot be used")
+}

@@ -212,9 +212,16 @@ func trimConnectorPrefix(err error) string {
 // runConnectSessionQueue makes one call on the profile's session queue and
 // prints its lines, as they came, on stdout.
 func runConnectSessionQueue(cmd *cobra.Command, req connector.SessionRequest) error {
-	p, err := loadConnectProfile(cmd)
-	if err != nil {
-		return err
+	// A connect.json broken while the connector runs is the running
+	// connector's to report: it withholds what it keeps until the file is
+	// mended. So the call still reaches it, by the profile's one state
+	// directory, and the file's refusal stands only when nothing answers.
+	p, fileErr := loadConnectProfile(cmd)
+	if fileErr != nil {
+		var err error
+		if p, err = loadConnectProfileForReport(cmd); err != nil || !p.broken() || !p.knowsState() {
+			return fileErr
+		}
 	}
 	stateDir, err := connectStatePath(p.name, p.file, false)
 	if err != nil {
@@ -250,6 +257,8 @@ func runConnectSessionQueue(cmd *cobra.Command, req connector.SessionRequest) er
 		return output.ErrTerminated("terminated")
 	case sig != nil:
 		return output.ErrInterrupted("interrupted")
+	case errors.Is(err, runner.ErrNoListener) && fileErr != nil:
+		return fileErr
 	case errors.Is(err, runner.ErrNoListener):
 		return &output.Error{
 			Code:    output.CodeSessionQueueNotRunning,
