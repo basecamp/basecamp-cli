@@ -168,6 +168,47 @@ func keepSocketPath(dir, socket string) error {
 	return os.Rename(tmp.Name(), pointer)
 }
 
+// Listen opens a socket for the commands that call into dir, and keeps
+// where it is for SocketPath. It is the runner's own way of listening, given
+// to the connector's other sockets so each is held to the same rules: a
+// directory only this user can enter, and a socket only this user can open.
+// The caller holds the connector's instance lock, which says nothing else
+// listens there.
+func Listen(ctx context.Context, dir string) (net.Listener, error) {
+	socket := listenPath(dir)
+	listener, err := listen(ctx, socket)
+	if err != nil {
+		return nil, err
+	}
+	if err := keepSocketPath(dir, socket); err != nil {
+		_ = listener.Close()
+		return nil, fmt.Errorf("where the socket is could not be kept for the commands that call it: %w", err)
+	}
+	return listener, nil
+}
+
+// ErrNoListener is a socket nothing listens on: no connector running for
+// the profile has it open.
+var ErrNoListener = errors.New("nothing is listening on the connector's socket")
+
+// Dial connects to the socket at path (SocketPath), as Call does. A socket
+// is only as trustworthy as the directory it is in: one another user could
+// have put there is not dialed. Nothing listening is ErrNoListener.
+func Dial(ctx context.Context, path string) (net.Conn, error) {
+	switch err := checkSocketDir(filepath.Dir(path)); {
+	case errors.Is(err, os.ErrNotExist):
+		return nil, fmt.Errorf("%w (%w)", ErrNoListener, err)
+	case err != nil:
+		return nil, err
+	}
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(ctx, "unix", path)
+	if err != nil {
+		return nil, fmt.Errorf("%w (%w)", ErrNoListener, err)
+	}
+	return conn, nil
+}
+
 // listen opens the socket. A socket file an earlier run left is removed
 // first: the connector's instance lock already says no other runner is
 // listening on it.
@@ -341,18 +382,12 @@ var ErrNotRunning = errors.New("no connector is running with an orchestrator for
 // timeout waits as long as the answer takes, which for say is as long as the
 // orchestrator's turn.
 func Call(ctx context.Context, path string, req Request, timeout time.Duration) (Response, error) {
-	// A socket is only as trustworthy as the directory it is in: one another
-	// user could have put there is not called.
-	switch err := checkSocketDir(filepath.Dir(path)); {
-	case errors.Is(err, os.ErrNotExist):
+	conn, err := Dial(ctx, path)
+	if errors.Is(err, ErrNoListener) {
 		return Response{}, fmt.Errorf("%w (%w)", ErrNotRunning, err)
-	case err != nil:
-		return Response{}, err
 	}
-	var dialer net.Dialer
-	conn, err := dialer.DialContext(ctx, "unix", path)
 	if err != nil {
-		return Response{}, fmt.Errorf("%w (%w)", ErrNotRunning, err)
+		return Response{}, err
 	}
 	defer conn.Close()
 	if timeout > 0 {
