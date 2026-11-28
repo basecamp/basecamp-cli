@@ -77,10 +77,20 @@ per start (never kept in runner.json), and refused with `--shadow` or an orchest
 code is `internal/connector/session_queue.go`, `ledger_session.go` and
 `internal/commands/connect_session_queue.go`; keep the exit codes in `next`'s help stable.
 
+The basecamp-connect skill runs on it when `basecamp connect --help` lists `--session-queue`:
+a background `next --wait` is the session's waiter, it acks each request once a subagent has
+it, and after a compaction it settles what `pending` lists. The plugin can be newer than the
+CLI, so on a CLI without the flag the skill keeps the Monitor flow it had before (or
+`--orchestrator` without a persistent Monitor), in its own *With an older CLI* section. The
+compaction hook (`agent_hook_connector.go`) gives the queue's instructions only to a session
+whose transcript started a `--session-queue` connector that answers on the queue's socket now;
+every other session reads the old notice word for word, and a test holds it to origin/main's.
+
 ## The connector doing the work itself
 
-`basecamp connect -P <profile>` prints each trusted request for the session that started it,
-which is how the basecamp-connect skill runs in Claude Code. With `--orchestrator <agent>` the
+`basecamp connect -P <profile>` prints each trusted request for the session that started it
+(or, with `--session-queue`, keeps it for that session), which is how the basecamp-connect skill
+runs in Claude Code. With `--orchestrator <agent>` the
 connector does that session's job itself, on any coding agent that can take a prompt without a
 terminal, run shell commands and continue an earlier session. `internal/connector/runner` is
 all of it:
