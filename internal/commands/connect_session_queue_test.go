@@ -101,7 +101,7 @@ func admitInto(t *testing.T, ledger *connector.Ledger, policy admission.Policy, 
 		RecordingURL: "https://app.basecamp.com/999/buckets/1/recordings/77",
 		Snapshot: &admission.Snapshot{Type: "Comment", Title: "A <b>comment</b>", Content: "<div>" + operatorSecretContent + "</div>",
 			UpdatedAt: time.Date(2026, 9, 16, 10, 0, 0, 0, time.UTC)},
-		PolicyFingerprint: policy.Fingerprint(),
+		PolicyFingerprint: policy.Fingerprint(setupProject),
 	})
 	require.NoError(t, err)
 }
