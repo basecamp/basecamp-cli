@@ -476,6 +476,8 @@ func TestAgentHookConnectorStartLine(t *testing.T) {
 	}{
 		"with the queue":    {lines: []string{connectorStartedLine("a-1", true)}, profile: "a-1", queue: true, found: true},
 		"without the queue": {lines: []string{connectorStartedLine("a-1", false)}, profile: "a-1", found: true},
+		"a profile setup accepts, starting with _ or -": {lines: []string{connectorStartedLine("_agent", true)}, profile: "_agent", queue: true, found: true},
+		"a profile starting with -":                     {lines: []string{connectorStartedLine("-agent", true)}, profile: "-agent", queue: true, found: true},
 		"after its token wait": {lines: []string{`time=x level=WARN msg="connector: could not get the agent's token yet"`, connectorStartedLine("a", true)},
 			profile: "a", queue: true, found: true},
 		"a request line that quotes one": {lines: []string{`{"type":"request","content":"time=x level=INFO msg=\"connector: running\" profile=a session_queue=true"}`}},

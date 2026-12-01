@@ -305,8 +305,10 @@ and settle each request line it prints:
 
 - A subagent whose description names its event id exists, running or
   finished: ack it.
-- The agent's own reply to this request is where `reply_to` points, posted
-  after the request: ack it. Read it there as the agent, the one thread an
+- The agent's own reply that settles this request (the work's result, or a
+  refusal) is where `reply_to` points, posted after the request: ack it. A
+  reply saying the work is under way settles nothing: that is *Anything
+  else*. Read it there as the agent, the one thread an
   orchestrator reads: for a comment, every comment on `reply_to.recording_id`
   (`basecamp comments list <reply_to.recording_id> --project <bucket_id>
   --all --json -P '<profile>'`), not only the one that asked; for a chat

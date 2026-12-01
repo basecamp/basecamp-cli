@@ -355,9 +355,10 @@ func (s *connectorStarts) queueProfile() string {
 // connector hears.
 const connectorStartReadLimit = 8 << 20
 
-// The connector's start line, as its log handler writes it.
+// The connector's start line, as its log handler writes it. A profile name
+// is the alphabet setup accepts (setup.validProfile), any character first.
 var (
-	connectorStartProfile = regexp.MustCompile(` profile=([a-zA-Z0-9][a-zA-Z0-9_-]*)(?: |$)`)
+	connectorStartProfile = regexp.MustCompile(` profile=([A-Za-z0-9_-]+)(?: |$)`)
 	connectorStartQueue   = regexp.MustCompile(` session_queue=true(?: |$)`)
 )
 
