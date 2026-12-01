@@ -586,3 +586,70 @@ func TestAttachmentsList404WithExplicitTypeDoesNotSuggestType(t *testing.T) {
 			"should not claim type is required when it was provided")
 	}
 }
+func TestAttachmentsDownloadSavesPingLineFiles(t *testing.T) {
+	dir := t.TempDir()
+	transport := &showTrackingTransport{responder: chatUploadLine}
+
+	require.NoError(t, runAttachments(t, transport, &bytes.Buffer{}, "download", "https://3.basecamp.com/99999/circles/456@111", "--out", dir))
+	assertDownloaded(t, dir)
+}
+
+func TestAttachmentsDownloadSavesCampfireLineFiles(t *testing.T) {
+	dir := t.TempDir()
+	transport := &showTrackingTransport{responder: chatUploadLine}
+
+	require.NoError(t, runAttachments(t, transport, &bytes.Buffer{}, "download", "https://3.basecamp.com/99999/buckets/456/chats/789@111", "--out", dir))
+	assertDownloaded(t, dir)
+}
+
+func TestAttachmentsListLeavesOutTextLineMetadata(t *testing.T) {
+	transport := &showTrackingTransport{responder: chatTextLine}
+	out := &bytes.Buffer{}
+
+	require.NoError(t, runAttachments(t, transport, out, "list", "111"))
+	var envelope struct {
+		Data []richtext.ParsedAttachment `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+	assert.Empty(t, envelope.Data)
+}
+
+func runAttachments(t *testing.T, transport *showTrackingTransport, out *bytes.Buffer, args ...string) error {
+	t.Helper()
+	app := showTestAppWithOutput(t, transport, output.FormatJSON, out, &bytes.Buffer{})
+	cmd := NewAttachmentsCmd()
+	cmd.SetArgs(args)
+	cmd.SetContext(appctx.WithApp(context.Background(), app))
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	return cmd.Execute()
+}
+
+// chatUploadLine serves line 111 of chat 789, which lists its file under
+// attachments rather than in rich text.
+func chatUploadLine(path string) (int, string) {
+	switch {
+	case strings.HasSuffix(path, "/recordings/111.json"):
+		return 200, `{"id": 111, "type": "Chat::Lines::Upload", "parent": {"id": 789, "type": "Chat::Transcript"}}`
+	case strings.HasSuffix(path, "/chats/789/lines/111.json"):
+		return 200, `{"id": 111, "type": "Chat::Lines::Upload", "content": null, "attachments": [{` +
+			`"filename": "screenshot.png", "content_type": "image/png", "byte_size": "9",` +
+			`"download_url": "https://3.basecampapi.com/99999/blobs/abc/download/screenshot.png",` +
+			`"url": "https://preview.example.com/99999/blobs/abc/previews/full"}]}`
+	case strings.HasSuffix(path, "/blobs/abc/download/screenshot.png"):
+		return 200, "PNG bytes"
+	}
+	return 404, `{"error":"not found"}`
+}
+
+func chatTextLine(string) (int, string) {
+	return 200, `{"id": 111, "type": "Chat::Lines::Text", "content": "<p>hi</p>",` +
+		`"attachments": [{"filename": "native.pdf", "download_url": "https://3.basecampapi.com/99999/blobs/abc/download/native.pdf"}]}`
+}
+
+func assertDownloaded(t *testing.T, dir string) {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(dir, "screenshot.png"))
+	require.NoError(t, err)
+	assert.Equal(t, "PNG bytes", string(content))
+}
