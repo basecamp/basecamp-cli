@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -48,6 +49,10 @@ type connectRunFlags struct {
 	noPingsSet bool
 	// runner turns on the runner: the connector does the work itself.
 	runner connectRunnerFlags
+	// sessionQueue keeps each request for a session to take with
+	// `basecamp connect next`, instead of printing it. It is this start's
+	// alone: nothing keeps it for the next.
+	sessionQueue bool
 }
 
 func addConnectRunFlags(cmd *cobra.Command, f *connectRunFlags) {
@@ -60,6 +65,7 @@ func addConnectRunFlags(cmd *cobra.Command, f *connectRunFlags) {
 	fl.BoolVar(&f.shadow, "shadow", false, "Admit and log in an isolated state directory; dispatch and post nothing")
 	fl.Int64Var(&f.since, "since", 0, "Enter the feed just after this event id, whatever the ledger holds")
 	fl.BoolVar(&f.hold, "hold", false, "Set this profile's durable hold: intake and admission run, nothing is dispatched or posted until release, and earlier records wait for review")
+	fl.BoolVar(&f.sessionQueue, "session-queue", false, "Keep each request for a session to take with basecamp connect next, and ack, instead of printing it; stdout then says only which event is queued")
 	addConnectRunnerFlags(cmd, &f.runner)
 }
 
@@ -225,6 +231,17 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 	// Which coding agents do the work, when the run does it itself: settled
 	// before anything is read from Basecamp, so a mistyped agent or one that
 	// is not installed ends the start rather than the first request.
+	if f.sessionQueue {
+		// A shadow keeps nothing for anyone, and a runner takes the requests
+		// itself: a queue beside either would never be read, or be read
+		// twice.
+		switch {
+		case f.shadow:
+			return output.ErrUsage("A shadow run hands nothing off, so it keeps no session queue: drop --shadow or --session-queue")
+		case f.runner.requested():
+			return output.ErrUsage("--session-queue keeps requests for a session, and the flags that have the connector do the work give them to an orchestrator: pass one or the other (--orchestrator and --worker, their -model and -effort, --permissions, --max-workers, --run)")
+		}
+	}
 	var start connectRunnerStart
 	if f.runner.requested() {
 		if f.shadow {
@@ -389,6 +406,19 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 		logger.Warn("connector: the hold stands; nothing is dispatched or posted until `basecamp connect release`",
 			"since", hold.HeldAt, "by", richtext.SanitizeSingleLine(hold.HeldBy))
 	}
+	if !f.sessionQueue {
+		// Only a start with the queue hands these over. Said at every other
+		// start, so a request someone was told is being looked at does not
+		// wait on in silence.
+		waiting, oldest, err := ledger.SessionWaiting(ctx)
+		if err != nil {
+			return err
+		}
+		if waiting > 0 {
+			logger.Warn("connector: requests are waiting for a session, and only a start with --session-queue hands them over; `basecamp connect status` counts them",
+				"waiting", waiting, "oldest_queued_at", oldest)
+		}
+	}
 	lines := ndjson.NewWriter(cmd.OutOrStdout())
 	var connectorLog *os.File
 	if f.runner.requested() {
@@ -468,6 +498,26 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 		os.Exit(connector.ExitCodeForSignal(sig))
 	}()
 
+	// The session queue, when a session takes the requests itself. Its
+	// socket is open before anything is kept, so a session asking as the
+	// connector starts finds it.
+	var (
+		session         *connector.SessionQueue
+		sessionListener net.Listener
+	)
+	if f.sessionQueue {
+		session, err = connector.NewSessionQueue(connector.SessionQueueOptions{
+			Ledger: ledger, Policy: policy, Served: served.Current, Buckets: buckets, Pings: policy.HearsPings, AgentID: agentID, Logger: logger,
+		})
+		if err != nil {
+			return err
+		}
+		if sessionListener, err = listenConnectSessionQueue(runCtx, stateDir); err != nil {
+			return err
+		}
+		defer sessionListener.Close()
+	}
+
 	// The runner, when the run does the work itself. Its stop is the one the
 	// orchestrator or the person asks for with `basecamp connect stop`.
 	var (
@@ -497,7 +547,11 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 	if !f.shadow {
 		warnConnectPingsPeers(logger, heard, name, file)
 	}
-	logger.Info("connector: running", connectRunningAttrs(name, account, agentID, f.shadow, len(file.Projects), buckets, heard, stateDir)...)
+	attrs := connectRunningAttrs(name, account, agentID, f.shadow, len(file.Projects), buckets, heard, stateDir)
+	if f.sessionQueue {
+		attrs = append(attrs, "session_queue", true)
+	}
+	logger.Info("connector: running", attrs...)
 
 	var (
 		wg       sync.WaitGroup
@@ -543,8 +597,13 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 				Ledger: ledger, Served: served.Current, Buckets: buckets, Pings: policy.HearsPings, AgentID: agentID,
 				Lines: lines, Logger: logger, Started: started,
 				AckContent: file.Ack().Content, Booster: connector.SDKBooster{Client: accountClient},
-				Deliver: deliver,
+				Deliver: deliver, Session: session,
 			})
+		})
+	}
+	if session != nil {
+		runPart("session queue", func(ctx context.Context) error {
+			return connector.ServeSessionQueue(ctx, sessionListener, session)
 		})
 	}
 	if work != nil {
