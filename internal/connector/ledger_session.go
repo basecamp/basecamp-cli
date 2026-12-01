@@ -16,16 +16,19 @@ import (
 // it would have.
 //
 // policy_fingerprint is the admission.Policy.Fingerprint a verdict was made
-// under, for its bucket, written with every verdict. A request is handed to
-// a session only while the connector would still admit under the same rules
-// for that bucket: whoever was taken out of the Ping or off the allowlist
-// since is not answered, while serving another project changes nothing.
+// under: where policy_people (its performer, its requester and the author it
+// trusted, a JSON list of ids) stood, for its bucket and trigger, written
+// with every verdict that has a trigger. A request is
+// handed to a session only while that is unchanged: whoever was taken out
+// of the Ping or off the allowlist since is not answered, while adding
+// someone, serving another project or changing a cap changes nothing.
 //
 // session_queued_at is when the request was kept, the queue's order (oldest
 // first, then by id). It stays once the request is acked, so an ack is told
 // apart from a request printed to stdout, which closes the same way.
 const migrationSessionQueue = `
 ALTER TABLE events ADD COLUMN policy_fingerprint TEXT NOT NULL DEFAULT '';
+ALTER TABLE events ADD COLUMN policy_people      TEXT NOT NULL DEFAULT '';
 ALTER TABLE events ADD COLUMN session_queued_at  TEXT;
 CREATE INDEX events_session_queue ON events (state, session_queued_at, id);
 `
@@ -288,6 +291,28 @@ func (l *Ledger) statusSessionQueue(ctx context.Context, tx *sql.Tx, s *Status) 
 	}
 	s.SessionQueue = q
 	return nil
+}
+
+// SessionWaiting is how many requests the ledger keeps for a session and
+// has not seen acked, and when the oldest was kept: what a start without
+// --session-queue, which never hands them over, says it found.
+func (l *Ledger) SessionWaiting(ctx context.Context) (int, *time.Time, error) {
+	var (
+		pending int
+		oldest  sql.NullString
+	)
+	if err := l.db.QueryRowContext(ctx, `SELECT COUNT(*), MIN(session_queued_at) FROM events WHERE state = ?`, string(StateSessionPending)).
+		Scan(&pending, &oldest); err != nil {
+		return 0, nil, fmt.Errorf("connector: count the session queue: %w", err)
+	}
+	if !oldest.Valid {
+		return pending, nil, nil
+	}
+	at, err := parseStamp(oldest.String)
+	if err != nil {
+		return 0, nil, err
+	}
+	return pending, &at, nil
 }
 
 // SetOldest says when the oldest pending request was kept, and how long

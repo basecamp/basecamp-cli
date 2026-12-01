@@ -124,10 +124,15 @@ type Verdict struct {
 	RecordingURL string
 	// Snapshot is set on an admitted verdict only.
 	Snapshot *Snapshot
-	// PolicyFingerprint is Policy.Fingerprint, for the event's bucket, of the
-	// policy this decision ran against, served projects as they were read for
-	// it. A request kept for a session is let through only while the policy
-	// still has it for that bucket.
+	// PolicyPeople are the people the verdict's trust rested on: the
+	// performer, the requester, and the author of the words it trusted, when
+	// someone wrote them. A set, sorted.
+	PolicyPeople []int64
+	// PolicyFingerprint is Policy.Fingerprint of where PolicyPeople stood,
+	// for the event's bucket and the verdict's trigger, in the policy this
+	// decision ran against, served projects as they were read for it. Both
+	// are empty on a verdict with no trigger. A request kept for a session is
+	// let through only while the fingerprint is unchanged.
 	PolicyFingerprint string
 
 	// AskRecordingID is set on an admitted boost the operator gave, on the
@@ -326,7 +331,23 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 	}
 
 	policy := a.policyNow()
-	v.PolicyFingerprint = policy.Fingerprint(ev.BucketID)
+	// authorID is whoever wrote the words the verdict trusted, when someone
+	// did: one of the people the verdict rests on, as the performer and the
+	// requester are.
+	var authorID int64
+	defer func() {
+		// Only a verdict with a trigger can be kept for a session, and its
+		// people and trigger are settled only once the rules have run.
+		if out.Trigger == "" {
+			return
+		}
+		people := []int64{ev.Performer(), out.RequesterID}
+		if authorID > 0 {
+			people = append(people, authorID)
+		}
+		out.PolicyPeople = sortedIDs(people)
+		out.PolicyFingerprint = policy.Fingerprint(out.BucketID, out.Trigger, out.PolicyPeople...)
+	}()
 	gate := Gate(ev, policy, a.matrix)
 	if gate.Discarded() {
 		if policy.ProjectsUnknown && gate.Reason == ReasonNoRoute {
@@ -491,6 +512,7 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 	// is, and bringing them in does not lend them more.
 	v.Role = gate.Role
 	if author != "" {
+		authorID = summary.Creator.ID
 		v.Role = least(v.Role, author)
 		if author == RoleParticipant {
 			// The requester is who the role was settled on: a member's

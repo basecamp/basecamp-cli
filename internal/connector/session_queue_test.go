@@ -30,10 +30,18 @@ func sessionServed() map[int64]admission.Project {
 	return map[int64]admission.Project{adapterBucketID: {}}
 }
 
-func sessionFingerprint(bucket int64) string {
+// stampSession gives v its people and fingerprint under sessionPolicy, as
+// admission writes them: the performer testEvent gives and the requester,
+// for its bucket and trigger.
+func stampSession(v *admission.Verdict) {
 	p := sessionPolicy()
 	p.Projects = sessionServed()
-	return p.Fingerprint(bucket)
+	stampUnder(p, v)
+}
+
+func stampUnder(p admission.Policy, v *admission.Verdict) {
+	v.PolicyPeople = []int64{testEvent(v.EventID).CreatorID, v.RequesterID}
+	v.PolicyFingerprint = p.Fingerprint(v.BucketID, v.Trigger, v.PolicyPeople...)
 }
 
 // admitForSession admits id as admission would under sessionPolicy.
@@ -41,7 +49,7 @@ func admitForSession(t *testing.T, ledger *Ledger, id int64, key string) {
 	t.Helper()
 	seenRecord(t, ledger, id)
 	v := admittedVerdict(id, 0, key)
-	v.PolicyFingerprint = sessionFingerprint(v.BucketID)
+	stampSession(&v)
 	_, err := ledger.Admission().Commit(context.Background(), v)
 	require.NoError(t, err)
 }
@@ -57,7 +65,7 @@ func admitPingForSession(t *testing.T, ledger *Ledger, id int64) {
 	v.EventType, v.BucketID, v.Served, v.Class = "chat.line.created", sessionPing, false, ""
 	v.Trigger = admission.TriggerPinged
 	v.Reply = &admission.ReplyDestination{Kind: admission.ReplyChatLine, RecordingID: 1069480220}
-	v.PolicyFingerprint = sessionFingerprint(sessionPing)
+	stampSession(&v)
 	_, err = ledger.Admission().Commit(context.Background(), v)
 	require.NoError(t, err)
 }
@@ -545,8 +553,9 @@ func TestWhatTheQueueWithholds(t *testing.T) {
 		v := admittedVerdict(2, 0, admission.PingConversationKey(sessionPing))
 		v.EventType, v.BucketID, v.Served, v.Class = "chat.line.created", sessionPing, false, ""
 		v.Trigger = admission.TriggerPinged
+		v.RequesterID = 1002 // the guest the Ping entry lets in
 		v.Reply = &admission.ReplyDestination{Kind: admission.ReplyChatLine, RecordingID: 1069480220}
-		v.PolicyFingerprint = guest.Fingerprint(sessionPing)
+		stampUnder(guest, &v)
 		_, err = ledger.Admission().Commit(context.Background(), v)
 		require.NoError(t, err)
 		keepForSession(t, ledger, newSessionQueue(t, ledger, func(o *SessionQueueOptions) { o.Policy = guest }))
@@ -556,11 +565,17 @@ func TestWhatTheQueueWithholds(t *testing.T) {
 		q := newSessionQueue(t, ledger, func(o *SessionQueueOptions) { o.Policy = same })
 		assert.Equal(t, map[int64]string{1: "", 2: ""}, withheldReasons(t, q), "the same people")
 
+		other := guest
+		other.Pings = map[int64]admission.PingTrust{sessionPing: {Participants: []int64{1002}}}
+		q = newSessionQueue(t, ledger, func(o *SessionQueueOptions) { o.Policy = other })
+		assert.Equal(t, map[int64]string{1: "", 2: ""}, withheldReasons(t, q),
+			"someone else taken out of the Ping is none of this request's business")
+
 		revoked := guest
 		revoked.Pings = map[int64]admission.PingTrust{sessionPing: {Participants: []int64{1003}}}
 		q = newSessionQueue(t, ledger, func(o *SessionQueueOptions) { o.Policy = revoked })
 		assert.Equal(t, map[int64]string{1: "", 2: WithheldPolicyChanged}, withheldReasons(t, q),
-			"only the Ping's own request turns on who is in the Ping")
+			"the requester taken out of the Ping; the project's request does not turn on it")
 	})
 
 	t.Run("another project served since", func(t *testing.T) {
@@ -573,15 +588,34 @@ func TestWhatTheQueueWithholds(t *testing.T) {
 		assert.Equal(t, map[int64]string{1: "", 2: ""}, withheldReasons(t, q), "a waiting request is not withheld for another project's sake")
 	})
 
-	t.Run("a project's entry changed", func(t *testing.T) {
+	t.Run("a project setting the request's trigger does not turn on", func(t *testing.T) {
 		ledger := kept(t)
 		q := newSessionQueue(t, ledger, func(o *SessionQueueOptions) {
 			o.Served = func() (map[int64]admission.Project, error) {
-				return map[int64]admission.Project{adapterBucketID: {WatchCompletions: true}}, nil
+				return map[int64]admission.Project{adapterBucketID: {WatchCompletions: true, ListenCampfires: []int64{77}}}, nil
 			}
 		})
-		assert.Equal(t, map[int64]string{1: WithheldPolicyChanged, 2: ""}, withheldReasons(t, q),
-			"the project's own entry changed; the Ping's request does not turn on it")
+		assert.Equal(t, map[int64]string{1: "", 2: ""}, withheldReasons(t, q),
+			"a mention does not turn on watching completions or listening to a Campfire")
+	})
+
+	t.Run("someone else trusted, or the agent caps changed", func(t *testing.T) {
+		ledger := kept(t)
+		looser := sessionPolicy()
+		looser.Trust.AllowlistIDs = []int64{4242}
+		looser.Trust.AgentIDs = []int64{4343}
+		looser.Trust.AgentDailyCap, looser.Trust.AgentThreadCap = 3, 2
+		q := newSessionQueue(t, ledger, func(o *SessionQueueOptions) { o.Policy = looser })
+		assert.Equal(t, map[int64]string{1: "", 2: ""}, withheldReasons(t, q),
+			"letting someone else in, or another cap, leaves the requests waiting alone")
+	})
+
+	t.Run("the trust mode changed", func(t *testing.T) {
+		ledger := kept(t)
+		changed := sessionPolicy()
+		changed.Trust.Mode = admission.TrustAllowlist
+		q := newSessionQueue(t, ledger, func(o *SessionQueueOptions) { o.Policy = changed })
+		assert.Equal(t, map[int64]string{1: WithheldPolicyChanged, 2: WithheldPolicyChanged}, withheldReasons(t, q))
 	})
 
 	t.Run("served projects that cannot be read withhold everything", func(t *testing.T) {
@@ -833,4 +867,43 @@ func TestACallTheConnectorNeverAnsweredIsAStop(t *testing.T) {
 	resp, err := CallSessionQueue(context.Background(), client, SessionRequest{Op: SessionOpNext, Wait: true})
 	require.NoError(t, err)
 	assert.True(t, resp.Stopped)
+}
+
+// What a start without the queue counts, to say requests wait for a
+// session: every one kept and not acked, the oldest first, withheld or not.
+func TestSessionWaitingCountsWhatNoOtherStartHandsOver(t *testing.T) {
+	ctx := context.Background()
+	ledger := newTestLedger(t)
+	n, oldest, err := ledger.SessionWaiting(ctx)
+	require.NoError(t, err)
+	assert.Zero(t, n)
+	assert.Nil(t, oldest, "nothing kept, nothing to say")
+
+	admitForSession(t, ledger, 1, "recording:1")
+	admitForSession(t, ledger, 2, "recording:2")
+	keepForSession(t, ledger, newSessionQueue(t, ledger, nil))
+	first := getRecord(t, ledger, 1).SessionQueuedAt
+	require.NotNil(t, first)
+
+	n, oldest, err = ledger.SessionWaiting(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 2, n)
+	require.NotNil(t, oldest)
+	assert.True(t, oldest.Equal(*first), "the oldest kept")
+
+	_, err = ledger.AckSession(ctx, 1)
+	require.NoError(t, err)
+	n, _, err = ledger.SessionWaiting(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, n, "an acked request no longer waits")
+}
+
+// A verdict's people are kept with its fingerprint, so the queue checks the
+// same people later.
+func TestAVerdictsPeopleAreKeptWithIt(t *testing.T) {
+	ledger := newTestLedger(t)
+	admitForSession(t, ledger, 1, "recording:1")
+	d := getRecord(t, ledger, 1).Decision
+	assert.Equal(t, []int64{testEvent(1).CreatorID, adapterOperatorID}, d.PolicyPeople)
+	assert.NotEmpty(t, d.PolicyFingerprint)
 }

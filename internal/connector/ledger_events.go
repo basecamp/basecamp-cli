@@ -86,9 +86,12 @@ type Decision struct {
 	// dispatch and completion until retention drops it, and any move to
 	// blocked or discarded clears it.
 	Snapshot json.RawMessage
-	// PolicyFingerprint is admission.Policy.Fingerprint, for the record's
-	// bucket, of the policy the verdict was made under; empty for a verdict
-	// written before the ledger kept one.
+	// PolicyPeople are the people the verdict's trust rested on
+	// (admission.Verdict.PolicyPeople), and PolicyFingerprint
+	// admission.Policy.Fingerprint of where they stood, for the record's
+	// bucket and trigger, in the policy the verdict was made under. Both are
+	// empty for a verdict written before the ledger kept them.
+	PolicyPeople      []int64
 	PolicyFingerprint string
 }
 
@@ -744,7 +747,7 @@ SELECT id, state, reason, lane, event_type, kind, action, bucket_id, creator_id,
        blocked_at, retry_at, retry_since, next_retry_at,
        trigger_name, acknowledge, conversation_key,
        reply_kind, reply_recording_id, served, class, recording_url,
-       requester_id, snapshot, policy_fingerprint, session_queued_at
+       requester_id, snapshot, policy_fingerprint, policy_people, session_queued_at
 FROM events`
 
 func scanRecords(rows *sql.Rows) ([]Record, error) {
@@ -765,6 +768,7 @@ func scanRecords(rows *sql.Rows) ([]Record, error) {
 			nextRetryAt, sessionQueuedAt sql.NullString
 			acknowledge, served          int
 			snapshot                     []byte
+			people                       string
 			d                            = &r.Decision
 		)
 		if err := rows.Scan(&r.ID, &state, &r.Reason, &lane, &r.EventType, &r.Kind,
@@ -773,7 +777,7 @@ func scanRecords(rows *sql.Rows) ([]Record, error) {
 			&updatedAt, &contentDropped, &r.Revision, &decidedAt, &blockedAt,
 			&retryAt, &retrySince, &nextRetryAt, &d.Trigger, &acknowledge, &d.ConversationKey, &d.ReplyKind,
 			&d.ReplyRecordingID, &served, &d.Class, &d.RecordingURL,
-			&d.RequesterID, &snapshot, &d.PolicyFingerprint, &sessionQueuedAt); err != nil {
+			&d.RequesterID, &snapshot, &d.PolicyFingerprint, &people, &sessionQueuedAt); err != nil {
 			return nil, fmt.Errorf("connector: scan event record: %w", err)
 		}
 		r.State = RecordState(state)
@@ -803,6 +807,11 @@ func scanRecords(rows *sql.Rows) ([]Record, error) {
 		d.Acknowledge, d.Served = acknowledge != 0, served != 0
 		if len(snapshot) > 0 {
 			d.Snapshot = json.RawMessage(snapshot)
+		}
+		if people != "" {
+			if err := json.Unmarshal([]byte(people), &d.PolicyPeople); err != nil {
+				return nil, fmt.Errorf("connector: read the people of event %d: %w", r.ID, err)
+			}
 		}
 		for _, stamped := range []struct {
 			raw sql.NullString

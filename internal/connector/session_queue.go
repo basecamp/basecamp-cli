@@ -53,9 +53,11 @@ const (
 	// WithheldOutOfScope: the project is served, and outside this run's
 	// --project.
 	WithheldOutOfScope = "out_of_scope"
-	// WithheldPolicyChanged: the policy the connector admits under now is
-	// not the one the request was admitted under — who may drive the agent,
-	// who is let into a Ping, or what a served project's entry says changed.
+	// WithheldPolicyChanged: where the request's own people stand changed
+	// since it was admitted — one was taken off the allowlist, out of the
+	// allowed agents or out of the Ping, the trust mode changed, or the
+	// project setting its trigger turns on did. Changes about anyone or
+	// anything else leave it alone (admission.Policy.Fingerprint).
 	WithheldPolicyChanged = "policy_changed"
 	// WithheldUnreadable: the record has no request line to give.
 	WithheldUnreadable = "unreadable"
@@ -245,7 +247,7 @@ func (q *SessionQueue) withheld(row sessionRow, held bool, policy admission.Poli
 		return WithheldNotServed
 	case !ping && !inScope:
 		return WithheldOutOfScope
-	case r.Decision.PolicyFingerprint != policy.Fingerprint(r.BucketID):
+	case r.Decision.PolicyFingerprint != policy.Fingerprint(r.BucketID, admission.Trigger(r.Decision.Trigger), r.Decision.PolicyPeople...):
 		return WithheldPolicyChanged
 	}
 	return ""

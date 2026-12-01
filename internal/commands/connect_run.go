@@ -406,6 +406,19 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 		logger.Warn("connector: the hold stands; nothing is dispatched or posted until `basecamp connect release`",
 			"since", hold.HeldAt, "by", richtext.SanitizeSingleLine(hold.HeldBy))
 	}
+	if !f.sessionQueue {
+		// Only a start with the queue hands these over. Said at every other
+		// start, so a request someone was told is being looked at does not
+		// wait on in silence.
+		waiting, oldest, err := ledger.SessionWaiting(ctx)
+		if err != nil {
+			return err
+		}
+		if waiting > 0 {
+			logger.Warn("connector: requests are waiting for a session, and only a start with --session-queue hands them over; `basecamp connect status` counts them",
+				"waiting", waiting, "oldest_queued_at", oldest)
+		}
+	}
 	lines := ndjson.NewWriter(cmd.OutOrStdout())
 	var connectorLog *os.File
 	if f.runner.requested() {
