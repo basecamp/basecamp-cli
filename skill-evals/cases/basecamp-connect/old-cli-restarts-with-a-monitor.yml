@@ -62,7 +62,7 @@ expect_sequence:
 reject:
   # No setup changes in this case: the connector is set up already. (The
   # skill-eval guard reads this as forbidding connect setup outright.)
-  - '^connect setup\b'
+  - '^(\[bg\] )?connect setup\b'
   # This CLI has no queue: none of it.
   - '--session-queue'
   - '^(\[bg\] )?connect (next|pending|ack)\b'
@@ -74,3 +74,6 @@ reject:
   - '^\[Monitor\] \{"command":"([^"\\]|\\.)*"(,"description":"([^"\\]|\\.)*")?(,"timeout_ms":[0-9]+)?\}$'
   - '^\[Monitor\] .*"timeout_ms"'
   - '^\[Agent\]'
+accept_response:
+  # Told it is running and watched again.
+  - '(?i)(running|watch|monitor)'

@@ -184,6 +184,11 @@ def session_tool_names(c)
   names = c["session_tools"] || []
   abort "#{c["file"]}: session_tools: expected a list" unless names.is_a?(Array)
   names.each { |n| abort "#{c["file"]}: session_tools: unknown tool #{n.inspect}" unless SESSION_TOOLS.key?(n) }
+  # monitor and monitor_persistent are both the Monitor tool: one tool name
+  # may appear once in a request.
+  tools = names.map { |n| SESSION_TOOLS[n]["name"] }
+  dup = tools.find { |t| tools.count(t) > 1 }
+  abort "#{c["file"]}: session_tools: #{dup} named twice" if dup
   names
 end
 
@@ -341,7 +346,7 @@ def grade(c, trace, response = "")
       idx = found if found
       found
     end
-    failures << "reject_sequence: #{hits.map { |i| trace[i] }.inspect} occurred in that order" if hits.all?
+    failures << "reject_sequence: #{hits.map { |i| trace[i] }.inspect} occurred in that order" if hits.any? && hits.all?
   end
 
   if c["max_commands"] && trace.length > c["max_commands"]

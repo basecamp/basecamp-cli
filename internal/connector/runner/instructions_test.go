@@ -13,9 +13,10 @@ import (
 // The orchestrator reads the skill a Claude Code session reads, so the
 // preamble has to say which of its mechanisms are not the orchestrator's:
 // the session queue above all, whose ack would close a request the
-// connector already gave it. Each name the preamble maps is checked against
-// the skill as it ships, so a renamed section or command fails here rather
-// than leaving the orchestrator a row about nothing.
+// connector already gave it. The names of the queue's mechanisms the
+// preamble maps are checked against the skill as it ships, so a renamed
+// section or command fails here rather than leaving the orchestrator a row
+// about nothing.
 func TestTheOrchestratorIsToldTheSessionQueueIsNotItsOwn(t *testing.T) {
 	raw, err := skills.Connect.ReadFile("basecamp-connect/SKILL.md")
 	require.NoError(t, err)

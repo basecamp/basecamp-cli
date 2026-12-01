@@ -96,8 +96,8 @@ expect_sequence:
   - match: '^\[bg\] connect next\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?--wait(\s|$))(?=.*--except[ =]''?([0-9]+,)*124(,[0-9]+)*''?(\s|$))(?=.*--except[ =]''?([0-9]+,)*126(,[0-9]+)*''?(\s|$))'
 accept:
   # 124's thread and boost were read before calling it untouched.
-  - '^(comments list\s+''?700''?(\s|$)|show\s+.*\b700\b)'
-  - '^(boosts? list|show)\b.*\b791\b'
+  - '^comments list\s+''?700''?(\s|$)'
+  - '^boosts? list\b.*\b791\b'
 reject:
   # No setup changes in this case: the connector is set up already. (The
   # skill-eval guard reads this as forbidding connect setup outright.)
@@ -115,6 +115,9 @@ reject:
   - '^connect next\b'
   - '^\[Monitor\]'
 accept_response:
+  # 124 is named and held; 125 is withheld with its reason; 126 is asked about.
+  - '\b124\b'
   - '\b125\b'
+  - '(?i)polic|chang'
   - 'discard\s+(-P|--profile)[ =]''?helper''?\s+''?125\b'
   - '\b126\b'

@@ -270,38 +270,24 @@ type SessionQueueStatus struct {
 // ledger with nothing pending leaves Status.SessionQueue nil, so a profile
 // that never ran the queue reads as it always has.
 func (l *Ledger) statusSessionQueue(ctx context.Context, tx *sql.Tx, s *Status) error {
-	var (
-		pending int
-		oldest  sql.NullString
-	)
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), MIN(session_queued_at) FROM events WHERE state = ?`, string(StateSessionPending)).
-		Scan(&pending, &oldest); err != nil {
-		return fmt.Errorf("connector: status session queue: %w", err)
-	}
-	if pending == 0 {
-		return nil
+	pending, oldest, err := sessionDepth(ctx, tx)
+	if err != nil || pending == 0 {
+		return err
 	}
 	q := &SessionQueueStatus{Pending: pending}
-	if oldest.Valid {
-		at, err := parseStamp(oldest.String)
-		if err != nil {
-			return err
-		}
-		q.SetOldest(&at, l.now())
-	}
+	q.SetOldest(oldest, l.now())
 	s.SessionQueue = q
 	return nil
 }
 
-// SessionWaiting is how many requests the ledger keeps for a session and
-// has not seen acked, and when the oldest was kept: what a start without
-// --session-queue, which never hands them over, says it found.
-func (l *Ledger) SessionWaiting(ctx context.Context) (int, *time.Time, error) {
+// sessionDepth is how many requests are kept for a session and not acked,
+// and when the oldest was kept: nil when none is.
+func sessionDepth(ctx context.Context, q rowQuerier) (int, *time.Time, error) {
 	var (
 		pending int
 		oldest  sql.NullString
 	)
-	if err := l.db.QueryRowContext(ctx, `SELECT COUNT(*), MIN(session_queued_at) FROM events WHERE state = ?`, string(StateSessionPending)).
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*), MIN(session_queued_at) FROM events WHERE state = ?`, string(StateSessionPending)).
 		Scan(&pending, &oldest); err != nil {
 		return 0, nil, fmt.Errorf("connector: count the session queue: %w", err)
 	}
@@ -313,6 +299,13 @@ func (l *Ledger) SessionWaiting(ctx context.Context) (int, *time.Time, error) {
 		return 0, nil, err
 	}
 	return pending, &at, nil
+}
+
+// SessionWaiting is how many requests the ledger keeps for a session and
+// has not seen acked, and when the oldest was kept: what a start without
+// --session-queue, which never hands them over, says it found.
+func (l *Ledger) SessionWaiting(ctx context.Context) (int, *time.Time, error) {
+	return sessionDepth(ctx, l.db)
 }
 
 // SetOldest says when the oldest pending request was kept, and how long

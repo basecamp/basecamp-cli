@@ -725,7 +725,7 @@ SET details = NULL, event_type = '', kind = '', action = '', bucket_id = 0,
     visible_to_clients = NULL, content_dropped = 1, updated_at = updated_at,
     snapshot = NULL, trigger_name = '', acknowledge = 0, conversation_key = '',
     reply_kind = '', reply_recording_id = 0, served = 0, class = '',
-    recording_url = '', requester_id = 0
+    recording_url = '', requester_id = 0, policy_people = '', policy_fingerprint = ''
 WHERE content_dropped = 0 AND redispatch_decision IS NULL
   AND ((state = ? AND updated_at < ?) OR (state = ? AND updated_at < ?))`,
 		string(StateDiscarded), stamp(discardedBefore),

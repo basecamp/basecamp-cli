@@ -438,7 +438,7 @@ func runConnectStatus(cmd *cobra.Command, shadow bool) error {
 	}
 	if !shadow {
 		// Only the running connector can say what it would hand a session.
-		status.SessionQueue = probeConnectSessionQueue(cmd.Context(), dir, status.SessionQueue)
+		status.SessionQueue = probeConnectSessionQueue(cmd.Context(), dir, status.SessionQueue, connectSessionQueueProbeTimeout)
 	}
 	report := connectStatusReport{Profile: p.name, Shadow: shadow, Status: status}
 	if p.broken() {
@@ -619,7 +619,7 @@ func connectSessionQueueWords(q connector.SessionQueueStatus) string {
 	case q.On:
 		words = "on"
 	case q.Unknown:
-		words = "unknown (the connector's socket did not answer: " + q.ProbeError + ")"
+		words = "unknown (the connector's socket did not answer: " + richtext.SanitizeSingleLine(q.ProbeError) + ")"
 	}
 	words += fmt.Sprintf(": %d pending", q.Pending)
 	if q.Withheld != nil {

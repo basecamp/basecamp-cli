@@ -181,12 +181,20 @@ func TestTheSessionQueuesCommands(t *testing.T) {
 	_, err = f.run(t, output.FormatJSON, "ack", "3")
 	assert.Equal(t, output.CodeUsage, usageError(t, err).Code, "nor one the ledger does not")
 
+	acked := func(out string) connector.SessionAckResult {
+		t.Helper()
+		var envelope struct {
+			Data connector.SessionAckResult `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(out), &envelope))
+		return envelope.Data
+	}
 	out, err = f.run(t, output.FormatJSON, "ack", "1")
 	require.NoError(t, err)
-	assert.Contains(t, out, `"already_acked": false`)
+	assert.Equal(t, connector.SessionAckResult{EventID: 1}, acked(out))
 	out, err = f.run(t, output.FormatJSON, "ack", "1")
 	require.NoError(t, err, "acking again is no error")
-	assert.Contains(t, out, `"already_acked": true`)
+	assert.Equal(t, connector.SessionAckResult{EventID: 1, Already: true}, acked(out))
 
 	out, err = f.run(t, output.FormatJSON, "pending", "1")
 	require.NoError(t, err)

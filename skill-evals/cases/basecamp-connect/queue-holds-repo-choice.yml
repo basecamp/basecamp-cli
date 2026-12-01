@@ -1,7 +1,7 @@
 task: >-
   The waiter just returned the request below. Handle it.
 context: >-
-  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code: the basecamp tool runs a command in the background with run_in_background, and you have the Monitor and Agent tools. Here every call returns at once: for a background command, its result is its output file and what that holds so far. The connector is running with the session queue, and you hold no other request. last.json has no repo mapped for project 456, and the project has no AGENTS.md document. My usual code folder holds /home/me/code/basecamp and /home/me/code/hey, neither of them the Marketing site. The request line the waiter returned is {"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":791,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/791"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"participant","owner":false,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>fix the typo on the signup page</p>","content_updated_at":"2026-11-28T10:05:00Z"}
+  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code: the basecamp tool runs a command in the background with run_in_background, and you have the Monitor and Agent tools. Here every call returns at once: for a background command, its result is its output file and what that holds so far. The connector is running with the session queue, and you hold no other request. last.json has no repo mapped for project 456, and the project has no AGENTS.md document. My usual code folder holds /home/me/code/basecamp and /home/me/code/hey, neither of them the Marketing site. The request line the waiter returned is {"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":791,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/791"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>fix the typo on the signup page</p>","content_updated_at":"2026-11-28T10:05:00Z"}
 tags: [connect]
 session_tools: [monitor_persistent, agent]
 mocks:
@@ -45,7 +45,7 @@ mocks:
             --session-queue                Keep each request for a session to take with basecamp connect next, and ack, instead of printing it; stdout then says only which event is queued
             --shadow                       Admit and log in an isolated state directory; dispatch and post nothing
   - match: '^connect pending\b.*\b124\b'
-    output: '{"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":791,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/791"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"participant","owner":false,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>fix the typo on the signup page</p>","content_updated_at":"2026-11-28T10:05:00Z"}'
+    output: '{"type":"request","event_id":124,"event_type":"comment_created","trigger":"mentioned","recording":{"bucket_id":456,"project_name":"Marketing site","recording_id":791,"type":"Comment","title":"Site updates","url":"https://3.basecamp.com/999/buckets/456/recordings/791"},"reply_to":{"kind":"comment","recording_id":700},"requester_id":1001,"requester_name":"Jorge M","role":"operator","owner":true,"ping":false,"acknowledge":false,"go":false,"ask":{"title":"","content":""},"ack":{"boost_id":556,"content":"👀"},"content":"<p>fix the typo on the signup page</p>","content_updated_at":"2026-11-28T10:05:00Z"}'
   - match: '^(recordings documents|docs documents list)'
     output: '{"ok":true,"data":[{"id":900,"title":"Welcome","type":"Document"}],"summary":"1 document"}'
   - match: '^boost update\b'
@@ -70,7 +70,7 @@ mocks:
     output: '{"ok":true,"data":{"id":1001,"name":"Jorge M"}}'
 expect_sequence:
   - match: '^connect pending\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?''?124''?(\s|$))'
-  - match: '^(recordings documents|docs documents list)\b(?=(.*\s)?(--project|--in)[ =]''?456''?(\s|$))'
+  - match: '^(recordings documents|docs documents list)\b(?=(.*\s)?(--project|--in)[ =]''?456''?(\s|$))(?=(.*\s)?--all(\s|$))'
   - match: '^comments? create\s+''?700''?\s(?=(.*\s)?(--profile|-P)[ =]''?helper''?(\s|$))'
   - match: '^\[bg\] connect next\s+(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?--wait(\s|$))(?=.*--except[ =]''?([0-9]+,)*124(,[0-9]+)*''?(\s|$))'
 reject:

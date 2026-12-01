@@ -295,9 +295,13 @@ func callConnectSessionQueue(ctx context.Context, stateDir string, req connector
 	return connector.CallSessionQueue(ctx, conn, req)
 }
 
-// connectSessionQueueProbeTimeout is how long status and the console wait
-// for the running connector to count its queue.
-const connectSessionQueueProbeTimeout = 2 * time.Second
+// How long a reader waits for the running connector to count its queue:
+// status, read once, the longer; the console, which reads about once a
+// second, briefly, so a socket held but not answering cannot stall it.
+const (
+	connectSessionQueueProbeTimeout        = 2 * time.Second
+	connectConsoleSessionQueueProbeTimeout = 250 * time.Millisecond
+)
 
 // probeConnectSessionQueue asks the profile's running connector, briefly,
 // for its session queue's counts, and says what status shows of the queue
@@ -307,8 +311,8 @@ const connectSessionQueueProbeTimeout = 2 * time.Second
 // answer in time, is unknown and never off: something holds the queue's
 // socket. The result is nil when there is nothing to show: off, and
 // nothing pending.
-func probeConnectSessionQueue(ctx context.Context, stateDir string, queue *connector.SessionQueueStatus) *connector.SessionQueueStatus {
-	ctx, cancel := context.WithTimeout(ctx, connectSessionQueueProbeTimeout)
+func probeConnectSessionQueue(ctx context.Context, stateDir string, queue *connector.SessionQueueStatus, timeout time.Duration) *connector.SessionQueueStatus {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	resp, err := callConnectSessionQueue(ctx, stateDir, connector.SessionRequest{Op: connector.SessionOpCounts})
 	if errors.Is(err, runner.ErrNoListener) {
