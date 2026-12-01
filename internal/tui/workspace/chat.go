@@ -73,12 +73,7 @@ type chatSaidMsg struct {
 // chatScreen is a project's chat: the transcript, oldest at the top, and a
 // composer under it.
 //
-// It does not update itself yet; `r` re-reads. Basecamp pushes new lines over
-// Action Cable to ChatChannel, which an authenticated OAuth client may now
-// join — see internal/cable, and `basecamp watch`, which follows the sidebar's
-// notifications the same way. The stream is a doorbell: ring, re-read the newest
-// page. The HTML it carries is beside the point — what a client needs from it is
-// the news that something changed.
+// It does not update itself yet; `r` re-reads.
 type chatScreen struct {
 	ctx  *Context
 	tool tool

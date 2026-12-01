@@ -7,15 +7,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// ReadingsWatcher opens the stream that says the sidebar's notifications
-// changed. Basecamp pushes those over Action Cable to UnreadsChannel, which the
-// web sidebar subscribes to and an authenticated OAuth client may now join too.
-// This is the seam a client for it plugs into; internal/cable dials it, and
-// `basecamp watch` follows it from the command line.
+// ReadingsWatcher opens the stream that says the sidebar's notifications may
+// have changed. The command that starts the workspace backs it with the
+// account's event feed.
 //
-// Nothing wires one in here yet. Until something does, the workspace runs with
-// no watcher and the sidebar is the snapshot it was read as — which is why every
-// command here answers with nil rather than erroring on a missing watcher.
+// Without a watcher the sidebar is the snapshot it was read as — which is why
+// every command here answers with nil rather than erroring on a missing watcher.
 //
 // The stream closes when ctx is done, or when whatever is behind it has given up
 // for good. A closed stream is retried on the same backoff a failed open is: to
@@ -23,8 +20,8 @@ import (
 type ReadingsWatcher func(ctx context.Context) (<-chan struct{}, error)
 
 const (
-	// One change lands as several broadcasts — Basecamp writes a reading per
-	// recording — so the doorbell is answered once, after they have all rung.
+	// One change can land as several events, so the doorbell is answered
+	// once, after they have all rung.
 	liveRefreshDelay = 500 * time.Millisecond
 
 	// A watch that will not open backs off, doubling to a ceiling. Losing it
