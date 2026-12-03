@@ -243,6 +243,7 @@ func TestCloudFilesUpdateRefusesBeforeAnyRequest(t *testing.T) {
 		"empty title": {"cloud-files", "update", "456", "--title", ""},
 		"empty url":   {"cloud-files", "update", "456", "--url", " "},
 		"bad id":      {"cloud-files", "update", "abc", "--title", "X"},
+		"unpublish":   {"cloud-files", "update", "456", "--publish=false"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			app, transport := setupRecordingTestApp(t)
@@ -516,6 +517,88 @@ func TestLinkUpdateFollowUpsCarryTheProfileAndAccount(t *testing.T) {
 			assert.Contains(t, decodeSpotlightEnvelope(t, buf).Breadcrumbs, output.Breadcrumb{
 				Action: "show", Cmd: c.followUp, Description: "View cloud file",
 			})
+		})
+	}
+}
+
+// Basecamp publishes a draft cloud file on any update, so the update says so
+// before it writes and goes ahead only with --publish.
+func TestCloudFilesUpdateOfADraftNeedsPublish(t *testing.T) {
+	drafted := strings.Replace(cloudFileJSON, `"status":"active"`, `"status":"drafted"`, 1)
+
+	t.Run("refused without --publish", func(t *testing.T) {
+		app, transport := setupRecordingTestApp(t,
+			stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456", status: http.StatusOK, body: drafted},
+			stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
+		)
+
+		err := executeRecordingCommand(NewFilesCmd(), app, "cloud-files", "update", "456", "--title", "Plan (final)")
+		require.Error(t, err)
+		var e *output.Error
+		require.ErrorAs(t, err, &e)
+		assert.Equal(t, output.CodeUsage, e.Code)
+		assert.Contains(t, e.Hint, "--publish")
+		for _, req := range transport.recorded() {
+			assert.NotEqual(t, http.MethodPut, req.Method, "nothing is written")
+		}
+	})
+
+	t.Run("updated with --publish", func(t *testing.T) {
+		app, transport := setupRecordingTestApp(t,
+			stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456", status: http.StatusOK, body: drafted},
+			stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
+		)
+
+		err := executeRecordingCommand(NewFilesCmd(), app, "cloud-files", "update", "456", "--title", "Plan (final)", "--publish")
+		require.NoError(t, err)
+		last := transport.last(t)
+		assert.Equal(t, http.MethodPut, last.Method)
+		assert.Equal(t, "Plan (final)", sentBody(t, last.Body)["title"])
+	})
+
+	t.Run("--publish alone publishes it", func(t *testing.T) {
+		app, transport := setupRecordingTestApp(t,
+			stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456", status: http.StatusOK, body: drafted},
+			stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
+		)
+
+		err := executeRecordingCommand(NewFilesCmd(), app, "cloud-files", "update", "456", "--publish")
+		require.NoError(t, err)
+		assert.Equal(t, http.MethodPut, transport.last(t).Method)
+	})
+}
+
+// Basecamp redirects a moved recording's old id to the recording whatever its
+// kind, so an update refuses what its read returns when it is another kind,
+// before it reads a description's local images or writes anything.
+func TestLinkUpdatesRefuseAMovedIDOfAnotherKind(t *testing.T) {
+	moved := `{"id":4560,"type":"Document","status":"active","title":"Plan",` +
+		`"bucket":{"id":999,"name":"Dest","type":"Project"}}`
+	for name, tc := range map[string]struct {
+		path string
+		args []string
+	}{
+		"cloud file":      {"/99999/cloud_files/456", []string{"cloud-files", "update", "456"}},
+		"Google document": {"/99999/google_documents/456", []string{"google-docs", "update", "456"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			png := filepath.Join(dir, "preview.png")
+			require.NoError(t, os.WriteFile(png, []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}, 0o600))
+			app, transport := setupRecordingTestApp(t,
+				stubRoute{method: http.MethodGet, path: tc.path, status: http.StatusOK, body: moved},
+			)
+
+			args := append(tc.args, "--description", "![preview]("+png+")")
+			err := executeRecordingCommand(NewFilesCmd(), app, args...)
+			require.Error(t, err)
+			var e *output.Error
+			require.ErrorAs(t, err, &e)
+			assert.Equal(t, output.CodeUsage, e.Code)
+			assert.Contains(t, e.Message, "is a Document, not a "+name)
+			for _, req := range transport.recorded() {
+				assert.Equal(t, http.MethodGet, req.Method, "nothing is uploaded or written: %s %s", req.Method, req.Path)
+			}
 		})
 	}
 }

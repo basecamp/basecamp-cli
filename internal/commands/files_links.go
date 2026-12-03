@@ -173,7 +173,8 @@ files show reads one, by the ID create prints or its Basecamp URL.`,
 		Annotations: map[string]string{
 			"agent_notes": "create needs --url and --in <project>; --service is inferred from the URL's host, other when unknown.\n" +
 				"--subscribe/--no-subscribe on create choose who is subscribed and notified; omitted, Basecamp's default applies.\n" +
-				"update reads the cloud file first and sends back every field no flag changes, because Basecamp replaces the whole record.",
+				"update reads the cloud file first and sends back every field no flag changes, because Basecamp replaces the whole record.\n" +
+				"Basecamp publishes a draft cloud file on any update, so updating a draft needs --publish.",
 		},
 	}
 
@@ -299,6 +300,7 @@ nobody. --description is Markdown, converted to rich text (- reads stdin).
 
 func newCloudFilesUpdateCmd() *cobra.Command {
 	var linkURL, title, service, description string
+	var publish bool
 
 	cmd := &cobra.Command{
 		Use:   "update <id|url>",
@@ -311,15 +313,21 @@ A new --url without --service changes the service too when the URL's host names
 a known one (dropbox.com, figma.com, ...); otherwise the service stays as it is.
 --description "" clears the description.
 
+Basecamp publishes a draft cloud file whenever it is updated, so a draft is
+refused unless --publish says to publish it.
+
   basecamp files cloud-files update 12345 --title "Plan (final)"
   basecamp files cloud-files update 12345 --url https://www.dropbox.com/s/xyz/plan-v2.pdf`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !linkUpdateFlagsGiven(cmd, "url", "title", "service", "description") {
+			if !linkUpdateFlagsGiven(cmd, "url", "title", "service", "description", "publish") {
 				return noChanges(cmd)
 			}
 			if err := rejectEmptyLinkFlags(cmd, "url", "title", "service"); err != nil {
 				return err
+			}
+			if cmd.Flags().Changed("publish") && !publish {
+				return output.ErrUsage("--publish=false is not supported: Basecamp publishes a draft cloud file on any update")
 			}
 			app := appctx.FromContext(cmd.Context())
 			// Taken before the account is resolved or adopted from a URL, so
@@ -337,6 +345,16 @@ a known one (dropbox.com, figma.com, ...); otherwise the service stays as it is.
 			current, err := app.Account().CloudFiles().Get(cmd.Context(), cloudFileID)
 			if err != nil {
 				return convertSDKError(err)
+			}
+			// A moved recording's old id redirects to it whatever its kind,
+			// so the read alone doesn't prove the id names a cloud file.
+			if current.Type != "" && current.Type != "CloudFile" {
+				return output.ErrUsage(fmt.Sprintf("%d is a %s, not a cloud file", cloudFileID, current.Type))
+			}
+			if current.Status == "drafted" && !publish {
+				return output.ErrUsageHint(
+					fmt.Sprintf("Cloud file #%d is a draft, and Basecamp publishes a draft when it is updated", current.ID),
+					"Pass --publish to update it and publish it")
 			}
 
 			req := &basecamp.UpdateCloudFileRequest{
@@ -383,6 +401,7 @@ a known one (dropbox.com, figma.com, ...); otherwise the service stays as it is.
 	cmd.Flags().StringVar(&title, "title", "", "New title")
 	cmd.Flags().StringVar(&service, "service", "", "New service code (dropbox, box, figma, other, ...)")
 	cmd.Flags().StringVarP(&description, "description", "d", "", "New description (Markdown); \"\" clears it, - reads stdin")
+	cmd.Flags().BoolVar(&publish, "publish", false, "Publish a draft (required to update one: Basecamp publishes a draft on any update)")
 	addRichTextFormatFlag(cmd)
 	allowDash(cmd, "flag:description")
 	registerDoorServiceCompletion(cmd)
@@ -608,6 +627,11 @@ subscribers alone.
 			current, err := app.Account().GoogleDocuments().Get(cmd.Context(), docID)
 			if err != nil {
 				return convertSDKError(err)
+			}
+			// A moved recording's old id redirects to it whatever its kind,
+			// so the read alone doesn't prove the id names a Google document.
+			if current.Type != "" && current.Type != "GoogleDocument" {
+				return output.ErrUsage(fmt.Sprintf("%d is a %s, not a Google document", docID, current.Type))
 			}
 
 			// Status is left out unless --publish is given: Basecamp then
