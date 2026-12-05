@@ -37,12 +37,24 @@ func TestPrintAgentNudgeSingle(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", filepath.Join(home, "empty-bin"))
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	stubAgentBinaries(t, home, "codex")
 
 	out := nudgeOutput(t)
 
 	assert.Contains(t, out, "Codex detected")
 	assert.Contains(t, out, "basecamp setup codex")
 	assert.NotContains(t, out, "basecamp setup claude")
+}
+
+// TestPrintAgentNudgeIgnoresLeftoverHome: a Codex home with no Codex binary is
+// not an agent to set up, so login says nothing about it.
+func TestPrintAgentNudgeIgnoresLeftoverHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", filepath.Join(home, "empty-bin"))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+
+	assert.Empty(t, nudgeOutput(t))
 }
 
 // TestPrintAgentNudgeMultiple: ≥2 detected-unhealthy → every choice printed
@@ -53,6 +65,7 @@ func TestPrintAgentNudgeMultiple(t *testing.T) {
 	t.Setenv("PATH", filepath.Join(home, "empty-bin"))
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	stubAgentBinaries(t, home, "claude", "codex")
 
 	out := nudgeOutput(t)
 

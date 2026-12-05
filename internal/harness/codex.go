@@ -123,10 +123,11 @@ type codexPluginState struct {
 
 func init() {
 	RegisterAgent(AgentInfo{
-		Name:       "Codex",
-		ID:         "codex",
-		Detect:     DetectCodex,
-		FindBinary: FindCodexBinary,
+		Name:        "Codex",
+		ID:          "codex",
+		Detect:      DetectCodex,
+		FindBinary:  FindCodexBinary,
+		NeedsBinary: true,
 		Checks: func() []*StatusCheck {
 			return []*StatusCheck{CheckCodexPlugin()}
 		},

@@ -720,6 +720,19 @@ func TestBaselineSkillInstalled(t *testing.T) {
 	assert.True(t, baselineSkillInstalled(), "should be true when SKILL.md exists")
 }
 
+// TestInstallSharedSkillOnlyWithoutAgents verifies that setup with no coding
+// agent installs the shared skill, creating ~/.agents, and reports no issue.
+func TestInstallSharedSkillOnlyWithoutAgents(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	outcome := installSharedSkillOnly()
+
+	assert.Empty(t, outcome.Issues)
+	assert.Equal(t, "complete", statusFromOutcome(outcome))
+	assert.True(t, baselineSkillInstalled(), "shared skill should be installed with no agents")
+}
+
 // TestSetupClaudeNonInteractiveRepairsSkillLink verifies that non-interactive
 // setup repairs a missing skill link even when the plugin is already installed
 // and no claude binary is on PATH.

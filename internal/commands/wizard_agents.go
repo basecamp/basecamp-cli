@@ -330,7 +330,7 @@ func runClaudeSetup(cmd *cobra.Command, styles *tui.Styles) error {
 func automaticAgents(cmd *cobra.Command, styles *tui.Styles) (agentSetupOutcome, error) {
 	agents := harness.DetectedAgents()
 	if len(agents) == 0 {
-		return agentSetupOutcome{}, nil
+		return installSharedSkillOnly(), nil
 	}
 
 	preChecks := snapshotAgentChecks(agents)
@@ -355,7 +355,13 @@ func installDetectedAgentsQuietly(cmd *cobra.Command, styles *tui.Styles, agents
 func wizardAgents(cmd *cobra.Command, styles *tui.Styles) (agentSetupOutcome, error) {
 	agents := harness.DetectedAgents()
 	if len(agents) == 0 {
-		return agentSetupOutcome{}, nil
+		outcome := installSharedSkillOnly()
+		if len(outcome.Issues) > 0 {
+			w := cmd.OutOrStdout()
+			fmt.Fprintln(w, styles.Warning.Render("  Agent skill install failed — run: basecamp setup agents"))
+			fmt.Fprintln(w)
+		}
+		return outcome, nil
 	}
 
 	w := cmd.OutOrStdout()
@@ -412,6 +418,16 @@ func wizardAgents(cmd *cobra.Command, styles *tui.Styles) (agentSetupOutcome, er
 
 	fmt.Fprintln(w)
 	return installDetectedAgents(cmd, styles, agents)
+}
+
+// installSharedSkillOnly installs the shared ~/.agents skill when no coding
+// agent is detected, so one installed later finds it waiting. No agent is
+// not a problem; only a failed install is.
+func installSharedSkillOnly() agentSetupOutcome {
+	if _, err := installSkillFiles(); err != nil {
+		return agentSetupOutcome{Issues: []agentIssue{{Check: "Agent skill", Hint: "Run: basecamp setup agents"}}}
+	}
+	return agentSetupOutcome{}
 }
 
 // detectedAgentsReady reports whether every detected integration and the shared

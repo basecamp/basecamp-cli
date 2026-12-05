@@ -44,6 +44,23 @@ func TestDetectedAgents(t *testing.T) {
 	assert.Equal(t, "also-yes", detected[1].ID)
 }
 
+func TestDetectedAgentsSkipsAgentMissingItsBinary(t *testing.T) {
+	resetRegistry()
+	defer resetRegistry()
+
+	present := func() bool { return true }
+	RegisterAgent(AgentInfo{ID: "plugin-gone", Detect: present, NeedsBinary: true, FindBinary: func() string { return "" }})
+	RegisterAgent(AgentInfo{ID: "plugin-here", Detect: present, NeedsBinary: true, FindBinary: func() string { return "/bin/agent" }})
+	RegisterAgent(AgentInfo{ID: "skill-only", Detect: present, FindBinary: func() string { return "" }})
+
+	detected := DetectedAgents()
+	ids := make([]string, 0, len(detected))
+	for _, a := range detected {
+		ids = append(ids, a.ID)
+	}
+	assert.Equal(t, []string{"plugin-here", "skill-only"}, ids)
+}
+
 func TestAllAgents(t *testing.T) {
 	resetRegistry()
 	defer resetRegistry()

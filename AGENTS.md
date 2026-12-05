@@ -57,7 +57,10 @@ agent — the setup handler, the `BASECAMP_SETUP_AGENT` values, doctor's remedia
 `harness.SkillAgents()` rather than naming it. A new shared-skill agent is a new row; the skill
 picker's `(Global)` row, the prose lists in the installers and the docs are the places to update
 by hand. `setup <id>` never fabricates an agent's home directory: a skill-only agent that is not
-detected is reported missing, not created.
+detected is reported missing, not created. A plugin agent (`NeedsBinary`) counts as detected
+only with its executable on disk: a leftover `~/.codex` or `~/.claude` without the CLI is not
+an agent setup, doctor or the login nudge should fail on. With no agent detected, setup still
+installs the shared skill.
 
 ## The connector doing the work itself
 
