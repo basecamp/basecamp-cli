@@ -37,12 +37,53 @@ func TestDetectOmarchy(t *testing.T) {
 	})
 }
 
-func TestEnsureOmarchyPluginInstallsMissingPlugin(t *testing.T) {
+// omarchyAddInTray is the one-call install an Omarchy with add placement takes.
+var omarchyAddInTray = "plugin add " + omarchyBasecampPluginSource + " --section tray --yes"
+
+// oldOmarchyAdd answers the one-call install as an Omarchy without add
+// placement does: refused at argument parsing, before anything is cloned.
+func oldOmarchyAdd(call string) (string, bool, error) {
+	if call == omarchyAddInTray {
+		return "omarchy-plugin-add: unknown add option: --section\n", true, errors.New("exit status 1")
+	}
+	return "", false, nil
+}
+
+func TestEnsureOmarchyPluginInstallsMissingPluginInTray(t *testing.T) {
+	var calls []string
+	run := func(_ context.Context, args ...string) (string, error) {
+		calls = append(calls, strings.Join(args, " "))
+		if len(calls) == 1 {
+			return `[{"id":"37signals.hey","enabled":true}]`, nil
+		}
+		return "ok", nil
+	}
+
+	outcome := ensureOmarchyPlugin(context.Background(), run)
+	assert.Equal(t, "installed", outcome.Status)
+	assert.Equal(t, []string{"plugin list --json", omarchyAddInTray}, calls)
+}
+
+func TestEnsureOmarchyPluginReportsTrayAddFailure(t *testing.T) {
+	outcome := ensureOmarchyPlugin(context.Background(), func(_ context.Context, args ...string) (string, error) {
+		if strings.Join(args, " ") == "plugin list --json" {
+			return `[]`, nil
+		}
+		return "omarchy-plugin-add: failed to clone", errors.New("exit status 1")
+	})
+	assert.True(t, outcome.failed())
+	assert.Equal(t, "omarchy plugin add "+omarchyBasecampPluginSource+" --section tray", outcome.Manual)
+}
+
+func TestEnsureOmarchyPluginFallsBackOnOlderOmarchy(t *testing.T) {
 	var calls []string
 	lists := 0
 	run := func(_ context.Context, args ...string) (string, error) {
 		call := strings.Join(args, " ")
 		calls = append(calls, call)
+		if output, ok, err := oldOmarchyAdd(call); ok {
+			return output, err
+		}
 		if call == "plugin list --json" {
 			lists++
 			// The shell lists the plugin only after a rescan following the add.
@@ -58,6 +99,7 @@ func TestEnsureOmarchyPluginInstallsMissingPlugin(t *testing.T) {
 	assert.Equal(t, "installed", outcome.Status)
 	assert.Equal(t, []string{
 		"plugin list --json",
+		omarchyAddInTray,
 		"plugin add " + omarchyBasecampPluginSource + " --yes",
 		"plugin list --json",
 		"plugin list --json",
@@ -65,7 +107,7 @@ func TestEnsureOmarchyPluginInstallsMissingPlugin(t *testing.T) {
 	}, calls)
 }
 
-func TestEnsureOmarchyPluginReportsEnableRemediation(t *testing.T) {
+func TestEnsureOmarchyPluginFallbackReportsEnableRemediation(t *testing.T) {
 	enableManual := "omarchy plugin enable " + omarchyBasecampPluginID + " --section tray"
 
 	saved := omarchyDiscoveryInterval
@@ -74,6 +116,9 @@ func TestEnsureOmarchyPluginReportsEnableRemediation(t *testing.T) {
 
 	t.Run("never listed", func(t *testing.T) {
 		outcome := ensureOmarchyPlugin(context.Background(), func(_ context.Context, args ...string) (string, error) {
+			if output, ok, err := oldOmarchyAdd(strings.Join(args, " ")); ok {
+				return output, err
+			}
 			switch strings.Join(args, " ") {
 			case "plugin list --json":
 				return `[]`, nil
@@ -90,6 +135,9 @@ func TestEnsureOmarchyPluginReportsEnableRemediation(t *testing.T) {
 	t.Run("listed but enable fails", func(t *testing.T) {
 		lists := 0
 		outcome := ensureOmarchyPlugin(context.Background(), func(_ context.Context, args ...string) (string, error) {
+			if output, ok, err := oldOmarchyAdd(strings.Join(args, " ")); ok {
+				return output, err
+			}
 			switch strings.Join(args, " ") {
 			case "plugin list --json":
 				lists++

@@ -92,8 +92,28 @@ func ensureOmarchyPlugin(ctx context.Context, run omarchySetupRunner) omarchyPlu
 		return outcome
 	}
 
-	// Added without --enable: under --yes, add enables a bar widget in its
-	// manifest's default section, and the Basecamp widget belongs in the tray.
+	// An Omarchy that takes a placement on add installs and enables the
+	// widget in the tray in one call.
+	output, err = run(ctx, "plugin", "add", omarchyBasecampPluginSource, "--section", omarchyBasecampPluginSection, "--yes")
+	if err == nil {
+		outcome.Status = "installed"
+		return outcome
+	}
+	if !strings.Contains(output, "unknown add option") {
+		outcome.Status = "failed"
+		outcome.Detail = "could not install the Basecamp plugin"
+		outcome.Manual = "omarchy plugin add " + omarchyBasecampPluginSource + " --section " + omarchyBasecampPluginSection
+		return outcome
+	}
+	// An older Omarchy refuses the flag before cloning anything.
+	return addOmarchyPluginThenEnable(ctx, run, outcome)
+}
+
+// addOmarchyPluginThenEnable installs the plugin on an Omarchy whose add takes
+// no placement. It adds without --enable, since under --yes add would enable
+// the widget in its manifest's default section, then waits for the shell to
+// list it and enables it in the tray.
+func addOmarchyPluginThenEnable(ctx context.Context, run omarchySetupRunner, outcome omarchyPluginOutcome) omarchyPluginOutcome {
 	if _, err := run(ctx, "plugin", "add", omarchyBasecampPluginSource, "--yes"); err != nil {
 		outcome.Status = "failed"
 		outcome.Detail = "could not install the Basecamp plugin"
