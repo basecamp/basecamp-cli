@@ -662,6 +662,15 @@ func showFastAuthenticated(w io.Writer, styles *tui.Styles, authenticatedAs, acc
 
 // showFastAgentStatus displays the durable result that replaces the coding-agent spinner.
 func showFastAgentStatus(w io.Writer, styles *tui.Styles, agents agentSetupOutcome) {
+	if agents.SkillErr != nil {
+		// Doctor cannot see a skill that was never installed, so this names
+		// the failure and its own remedy rather than pointing there.
+		fmt.Fprintln(w, styles.RenderStatus(false, "Agent skill could not be installed — run: basecamp setup agents"))
+		fmt.Fprintln(w, styles.Muted.Render("  "+agents.SkillErr.Error()))
+		if len(agents.Issues) == 1 {
+			return
+		}
+	}
 	switch {
 	case len(agents.Issues) > 0:
 		fmt.Fprintln(w, styles.RenderStatus(false, "AI coding agents need attention — run: basecamp doctor"))

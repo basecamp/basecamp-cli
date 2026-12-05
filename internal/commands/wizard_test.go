@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -510,6 +511,23 @@ func TestShowFastSuccessWithoutAgents(t *testing.T) {
 	assert.Contains(t, buf.String(), "AI coding agents: none detected")
 }
 
+// A shared skill that could not be installed is named with its own remedy:
+// doctor checks the skill only once it exists, so pointing there says nothing.
+func TestShowFastAgentStatusNamesSkillFailure(t *testing.T) {
+	styles := tui.NewStylesWithTheme(tui.ResolveTheme(false))
+	var buf bytes.Buffer
+	showFastAgentStatus(&buf, styles, agentSetupOutcome{
+		SkillErr: errors.New("creating skill directory: not a directory"),
+		Issues:   []agentIssue{sharedSkillIssue},
+	})
+
+	out := buf.String()
+	assert.Contains(t, out, "Agent skill could not be installed — run: basecamp setup agents")
+	assert.Contains(t, out, "not a directory")
+	assert.NotContains(t, out, "basecamp doctor")
+	assert.NotContains(t, out, "none detected")
+}
+
 func TestShowFastSuccessHidesAgentDetails(t *testing.T) {
 	styles := tui.NewStylesWithTheme(tui.ResolveTheme(false))
 	var buf bytes.Buffer
@@ -731,6 +749,20 @@ func TestInstallSharedSkillOnlyWithoutAgents(t *testing.T) {
 	assert.Empty(t, outcome.Issues)
 	assert.Equal(t, "complete", statusFromOutcome(outcome))
 	assert.True(t, baselineSkillInstalled(), "shared skill should be installed with no agents")
+}
+
+// TestInstallSharedSkillOnlyKeepsFailure verifies that a failed shared-skill
+// install keeps its error for the summary to report.
+func TestInstallSharedSkillOnlyKeepsFailure(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".agents"), []byte("blocker"), 0o644))
+
+	outcome := installSharedSkillOnly()
+
+	require.Error(t, outcome.SkillErr)
+	assert.Equal(t, []agentIssue{sharedSkillIssue}, outcome.Issues)
+	assert.Equal(t, "incomplete", statusFromOutcome(outcome))
 }
 
 // TestSetupClaudeNonInteractiveRepairsSkillLink verifies that non-interactive

@@ -62,6 +62,10 @@ type agentSetupOutcome struct {
 	Detected int
 	Checks   []agentCheck
 	Issues   []agentIssue
+
+	// SkillErr is why the shared skill could not be installed. Doctor checks
+	// the skill only once it exists, so this error is the one report of it.
+	SkillErr error
 }
 
 // snapshotAgentChecks captures every check across the given agents in one pass.
@@ -356,9 +360,10 @@ func wizardAgents(cmd *cobra.Command, styles *tui.Styles) (agentSetupOutcome, er
 	agents := harness.DetectedAgents()
 	if len(agents) == 0 {
 		outcome := installSharedSkillOnly()
-		if len(outcome.Issues) > 0 {
+		if outcome.SkillErr != nil {
 			w := cmd.OutOrStdout()
-			fmt.Fprintln(w, styles.Warning.Render("  Agent skill install failed — run: basecamp setup agents"))
+			fmt.Fprintln(w, styles.Warning.Render(fmt.Sprintf("  Skill install failed: %s", outcome.SkillErr)))
+			fmt.Fprintln(w, styles.Muted.Render("  Run: basecamp setup agents"))
 			fmt.Fprintln(w)
 		}
 		return outcome, nil
@@ -420,12 +425,15 @@ func wizardAgents(cmd *cobra.Command, styles *tui.Styles) (agentSetupOutcome, er
 	return installDetectedAgents(cmd, styles, agents)
 }
 
+// sharedSkillIssue is the issue a failed shared-skill install records.
+var sharedSkillIssue = agentIssue{Check: "Agent skill", Hint: "Run: basecamp setup agents"}
+
 // installSharedSkillOnly installs the shared ~/.agents skill when no coding
 // agent is detected, so one installed later finds it waiting. No agent is
 // not a problem; only a failed install is.
 func installSharedSkillOnly() agentSetupOutcome {
 	if _, err := installSkillFiles(); err != nil {
-		return agentSetupOutcome{Issues: []agentIssue{{Check: "Agent skill", Hint: "Run: basecamp setup agents"}}}
+		return agentSetupOutcome{SkillErr: err, Issues: []agentIssue{sharedSkillIssue}}
 	}
 	return agentSetupOutcome{}
 }
@@ -441,9 +449,10 @@ func installDetectedAgents(cmd *cobra.Command, styles *tui.Styles, agents []harn
 	w := cmd.OutOrStdout()
 	var issues []agentIssue
 
-	if _, err := installSkillFiles(); err != nil {
-		fmt.Fprintln(w, styles.Warning.Render(fmt.Sprintf("  Skill install failed: %s", err)))
-		issues = append(issues, agentIssue{Check: "Agent skill", Hint: "Run: basecamp setup agents"})
+	_, skillErr := installSkillFiles()
+	if skillErr != nil {
+		fmt.Fprintln(w, styles.Warning.Render(fmt.Sprintf("  Skill install failed: %s", skillErr)))
+		issues = append(issues, sharedSkillIssue)
 	} else {
 		fmt.Fprintln(w, styles.RenderStatus(true, "Agent skill installed"))
 	}
@@ -463,7 +472,7 @@ func installDetectedAgents(cmd *cobra.Command, styles *tui.Styles, agents []harn
 	issues = append(issues, claudeStaleIssues()...)
 
 	fmt.Fprintln(w)
-	return agentSetupOutcome{Detected: len(agents), Checks: postChecks, Issues: issues}, nil
+	return agentSetupOutcome{Detected: len(agents), Checks: postChecks, Issues: issues, SkillErr: skillErr}, nil
 }
 
 // claudeStaleIssues reports leftover stale plugin entries as an issue so the
