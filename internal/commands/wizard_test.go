@@ -741,8 +741,7 @@ func TestBaselineSkillInstalled(t *testing.T) {
 // TestInstallSharedSkillOnlyWithoutAgents verifies that setup with no coding
 // agent installs the shared skill, creating ~/.agents, and reports no issue.
 func TestInstallSharedSkillOnlyWithoutAgents(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	emptyHome(t)
 
 	outcome := installSharedSkillOnly()
 
@@ -751,11 +750,24 @@ func TestInstallSharedSkillOnlyWithoutAgents(t *testing.T) {
 	assert.True(t, baselineSkillInstalled(), "shared skill should be installed with no agents")
 }
 
+// TestStaleClaudePluginsNeedClaude verifies that stale entries in a leftover
+// ~/.claude count only when Claude Code is one of the agents being set up.
+func TestStaleClaudePluginsNeedClaude(t *testing.T) {
+	home := emptyHome(t)
+	pluginsDir := filepath.Join(home, ".claude", "plugins")
+	require.NoError(t, os.MkdirAll(pluginsDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(pluginsDir, "installed_plugins.json"),
+		[]byte(`{"version":2,"plugins":{"basecamp@basecamp":[{"scope":"user","version":"0.1.0"}]}}`), 0o644))
+
+	grok := harness.AgentInfo{ID: "grok"}
+	assert.Empty(t, staleClaudePlugins([]harness.AgentInfo{grok}))
+	assert.NotEmpty(t, staleClaudePlugins([]harness.AgentInfo{grok, {ID: "claude"}}))
+}
+
 // TestInstallSharedSkillOnlyKeepsFailure verifies that a failed shared-skill
 // install keeps its error for the summary to report.
 func TestInstallSharedSkillOnlyKeepsFailure(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	home := emptyHome(t)
 	require.NoError(t, os.WriteFile(filepath.Join(home, ".agents"), []byte("blocker"), 0o644))
 
 	outcome := installSharedSkillOnly()

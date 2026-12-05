@@ -338,7 +338,7 @@ func automaticAgents(cmd *cobra.Command, styles *tui.Styles) (agentSetupOutcome,
 	}
 
 	preChecks := snapshotAgentChecks(agents)
-	if detectedAgentsReady(preChecks) {
+	if detectedAgentsReady(agents, preChecks) {
 		return agentSetupOutcome{Detected: len(agents), Checks: preChecks}, nil
 	}
 
@@ -371,7 +371,7 @@ func wizardAgents(cmd *cobra.Command, styles *tui.Styles) (agentSetupOutcome, er
 
 	w := cmd.OutOrStdout()
 	preChecks := snapshotAgentChecks(agents)
-	if detectedAgentsReady(preChecks) {
+	if detectedAgentsReady(agents, preChecks) {
 		for _, agent := range agents {
 			fmt.Fprintln(w, styles.RenderStatus(true, agent.Name+" connected"))
 		}
@@ -440,8 +440,8 @@ func installSharedSkillOnly() agentSetupOutcome {
 
 // detectedAgentsReady reports whether every detected integration and the shared
 // skill are ready to use.
-func detectedAgentsReady(checks []agentCheck) bool {
-	return baselineSkillInstalled() && len(harness.StalePluginKeys()) == 0 && len(issuesFromChecks(checks)) == 0
+func detectedAgentsReady(agents []harness.AgentInfo, checks []agentCheck) bool {
+	return baselineSkillInstalled() && len(staleClaudePlugins(agents)) == 0 && len(issuesFromChecks(checks)) == 0
 }
 
 // installDetectedAgents installs the shared skill and every supplied agent integration.
@@ -469,10 +469,24 @@ func installDetectedAgents(cmd *cobra.Command, styles *tui.Styles, agents []harn
 
 	postChecks := snapshotAgentChecks(agents)
 	issues = append(issues, issuesFromChecks(postChecks)...)
-	issues = append(issues, claudeStaleIssues()...)
+	if len(staleClaudePlugins(agents)) > 0 {
+		issues = append(issues, claudeStaleIssues()...)
+	}
 
 	fmt.Fprintln(w)
 	return agentSetupOutcome{Detected: len(agents), Checks: postChecks, Issues: issues, SkillErr: skillErr}, nil
+}
+
+// staleClaudePlugins returns Claude Code's stale Basecamp plugin entries when
+// Claude Code is among the agents. A leftover ~/.claude whose CLI is gone is
+// not set up, so its entries are nothing setup can clean or should report.
+func staleClaudePlugins(agents []harness.AgentInfo) []harness.StalePlugin {
+	for _, agent := range agents {
+		if agent.ID == "claude" {
+			return harness.StalePluginKeys()
+		}
+	}
+	return nil
 }
 
 // claudeStaleIssues reports leftover stale plugin entries as an issue so the
