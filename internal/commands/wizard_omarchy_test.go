@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,20 +39,73 @@ func TestDetectOmarchy(t *testing.T) {
 
 func TestEnsureOmarchyPluginInstallsMissingPlugin(t *testing.T) {
 	var calls []string
+	lists := 0
 	run := func(_ context.Context, args ...string) (string, error) {
-		calls = append(calls, strings.Join(args, " "))
-		if len(calls) == 1 {
-			return `[{"id":"37signals.hey","enabled":true}]`, nil
+		call := strings.Join(args, " ")
+		calls = append(calls, call)
+		if call == "plugin list --json" {
+			lists++
+			// The shell lists the plugin only after a rescan following the add.
+			if lists < 3 {
+				return `[{"id":"37signals.hey","enabled":true}]`, nil
+			}
+			return `[{"id":"37signals.hey","enabled":true},{"id":"37signals.basecamp","enabled":false}]`, nil
 		}
-		return "installed", nil
+		return "ok", nil
 	}
 
 	outcome := ensureOmarchyPlugin(context.Background(), run)
 	assert.Equal(t, "installed", outcome.Status)
 	assert.Equal(t, []string{
 		"plugin list --json",
-		"plugin add " + omarchyBasecampPluginSource + " --enable --yes",
+		"plugin add " + omarchyBasecampPluginSource + " --yes",
+		"plugin list --json",
+		"plugin list --json",
+		"plugin enable " + omarchyBasecampPluginID + " --section tray",
 	}, calls)
+}
+
+func TestEnsureOmarchyPluginReportsEnableRemediation(t *testing.T) {
+	enableManual := "omarchy plugin enable " + omarchyBasecampPluginID + " --section tray"
+
+	saved := omarchyDiscoveryInterval
+	omarchyDiscoveryInterval = time.Millisecond
+	t.Cleanup(func() { omarchyDiscoveryInterval = saved })
+
+	t.Run("never listed", func(t *testing.T) {
+		outcome := ensureOmarchyPlugin(context.Background(), func(_ context.Context, args ...string) (string, error) {
+			switch strings.Join(args, " ") {
+			case "plugin list --json":
+				return `[]`, nil
+			case "plugin add " + omarchyBasecampPluginSource + " --yes":
+				return "added", nil
+			}
+			return "failed", errors.New("exit status 1")
+		})
+		// An empty list never names the plugin, so this is the discovery miss.
+		assert.True(t, outcome.failed())
+		assert.Equal(t, enableManual, outcome.Manual)
+	})
+
+	t.Run("listed but enable fails", func(t *testing.T) {
+		lists := 0
+		outcome := ensureOmarchyPlugin(context.Background(), func(_ context.Context, args ...string) (string, error) {
+			switch strings.Join(args, " ") {
+			case "plugin list --json":
+				lists++
+				if lists == 1 {
+					return `[]`, nil
+				}
+				return `[{"id":"37signals.basecamp","enabled":false}]`, nil
+			case "plugin add " + omarchyBasecampPluginSource + " --yes":
+				return "added", nil
+			}
+			return "failed", errors.New("exit status 1")
+		})
+		assert.True(t, outcome.failed())
+		assert.Equal(t, "could not enable the Basecamp plugin", outcome.Detail)
+		assert.Equal(t, enableManual, outcome.Manual)
+	})
 }
 
 func TestEnsureOmarchyPluginRefreshesInstalledPlugin(t *testing.T) {
