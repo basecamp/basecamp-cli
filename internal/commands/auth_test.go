@@ -49,9 +49,7 @@ func TestPrintAgentNudgeSingle(t *testing.T) {
 // TestPrintAgentNudgeIgnoresLeftoverHome: a Codex home with no Codex binary is
 // not an agent to set up, so login says nothing about it.
 func TestPrintAgentNudgeIgnoresLeftoverHome(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("PATH", filepath.Join(home, "empty-bin"))
+	home := emptyHome(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
 
 	assert.Empty(t, nudgeOutput(t))

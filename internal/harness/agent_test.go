@@ -1,6 +1,10 @@
 package harness
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -59,6 +63,56 @@ func TestDetectedAgentsSkipsAgentMissingItsBinary(t *testing.T) {
 		ids = append(ids, a.ID)
 	}
 	assert.Equal(t, []string{"plugin-here", "skill-only"}, ids)
+}
+
+// The ~/.local/bin fallback of a plugin agent's binary lookup is held to the
+// PATH lookup's standard: something merely named claude or codex there is not
+// the CLI, and must not count a leftover home as an agent to set up.
+func TestPluginAgentFindBinaryFallbackRequiresExecutable(t *testing.T) {
+	finders := map[string]func() string{"claude": FindClaudeBinary, "codex": FindCodexBinary}
+	for name, find := range finders {
+		t.Run(name, func(t *testing.T) {
+			if name == "codex" {
+				stubCodexLookPath(t, "", exec.ErrNotFound)
+			}
+			t.Run("directory", func(t *testing.T) {
+				home := isolatePluginAgentHome(t)
+				require.NoError(t, os.MkdirAll(filepath.Join(home, ".local", "bin", name), 0o755))
+				assert.Empty(t, find())
+			})
+			t.Run("non-executable file", func(t *testing.T) {
+				if runtime.GOOS == "windows" {
+					t.Skip("Windows has no execute bit; the extension decides")
+				}
+				home := isolatePluginAgentHome(t)
+				stub := filepath.Join(home, ".local", "bin", name)
+				require.NoError(t, os.MkdirAll(filepath.Dir(stub), 0o755))
+				require.NoError(t, os.WriteFile(stub, []byte("not a program"), 0o644))
+				assert.Empty(t, find())
+			})
+			t.Run("executable", func(t *testing.T) {
+				if runtime.GOOS == "windows" {
+					t.Skip("Windows resolves the binary through PATHEXT")
+				}
+				home := isolatePluginAgentHome(t)
+				stub := filepath.Join(home, ".local", "bin", name)
+				require.NoError(t, os.MkdirAll(filepath.Dir(stub), 0o755))
+				require.NoError(t, os.WriteFile(stub, []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // G306: test stub must be executable
+				assert.Equal(t, stub, find())
+			})
+		})
+	}
+}
+
+// isolatePluginAgentHome points the home directory and PATH at empty temp
+// dirs, so only what a test puts there can be found.
+func isolatePluginAgentHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PATH", filepath.Join(home, "empty-bin"))
+	return home
 }
 
 func TestAllAgents(t *testing.T) {
