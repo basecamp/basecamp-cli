@@ -6,12 +6,12 @@ Coverage of Basecamp 3 API endpoints. Source: [bc3-api/sections](https://github.
 
 | Status | Sections | Endpoints |
 |--------|----------|-----------|
-| ✅ Implemented | 59 | 226 |
+| ✅ Implemented | 59 | 230 |
 | ⚠️ Blocked | 0 | 0 |
 | ⏭️ Out of scope | 4 | 12 |
-| **Total tracked** | **63** | **238** |
+| **Total tracked** | **63** | **242** |
 
-**226 of 226 tracked in-scope endpoints.** Listing, reading, creating, updating and
+**230 of 230 tracked in-scope endpoints.** Listing, reading, creating, updating and
 deleting a project's external links (`GET`/`POST /buckets/:id/dock/doors.json`,
 `GET`/`PUT`/`DELETE /dock/doors/:id`, added by
 [bc3#14314](https://github.com/basecamp/bc3/pull/14314) and modelled by the
@@ -230,14 +230,14 @@ cannot faithfully cover at least one endpoint for a reason outside the CLI. A
 | Section | Endpoints | CLI Command | Status | Since | Priority | Notes |
 |---------|-----------|-------------|--------|-------|----------|-------|
 | **Core** |
-| projects | 9 | `projects` | ✅ | BC4 | - | list, show, create, update, delete |
+| projects | 11 | `projects` | ✅ | BC4 | - | list, show, create, update, delete, star, unstar (BC5: `POST`/`DELETE /buckets/:id/stars.json` pins the project to the top of the caller's Home; 403 where the account cannot pin projects; project JSON carries `starred`) |
 | projects (logo) | 2 | `projects logo` | ✅ | BC5 | - | set (`PUT /projects/:id/logo.json`, multipart `logo`), remove (`DELETE` on the same route; 204 with or without a logo). PNG, JPEG, GIF, WebP, AVIF, HEIF or HEIC up to 5 MB, checked before the upload using a local MIME hint; the server applies its shared image validations. People and agents who can edit the project may change it; others get 403. Project JSON carries `logo {url}` when one is attached, so `projects show` shows it. `GET /projects/:id/logo.json` only redirects to the image `logo.url` already names, so the CLI does not wrap it. Project-scoped via `--in`/`--project` |
 | projects (wallpaper) | 2 | `projects wallpaper` | ✅ | BC5 | - | set (`PUT /projects/:id/wallpaper.json`, multipart `wallpaper` with an optional `mode`), remove (`DELETE` on the same route; 204 with or without a wallpaper). `mode` sends `wallpaper_mode` through the existing `PUT /projects/:id.json`, with the current name the SDK requires. PNG, JPEG, GIF, WebP, AVIF, HEIF or HEIC up to 10 MB, checked before the upload using a local MIME hint; the server applies its shared image validations. People and personal assistants follow project-edit permissions; shared agents are refused with 403. Project JSON carries `wallpaper {url, mode}` when one is attached, so `projects show` shows it. Project-scoped via `--in`/`--project` |
-| todos | 12 | `todos`, `todo`, `done`, `reopen` | ✅ | BC4 | - | list, show, create, update, complete, uncomplete, position, copy (BC5: `steps` shown on `todos show`, plus `subtasks_count`/`subtasks_completed_count`/`subtasks_url`; edit via `subtasks`). `todos create --loose` creates on the to-do set, outside any list |
+| todos | 13 | `todos`, `todo`, `done`, `reopen` | ✅ | BC4 | - | list, show, create, update, complete, uncomplete, position, copy (BC5: `steps` shown on `todos show`, plus `subtasks_count`/`subtasks_completed_count`/`subtasks_url`; edit via `subtasks`). `todos create --loose` creates on the to-do set, outside any list, and `todos list` reads the set's loose to-dos from `GET /buckets/:id/todosets/:id/todos.json` alongside its lists' |
 | subtasks | 8 | `subtasks` | ✅ | BC5 | - | list (`GET /recordings/:id/subtasks.json`, paginated), show, create (`POST` on the same list route), update (partial; `--no-due`/`--no-assignees` clear), complete/uncomplete (`POST`/`DELETE /subtasks/:id/completion.json`), move (`PUT /subtasks/:id/position.json`, 1-based), delete. Account-scoped flat routes (bc3#12659), so no `--in`. Parents are to-dos and cards only. Same `Kanban::Step` records as `card_table_steps` |
 | todolists | 9 | `todolists` | ✅ | BC4 | - | list, show, create, update, position, copy |
 | todosets | 3 | `todosets` | ✅ | BC4 | - | Container for todolists, accessed via project dock (BC5: `todos_count`, `completed_loose_todos_count`, `todos_url`, `app_todos_url`) |
-| todolist_groups | 8 | `todolistgroups` | ✅ | BC4 | - | list, show, create, update, position, copy |
+| todolist_groups | 9 | `todolistgroups` | ✅ | BC4 | - | list, show, create, update, position, copy, ungroup (BC5: `DELETE /todolists/:id/groups/:id.json?ungroup=true`, with `parent_id` from `--into`, moves the group's to-dos into its list or the one named and trashes the emptied group) |
 | dock_tools | 7 | `tools` | ✅ | BC4 | - | Dock tool management: show, update, trash, enable, disable, reposition (also `tools move --position`; `tools move --to-project` moves a tool to another project through recordings (moves, copies)). `create` is BC5-only (create-by-type: `POST /buckets/{id}/dock/tools.json`), replacing the removed clone call; create-time `visible_to_clients` behind `tools create --visible-to-clients` (chat/kanban only) |
 | dock_doors | 5 | `doors`, `external-links` | ✅ | BC5 | - | External links (doors) in a project's dock: list (`GET /buckets/:id/dock/doors.json`, not paginated), show, create (`POST` on the same route; `door` wrapper, `visible_to_clients` top level and private when omitted), update (`PUT /dock/doors/:id`, partial), delete (`DELETE`, status deleted, not trashed). `--service` is inferred from the URL's host when omitted, falling back to `other`; `--description` is Markdown converted to rich text |
 | **Hill Charts** |

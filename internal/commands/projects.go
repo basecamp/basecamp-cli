@@ -40,6 +40,8 @@ func NewProjectsCmd() *cobra.Command {
 		newProjectsCreateCmd(),
 		newProjectsUpdateCmd(),
 		newProjectsDeleteCmd(),
+		newProjectsStarCmd(),
+		newProjectsUnstarCmd(),
 		newProjectsWallpaperCmd(),
 		newProjectsLogoCmd(),
 	)
