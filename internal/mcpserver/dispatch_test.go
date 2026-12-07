@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -228,4 +229,33 @@ func TestNextPage(t *testing.T) {
 	assert.Zero(t, nextPage(link(`<https://x.test/a.json>; rel="next"`)), "next link without page")
 	assert.Zero(t, nextPage(link(`<https://x.test/a.json?page=bogus>; rel="next"`)), "non-numeric page")
 	assert.Zero(t, nextPage(http.Header{}), "no Link header")
+}
+
+// The catalog's own ungroup operation, whose path carries ?ungroup=true,
+// sends parent_id as a parameter of its own.
+func TestBuildRequestUngroupFromTheEmbeddedCatalog(t *testing.T) {
+	cat, err := loadCatalog()
+	require.NoError(t, err)
+	var op *catalog.Operation
+	for _, d := range cat.Domains {
+		for i := range d.Operations {
+			if d.Operations[i].Action == "ungroup_todolist_group" {
+				op = d.Operations[i]
+			}
+		}
+	}
+	require.NotNil(t, op, "the catalog serves ungroup_todolist_group")
+
+	params := map[string]any{"parent_id": float64(789)}
+	for _, p := range op.Params {
+		if p.In == "path" {
+			params[p.Name] = "7"
+		}
+	}
+	path, _, err := buildRequest(op, params)
+	require.NoError(t, err)
+	u, err := url.Parse(path)
+	require.NoError(t, err)
+	assert.Equal(t, "true", u.Query().Get("ungroup"))
+	assert.Equal(t, "789", u.Query().Get("parent_id"))
 }
