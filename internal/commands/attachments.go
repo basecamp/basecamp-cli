@@ -45,8 +45,9 @@ func NewAttachmentsCmd() *cobra.Command {
 		Long: `List and download file attachments embedded in Basecamp items.
 
 Attachments are files embedded in rich text content via <bc-attachment>
-elements. Use 'list' to inspect them or 'download' to save them locally.`,
-		Annotations: map[string]string{"agent_notes": "Parses <bc-attachment> tags from item content\nWorks on any recording type — todos, messages, cards, comments\nUse --type to skip the generic recording lookup when you know the type\nSupports --out - for stdout streaming (single file only)"},
+elements, and files posted in a Ping or Campfire. Use 'list' to inspect them
+or 'download' to save them locally.`,
+		Annotations: map[string]string{"agent_notes": "Parses <bc-attachment> tags from item content\nWorks on any recording type — todos, messages, cards, comments, Ping and Campfire lines\nUse --type to skip the generic recording lookup when you know the type\nSupports --out - for stdout streaming (single file only)"},
 	}
 
 	cmd.AddCommand(
@@ -120,7 +121,7 @@ func runAttachmentsList(cmd *cobra.Command, arg, recordType string) error {
 		return err
 	}
 
-	attachments := richtext.ParseAttachments(extractContentField(data))
+	attachments := itemAttachments(data)
 
 	// An occurrence shows its event's description but has comments of its
 	// own, so reads name it by its URL and a comment goes to its recording.
@@ -220,11 +221,13 @@ func newAttachmentsDownloadCmd() *cobra.Command {
 		Long: `Download file attachments from any Basecamp recording.
 
 Fetches the recording's rich text content, extracts <bc-attachment> elements,
-and downloads the referenced files in parallel.
+and downloads the referenced files in parallel. A file posted in a Ping or
+Campfire downloads from its chat line.
 
 You can pass a recording ID or URL:
   basecamp attachments download 789
   basecamp attachments download https://3.basecamp.com/123/buckets/456/messages/789
+  basecamp attachments download https://3.basecamp.com/123/circles/456@789
 
 Options:
   --out <dir>     Output directory (default: current directory)
@@ -264,8 +267,8 @@ Options:
 				idStr = target.url
 			}
 
-			// Parse all attachments (same parser as list — consistent indexes)
-			allAttachments := richtext.ParseAttachments(extractContentField(data))
+			// Same attachments as list — consistent indexes
+			allAttachments := itemAttachments(data)
 			if len(allAttachments) == 0 {
 				return output.ErrUsageHint(
 					"No downloadable attachments found",
@@ -525,6 +528,16 @@ func fetchAttachmentItem(cmd *cobra.Command, app *appctx.App, target attachmentT
 	}
 
 	return data, nil
+}
+
+// itemAttachments returns the files embedded in an item's rich text,
+// followed by those a chat upload line carries.
+func itemAttachments(item map[string]any) []richtext.ParsedAttachment {
+	attachments := richtext.ParseAttachments(extractContentField(item))
+	if item["type"] == "Chat::Lines::Upload" {
+		attachments = append(attachments, lineAttachments(item)...)
+	}
+	return attachments
 }
 
 // extractContentField extracts the rich-text HTML content from a recording's
