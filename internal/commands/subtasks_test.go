@@ -31,7 +31,7 @@ func subtasksListPath(parentID int64) string {
 }
 
 func subtaskPath(id int64) string {
-	return fmt.Sprintf("/99999/subtasks/%d", id)
+	return fmt.Sprintf("/99999/subtasks/%d.json", id)
 }
 
 func subtaskRoute(method, path string, status int, body string) stubRoute {
@@ -385,11 +385,11 @@ func parentJSON(id int64, typ string, inline, count int) string {
 }
 
 func cardGetRoute(id int64, body string) stubRoute {
-	return stubRoute{method: http.MethodGet, path: fmt.Sprintf("/99999/card_tables/cards/%d", id), status: http.StatusOK, body: body}
+	return stubRoute{method: http.MethodGet, path: fmt.Sprintf("/99999/card_tables/cards/%d.json", id), status: http.StatusOK, body: body}
 }
 
 func todoGetRoute(id int64, body string) stubRoute {
-	return stubRoute{method: http.MethodGet, path: fmt.Sprintf("/99999/todos/%d", id), status: http.StatusOK, body: body}
+	return stubRoute{method: http.MethodGet, path: fmt.Sprintf("/99999/todos/%d.json", id), status: http.StatusOK, body: body}
 }
 
 func decodeSteps(t *testing.T, raw json.RawMessage) []map[string]any {

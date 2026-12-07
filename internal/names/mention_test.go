@@ -304,5 +304,5 @@ func TestResolveMentionByIDLooksUpAnAgentOncePerRun(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "sgid-quincy", p.AttachableSGID)
 	}
-	assert.Equal(t, 1, s.count("/99999/people/7")+s.count("/99999/people/7.json"))
+	assert.Equal(t, 1, s.count("/99999/people/7.json"))
 }

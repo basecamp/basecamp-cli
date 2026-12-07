@@ -436,7 +436,7 @@ func (t *mockBoostNilBoosterTransport) RoundTrip(req *http.Request) (*http.Respo
 
 // --- boost update ---
 
-const boostUpdatePath = "/99999/boosts/789"
+const boostUpdatePath = "/99999/boosts/789.json"
 
 func boostUpdateRoute(status int, body string) stubRoute {
 	return stubRoute{method: http.MethodPut, path: boostUpdatePath, status: status, body: body}

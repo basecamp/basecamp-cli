@@ -482,11 +482,11 @@ func TestTheBoostReadNamesTheBoostedRecordingsType(t *testing.T) {
 
 	boost, err := reads.Boosts.Get(context.Background(), 31337)
 	require.NoError(t, err)
-	assert.Equal(t, "/999/boosts/31337", path)
+	assert.Equal(t, "/999/boosts/31337.json", path)
 	assert.Equal(t, "yes, go", boost.Content)
 	require.NotNil(t, boost.Booster)
 	assert.EqualValues(t, 26909558, boost.Booster.ID)
 	require.NotNil(t, boost.Recording)
 	assert.EqualValues(t, 9001, boost.Recording.ID)
-	assert.Equal(t, "Comment", boost.Recording.Type)
+	assert.Equal(t, basecamp.RecordingType("Comment"), boost.Recording.Type)
 }

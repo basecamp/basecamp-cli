@@ -48,7 +48,7 @@ func TestDoorsListHitsBucketScopedPath(t *testing.T) {
 func TestDoorsShowHitsFlatPath(t *testing.T) {
 	app, transport := setupRecordingTestApp(t, stubRoute{
 		method: http.MethodGet,
-		path:   "/99999/dock/doors/456",
+		path:   "/99999/dock/doors/456.json",
 		status: http.StatusOK,
 		body:   doorJSON,
 	})
@@ -58,14 +58,14 @@ func TestDoorsShowHitsFlatPath(t *testing.T) {
 
 	last := transport.last(t)
 	assert.Equal(t, http.MethodGet, last.Method)
-	assert.Equal(t, "/99999/dock/doors/456", last.Path)
+	assert.Equal(t, "/99999/dock/doors/456.json", last.Path)
 }
 
 // The web app's address for a door is a URL the CLI must read the ID from.
 func TestDoorsShowAcceptsAppURL(t *testing.T) {
 	app, transport := setupRecordingTestApp(t, projectsRoute(), stubRoute{
 		method: http.MethodGet,
-		path:   "/99999/dock/doors/456",
+		path:   "/99999/dock/doors/456.json",
 		status: http.StatusOK,
 		body:   doorJSON,
 	})
@@ -73,7 +73,7 @@ func TestDoorsShowAcceptsAppURL(t *testing.T) {
 	err := executeRecordingCommand(NewDoorsCmd(), app, "show",
 		"https://3.basecamp.com/99999/buckets/123/dock/doors/456")
 	require.NoError(t, err)
-	assert.Equal(t, "/99999/dock/doors/456", transport.last(t).Path)
+	assert.Equal(t, "/99999/dock/doors/456.json", transport.last(t).Path)
 }
 
 func TestDoorsCreateSendsWrappedDoorAndInfersService(t *testing.T) {
@@ -156,7 +156,7 @@ func TestDoorsCreateRequiresURLBeforeAnyRequest(t *testing.T) {
 func TestDoorsUpdateIsPartial(t *testing.T) {
 	app, transport := setupRecordingTestApp(t, stubRoute{
 		method: http.MethodPut,
-		path:   "/99999/dock/doors/456",
+		path:   "/99999/dock/doors/456.json",
 		status: http.StatusOK,
 		body:   doorJSON,
 	})
@@ -166,7 +166,7 @@ func TestDoorsUpdateIsPartial(t *testing.T) {
 
 	last := transport.last(t)
 	assert.Equal(t, http.MethodPut, last.Method)
-	assert.Equal(t, "/99999/dock/doors/456", last.Path)
+	assert.Equal(t, "/99999/dock/doors/456.json", last.Path)
 
 	body := decodeDoorBody(t, last.Body)
 	assert.Equal(t, map[string]any{"title": "Renamed"}, body["door"])
@@ -176,7 +176,7 @@ func TestDoorsUpdateIsPartial(t *testing.T) {
 func TestDoorsUpdateVisibilityOnlySendsNoDoorFields(t *testing.T) {
 	app, transport := setupRecordingTestApp(t, stubRoute{
 		method: http.MethodPut,
-		path:   "/99999/dock/doors/456",
+		path:   "/99999/dock/doors/456.json",
 		status: http.StatusOK,
 		body:   doorJSON,
 	})
@@ -190,7 +190,7 @@ func TestDoorsUpdateVisibilityOnlySendsNoDoorFields(t *testing.T) {
 }
 
 func TestDoorsUpdateURLInfersKnownServiceOnly(t *testing.T) {
-	route := stubRoute{method: http.MethodPut, path: "/99999/dock/doors/456", status: http.StatusOK, body: doorJSON}
+	route := stubRoute{method: http.MethodPut, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON}
 
 	app, transport := setupRecordingTestApp(t, route)
 	require.NoError(t, executeRecordingCommand(NewDoorsCmd(), app, "update", "456",
@@ -209,7 +209,7 @@ func TestDoorsUpdateURLInfersKnownServiceOnly(t *testing.T) {
 func TestDoorsUpdateEmptyDescriptionClearsIt(t *testing.T) {
 	app, transport := setupRecordingTestApp(t, stubRoute{
 		method: http.MethodPut,
-		path:   "/99999/dock/doors/456",
+		path:   "/99999/dock/doors/456.json",
 		status: http.StatusOK,
 		body:   doorJSON,
 	})
@@ -237,7 +237,7 @@ func TestDoorsUpdateNoChangesPrecedesRequests(t *testing.T) {
 func TestDoorsDeleteHitsFlatPath(t *testing.T) {
 	app, transport := setupRecordingTestApp(t, stubRoute{
 		method: http.MethodDelete,
-		path:   "/99999/dock/doors/456",
+		path:   "/99999/dock/doors/456.json",
 		status: http.StatusNoContent,
 	})
 
@@ -246,7 +246,7 @@ func TestDoorsDeleteHitsFlatPath(t *testing.T) {
 
 	last := transport.last(t)
 	assert.Equal(t, http.MethodDelete, last.Method)
-	assert.Equal(t, "/99999/dock/doors/456", last.Path)
+	assert.Equal(t, "/99999/dock/doors/456.json", last.Path)
 }
 
 func TestDoorsShowInvalidID(t *testing.T) {
@@ -336,9 +336,9 @@ func TestDoorsURLSuppliesTheAccount(t *testing.T) {
 	for _, action := range [][]string{{"show"}, {"update", "--title", "X"}, {"delete"}} {
 		t.Run(action[0], func(t *testing.T) {
 			app, transport := setupRecordingTestApp(t,
-				stubRoute{method: http.MethodGet, path: "/99999/dock/doors/456", status: http.StatusOK, body: doorJSON},
-				stubRoute{method: http.MethodPut, path: "/99999/dock/doors/456", status: http.StatusOK, body: doorJSON},
-				stubRoute{method: http.MethodDelete, path: "/99999/dock/doors/456", status: http.StatusNoContent},
+				stubRoute{method: http.MethodGet, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
+				stubRoute{method: http.MethodPut, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
+				stubRoute{method: http.MethodDelete, path: "/99999/dock/doors/456.json", status: http.StatusNoContent},
 				projectsRoute(),
 			)
 			app.Config.AccountID = ""
@@ -346,7 +346,7 @@ func TestDoorsURLSuppliesTheAccount(t *testing.T) {
 
 			require.NoError(t, executeRecordingCommand(NewDoorsCmd(), app, args...))
 			assert.Equal(t, "99999", app.Config.AccountID)
-			assert.Equal(t, "/99999/dock/doors/456", transport.last(t).Path)
+			assert.Equal(t, "/99999/dock/doors/456.json", transport.last(t).Path)
 		})
 	}
 }
@@ -368,7 +368,7 @@ func TestDoorsFollowUpsCarryTheProfileAndAccount(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			app, _ := setupRecordingTestApp(t, projectsRoute(),
-				stubRoute{method: http.MethodGet, path: "/99999/dock/doors/456", status: http.StatusOK, body: doorJSON})
+				stubRoute{method: http.MethodGet, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON})
 			app.Config.ActiveProfile = c.profile
 			app.Config.Sources = map[string]string{}
 			if !c.inherit {

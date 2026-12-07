@@ -21,12 +21,12 @@ func TestThePingReadTellsAPingFromAProject(t *testing.T) {
 		n, _ := calls.LoadOrStore(r.URL.Path, new(atomic.Int32))
 		n.(*atomic.Int32).Add(1)
 		switch r.URL.Path {
-		case "/999/circles/1":
+		case "/999/circles/1.json":
 			_, _ = w.Write([]byte(`{"id":1,"room_url":"https://3.basecampapi.com/999/buckets/1/chats/2.json","people":[{"id":26909558,"name":"Rob"}]}`))
-		case "/999/circles/2":
+		case "/999/circles/2.json":
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"error":"Not found"}`))
-		case "/999/circles/3":
+		case "/999/circles/3.json":
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = w.Write([]byte(`{"error":"Pings have been disabled"}`))
 		default:
@@ -50,7 +50,7 @@ func TestThePingReadTellsAPingFromAProject(t *testing.T) {
 		require.Len(t, ping.People, 1)
 		assert.Equal(t, int64(26909558), ping.People[0].ID)
 	}
-	assert.EqualValues(t, 2, count("/999/circles/1"), "a Ping is read fresh")
+	assert.EqualValues(t, 2, count("/999/circles/1.json"), "a Ping is read fresh")
 
 	for _, bucket := range []int64{2, 3} {
 		for range 2 {
@@ -59,13 +59,13 @@ func TestThePingReadTellsAPingFromAProject(t *testing.T) {
 			assert.Nil(t, ping)
 		}
 	}
-	assert.EqualValues(t, 1, count("/999/circles/2"), "no Ping is remembered")
-	assert.EqualValues(t, 1, count("/999/circles/3"))
+	assert.EqualValues(t, 1, count("/999/circles/2.json"), "no Ping is remembered")
+	assert.EqualValues(t, 1, count("/999/circles/3.json"))
 
 	c.advance(NotAPingTTL)
 	_, err := pings.Ping(context.Background(), 2)
 	require.NoError(t, err)
-	assert.EqualValues(t, 2, count("/999/circles/2"), "until the TTL")
+	assert.EqualValues(t, 2, count("/999/circles/2.json"), "until the TTL")
 
 	_, err = pings.Ping(context.Background(), 4)
 	require.Error(t, err, "any other failure is the read's")

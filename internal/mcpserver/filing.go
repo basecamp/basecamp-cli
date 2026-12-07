@@ -114,13 +114,13 @@ func seriesReader(read recordingReader) recordingReader {
 		}
 		fields["occurrence_id"] = fields["id"]
 		fields["id"] = r.parent.ID
-		fields["type"] = r.parent.Type
+		fields["type"] = string(r.parent.Type)
 		delete(fields, "parent")
 		raw, err := json.Marshal(fields)
 		if err != nil {
 			return recordingRead{}, err
 		}
-		return recordingRead{record: raw, id: r.parent.ID, typ: r.parent.Type}, nil
+		return recordingRead{record: raw, id: r.parent.ID, typ: string(r.parent.Type)}, nil
 	}
 }
 
@@ -310,7 +310,7 @@ func fileRecording(ctx context.Context, api API, req filingRequest) (json.RawMes
 	}
 	var parentType string
 	if src.parent != nil {
-		parentType = src.parent.Type
+		parentType = string(src.parent.Type)
 	}
 	container, ok := basecamp.FilingContainerFor(src.typ, parentType)
 	if !ok {
@@ -350,7 +350,7 @@ func fileRecording(ctx context.Context, api API, req filingRequest) (json.RawMes
 	}
 
 	made := filing.DestinationRecording
-	read, ok := filingReads[made.Type]
+	read, ok := filingReads[string(made.Type)]
 	if !ok {
 		read = filingReads[src.typ]
 	}

@@ -15,7 +15,7 @@ import (
 
 const (
 	lineInPing = `{"id":111,"type":"Chat::Lines::Text","parent":{"id":222,"type":"Chat::Transcript"},"bucket":{"id":333,"type":"Circle"}}`
-	deleteLine = "DELETE /99999/chats/222/lines/111"
+	deleteLine = "DELETE /99999/chats/222/lines/111.json"
 	trashLine  = "PUT /99999/recordings/111/status/trashed.json"
 	readLine   = "GET /99999/buckets/333/recordings/111.json"
 )

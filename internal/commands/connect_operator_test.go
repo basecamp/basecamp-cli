@@ -177,7 +177,7 @@ func (f operatorFixture) askComment(id, creator int64, content string) {
 	if f.s.bodies == nil {
 		f.s.bodies = map[string]any{}
 	}
-	f.s.bodies[fmt.Sprintf("/999/comments/%d", id)] = map[string]any{
+	f.s.bodies[fmt.Sprintf("/999/comments/%d.json", id)] = map[string]any{
 		"id": id, "status": "active", "type": "Comment", "title": "Re: a card",
 		"app_url": fmt.Sprintf("https://3.basecamp.com/999/buckets/456/todos/789#__recording_%d", id),
 		"bucket":  map[string]any{"id": 456, "name": "Connector", "type": "Project"},

@@ -148,7 +148,7 @@ func clientsProjectRoute(clientsEnabled bool) stubRoute {
 	if clientsEnabled {
 		body = `{"id":123,"name":"Test Project","clients_enabled":true}`
 	}
-	return stubRoute{method: http.MethodGet, path: "/99999/projects/123", status: http.StatusOK, body: body}
+	return stubRoute{method: http.MethodGet, path: "/99999/projects/123.json", status: http.StatusOK, body: body}
 }
 
 func TestClientsForbiddenErrorNamesDisabledClients(t *testing.T) {

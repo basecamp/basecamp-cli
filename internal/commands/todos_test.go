@@ -1550,7 +1550,7 @@ func (t *mockTodoUpdateTransport) RoundTrip(req *http.Request) (*http.Response, 
 	header := make(http.Header)
 	header.Set("Content-Type", "application/json")
 
-	if req.Method == "GET" && req.URL.Path == "/99999/todos/999" {
+	if req.Method == "GET" && req.URL.Path == "/99999/todos/999.json" {
 		// Typed todo GET — exact match so no other route can satisfy it.
 		status := t.todoGetStatus
 		if status == 0 {
@@ -2002,7 +2002,7 @@ func TestTodosUpdateSingleTypedRoundTrip(t *testing.T) {
 	err := executeTodosCommand(cmd, app, "update", "999", "New title")
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"GET /99999/todos/999", "PUT /99999/todos/999"}, transport.requests)
+	assert.Equal(t, []string{"GET /99999/todos/999.json", "PUT /99999/todos/999.json"}, transport.requests)
 }
 
 func TestTodosUpdateExplicitSubscribersSendsResolvedIDs(t *testing.T) {

@@ -682,7 +682,7 @@ func forwardFamily() filingFamily {
 			if err != nil {
 				return nil, filingSource{}, err
 			}
-			return f, filingSource{id: f.ID, typ: f.Type, status: f.Status, title: f.Subject, bucket: f.Bucket, parent: f.Parent}, nil
+			return f, filingSource{id: f.ID, typ: f.Type, status: string(f.Status), title: f.Subject, bucket: f.Bucket, parent: f.Parent}, nil
 		},
 		crumbs: func(id, projectID int64) []output.Breadcrumb {
 			return []output.Breadcrumb{{

@@ -53,7 +53,7 @@ func boostOn(f *fakeReads, typ string, author, booster int64) *basecamp.Recordin
 		Content:   "yes, go",
 		CreatedAt: boostedAt,
 		Booster:   &basecamp.Person{ID: booster, Name: "Booster " + strconv.FormatInt(booster, 10)},
-		Recording: &basecamp.Parent{ID: recordingID, Type: typ},
+		Recording: &basecamp.Parent{ID: recordingID, Type: basecamp.RecordingType(typ)},
 	}
 	return s
 }

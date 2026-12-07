@@ -196,7 +196,7 @@ func TestSummarizeFindsAChatLineThroughTheProjectDock(t *testing.T) {
 		  "id": 77, "status": "active", "name": "Connector",
 		  "dock": [{"id": 900, "title": "Campfire", "name": "chat", "enabled": true}]
 		}`),
-		"/999/chats/900/lines/5005": serveJSON(t, http.StatusOK, chatLine),
+		"/999/chats/900/lines/5005.json": serveJSON(t, http.StatusOK, chatLine),
 	})
 
 	text, isError := summarize(t, session, map[string]any{
@@ -210,7 +210,7 @@ func TestSummarizeFindsAChatLineThroughTheProjectDock(t *testing.T) {
 	assert.Equal(t, "Chat::Lines::RichText", summary["type"])
 	assert.Equal(t, float64(900), summary["campfire_id"], "a chat line carries the Campfire it was found under")
 	assert.Contains(t, summary["content"], "deploy when green")
-	assert.Equal(t, []string{"/999/projects/77", "/999/chats/900/lines/5005"}, log.seen(),
+	assert.Equal(t, []string{"/999/projects/77.json", "/999/chats/900/lines/5005.json"}, log.seen(),
 		"the dock answers first, so a project's line costs one project read and one line read")
 }
 
@@ -225,8 +225,8 @@ func TestSummarizeFallsBackToTheAccountCampfireListing(t *testing.T) {
 		  {"id": 901, "title": "Ping", "bucket": {"id": 77, "name": "Connector", "type": "Project"}},
 		  {"id": 900, "title": "Campfire", "bucket": {"id": 77, "name": "Connector", "type": "Project"}}
 		]`),
-		"/999/chats/901/lines/5005": serveJSON(t, http.StatusNotFound, `{"error":"not found"}`),
-		"/999/chats/900/lines/5005": serveJSON(t, http.StatusOK, chatLine),
+		"/999/chats/901/lines/5005.json": serveJSON(t, http.StatusNotFound, `{"error":"not found"}`),
+		"/999/chats/900/lines/5005.json": serveJSON(t, http.StatusOK, chatLine),
 	})
 
 	text, isError := summarize(t, session, map[string]any{
@@ -238,7 +238,7 @@ func TestSummarizeFallsBackToTheAccountCampfireListing(t *testing.T) {
 
 	summary := jsonBody(t, text)
 	assert.Equal(t, float64(900), summary["campfire_id"])
-	assert.NotContains(t, log.seen(), "/999/chats/800/lines/5005",
+	assert.NotContains(t, log.seen(), "/999/chats/800/lines/5005.json",
 		"the listing is filtered to the bucket, so another project's Campfire is never tried")
 }
 
@@ -248,8 +248,8 @@ func TestSummarizeReportsUnresolvedOnlyWhenEveryCandidateSaid404(t *testing.T) {
 		  "id": 77, "status": "active", "name": "Connector",
 		  "dock": [{"id": 900, "title": "Campfire", "name": "chat", "enabled": true}]
 		}`),
-		"/999/chats.json":           serveJSON(t, http.StatusOK, `[]`),
-		"/999/chats/900/lines/5005": serveJSON(t, http.StatusNotFound, `{"error":"not found"}`),
+		"/999/chats.json":                serveJSON(t, http.StatusOK, `[]`),
+		"/999/chats/900/lines/5005.json": serveJSON(t, http.StatusNotFound, `{"error":"not found"}`),
 	})
 
 	text, isError := summarize(t, session, map[string]any{
@@ -273,7 +273,7 @@ func TestSummarizeKeepsAFailedCandidateReadApartFromUnresolved(t *testing.T) {
 		  "id": 77, "status": "active", "name": "Connector",
 		  "dock": [{"id": 900, "title": "Campfire", "name": "chat", "enabled": true}]
 		}`),
-		"/999/chats/900/lines/5005": serveJSON(t, http.StatusForbidden, `{"error":"forbidden"}`),
+		"/999/chats/900/lines/5005.json": serveJSON(t, http.StatusForbidden, `{"error":"forbidden"}`),
 	})
 
 	text, isError := summarize(t, session, map[string]any{
@@ -351,7 +351,7 @@ func TestCreateCommentExpandsMentionsIntoAttachmentMarkup(t *testing.T) {
 	assert.NotContains(t, posted, "mentions", "the synthetic parameter never reaches Basecamp")
 
 	seen := log.seen()
-	assert.Equal(t, fmt.Sprintf("/999/people/%d", personID), seen[0],
+	assert.Equal(t, fmt.Sprintf("/999/people/%d.json", personID), seen[0],
 		"the person is read for the attachable_sgid before anything is posted")
 	assert.Equal(t, "/999/recordings/2001/comments.json", seen[len(seen)-1])
 }
@@ -478,8 +478,8 @@ func TestSummarizeUnresolvedCarriesWhatItSearched(t *testing.T) {
 		  "id": 77, "status": "active", "name": "Connector",
 		  "dock": [{"id": 900, "title": "Campfire", "name": "chat", "enabled": true}]
 		}`),
-		"/999/chats.json":           serveJSON(t, http.StatusOK, `[]`),
-		"/999/chats/900/lines/5005": serveJSON(t, http.StatusNotFound, `{"error":"not found"}`),
+		"/999/chats.json":                serveJSON(t, http.StatusOK, `[]`),
+		"/999/chats/900/lines/5005.json": serveJSON(t, http.StatusNotFound, `{"error":"not found"}`),
 	})
 
 	text, isError := summarize(t, session, map[string]any{
@@ -550,7 +550,7 @@ func TestSummarizeAcceptsAQuotedID(t *testing.T) {
 		"event_type":   "comment.created",
 	})
 	require.False(t, isError, text)
-	assert.Equal(t, []string{"/999/comments/3001"}, log.seen(),
+	assert.Equal(t, []string{"/999/comments/3001.json"}, log.seen(),
 		"a quoted id is the escape hatch for one past the range a JSON number carries exactly")
 }
 

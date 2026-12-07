@@ -203,7 +203,7 @@ func (t *mockStepUpdateTransport) RoundTrip(req *http.Request) (*http.Response, 
 	header := make(http.Header)
 	header.Set("Content-Type", "application/json")
 
-	if !strings.HasSuffix(req.URL.Path, "/card_tables/steps/456") {
+	if !strings.HasSuffix(req.URL.Path, "/card_tables/steps/456.json") {
 		return nil, fmt.Errorf("unexpected request path: %s", req.URL.Path)
 	}
 

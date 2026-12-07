@@ -60,7 +60,7 @@ func (t *agentMentionTransport) RoundTrip(req *http.Request) (*http.Response, er
 			return respond(200, "["+jane+"]")
 		case strings.HasSuffix(path, "/projects/123/people.json"):
 			return respond(200, "["+jane+","+quincy+"]")
-		case strings.HasSuffix(path, "/people/7"), strings.HasSuffix(path, "/people/7.json"):
+		case strings.HasSuffix(path, "/people/7.json"), strings.HasSuffix(path, "/people/7.json"):
 			return respond(200, quincy)
 		case strings.HasSuffix(path, "/projects.json"):
 			return respond(200, `[{"id": 123, "name": "Test Project"}]`)

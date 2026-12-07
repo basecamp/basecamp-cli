@@ -121,7 +121,7 @@ func TestHey_Trash_TrashesARecording(t *testing.T) {
 func TestHey_Trash_DeletesACampfireLine(t *testing.T) {
 	transport := &routeTransport{routes: map[string]stubReply{
 		"GET /99999/buckets/333/recordings/111.json": {http.StatusOK, pingLineJSON},
-		"DELETE /99999/chats/222/lines/111":          {http.StatusNoContent, ""},
+		"DELETE /99999/chats/222/lines/111.json":     {http.StatusNoContent, ""},
 	}}
 	v := heyOverTransport(transport, []data.ActivityEntryInfo{
 		{ID: 111, Title: "Lunch?", Type: "Chat::Lines::Text", AccountID: "99999", ProjectID: 333, UpdatedAtTS: 100},
@@ -132,7 +132,7 @@ func TestHey_Trash_DeletesACampfireLine(t *testing.T) {
 	require.True(t, ok)
 	require.NoError(t, result.err)
 	assert.True(t, result.deleted)
-	assert.Equal(t, []string{"DELETE /99999/chats/222/lines/111"}, transport.writes())
+	assert.Equal(t, []string{"DELETE /99999/chats/222/lines/111.json"}, transport.writes())
 }
 
 func TestHey_FilterBlocksMutationKeys(t *testing.T) {

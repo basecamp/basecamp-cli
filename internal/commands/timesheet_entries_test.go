@@ -28,7 +28,7 @@ const timesheetEntryFixture = `{
 }`
 
 func timesheetEntryPath(id int64) string {
-	return fmt.Sprintf("/99999/timesheet_entries/%d", id)
+	return fmt.Sprintf("/99999/timesheet_entries/%d.json", id)
 }
 
 func timesheetEntriesPath(recordingID int64) string {

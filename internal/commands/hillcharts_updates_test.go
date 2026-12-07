@@ -17,7 +17,7 @@ import (
 
 const (
 	hillVersionsPath = "/99999/todosets/12345/hills/versions.json"
-	hillVersionPath  = "/99999/todosets/12345/hills/versions/501" // the SDK sends no .json here
+	hillVersionPath  = "/99999/todosets/12345/hills/versions/501.json" // the SDK sends no .json here
 )
 
 // hillVersionFixture is a progress update as bc3 serves it, with one dot whose
@@ -267,7 +267,7 @@ func TestHillchartsUpdatesShowURLAgreesWithFlags(t *testing.T) {
 func TestHillchartsUpdatesShowAccountLevelURLChecksProjectThroughTodoset(t *testing.T) {
 	url := "https://3.basecampapi.com/99999/todosets/12345/hills/versions/501.json"
 	todoset := func(bucket string) stubRoute {
-		return stubRoute{method: http.MethodGet, path: "/99999/todosets/12345", status: http.StatusOK,
+		return stubRoute{method: http.MethodGet, path: "/99999/todosets/12345.json", status: http.StatusOK,
 			body: `{"id":12345,"todolists_count":2,"bucket":{"id":` + bucket + `,"name":"P"}}`}
 	}
 

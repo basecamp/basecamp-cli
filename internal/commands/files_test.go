@@ -951,7 +951,7 @@ func filesProjectScopedRoutes() []stubRoute {
 		projectsRoute(),
 		{method: http.MethodGet, path: "/99999/projects/123.json", status: http.StatusOK,
 			body: `{"id":123,"name":"Test Project","dock":[{"id":555,"name":"vault","title":"Docs & Files","enabled":true}]}`},
-		{method: http.MethodGet, path: "/99999/vaults/555", status: http.StatusOK, body: `{"id":555,"title":"Docs & Files"}`},
+		{method: http.MethodGet, path: "/99999/vaults/555.json", status: http.StatusOK, body: `{"id":555,"title":"Docs & Files"}`},
 		{method: http.MethodGet, path: "/99999/vaults/555/vaults.json", status: http.StatusOK, body: `[]`},
 		{method: http.MethodGet, path: "/99999/vaults/555/uploads.json", status: http.StatusOK, body: `[]`},
 		{method: http.MethodGet, path: "/99999/vaults/555/documents.json", status: http.StatusOK, body: `[]`},
