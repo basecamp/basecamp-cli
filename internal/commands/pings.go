@@ -46,6 +46,7 @@ Use 'basecamp pings messages <ping>' and 'basecamp pings post <ping> "message"' 
 		newPingsListCmd(),
 		newPingsShowCmd(),
 		newPingsStartCmd(),
+		newPingsRecipientsCmd(),
 		newPingsMessagesCmd(),
 		newPingsPostCmd(&contentType),
 		newPingsUploadCmd(),
