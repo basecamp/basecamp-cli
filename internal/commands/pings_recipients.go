@@ -33,13 +33,16 @@ that were never named, and --people-only leaves existing Pings out.`,
 				return fmt.Errorf("app not initialized")
 			}
 
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
 
 			choices, err := app.Account().Pings().Autocompletables(cmd.Context(), &basecamp.PingAutocompletablesOptions{
-				PeopleOnly:            peopleOnly,
-				IncludeCircleEntries:  includePings,
+				PeopleOnly: peopleOnly,
+				// Unnamed Pings are a kind of existing Ping, so asking for
+				// them asks for those too.
+				IncludeCircleEntries:  includePings || includeUnnamed,
 				IncludeUnnamedCircles: includeUnnamed,
 			})
 			if err != nil {
@@ -50,7 +53,7 @@ that were never named, and --people-only leaves existing Pings out.`,
 				output.WithSummary(fmt.Sprintf("%d you can ping", len(choices))),
 				output.WithBreadcrumbs(output.Breadcrumb{
 					Action:      "start",
-					Cmd:         "basecamp pings start <person>",
+					Cmd:         "basecamp pings start <person>" + scope.args(app.Config.AccountID),
 					Description: "Start a Ping",
 				}),
 			)
@@ -59,7 +62,9 @@ that were never named, and --people-only leaves existing Pings out.`,
 
 	cmd.Flags().BoolVar(&peopleOnly, "people-only", false, "Leave out existing Pings")
 	cmd.Flags().BoolVar(&includePings, "include-pings", false, "Include your existing Pings")
-	cmd.Flags().BoolVar(&includeUnnamed, "include-unnamed", false, "Include Pings that were never named")
+	cmd.Flags().BoolVar(&includeUnnamed, "include-unnamed", false, "Include Pings that were never named (implies --include-pings)")
+	cmd.MarkFlagsMutuallyExclusive("people-only", "include-pings")
+	cmd.MarkFlagsMutuallyExclusive("people-only", "include-unnamed")
 
 	return cmd
 }

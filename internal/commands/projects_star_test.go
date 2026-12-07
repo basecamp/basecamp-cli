@@ -65,3 +65,23 @@ func TestProjectsStarReportsAForbiddenAccount(t *testing.T) {
 
 	require.Error(t, executeCommand(NewProjectsCmd(), app, "star", "123"))
 }
+
+func TestProjectsStarUndoKeepsAnExplicitAccount(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	app, buf := newRequestLevelApp(t, server.URL)
+	app.Config.Sources = map[string]string{"account_id": "flag"}
+
+	require.NoError(t, executeCommand(NewProjectsCmd(), app, "star", "42"))
+
+	var env struct {
+		Breadcrumbs []struct {
+			Cmd string `json:"cmd"`
+		} `json:"breadcrumbs"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &env), buf.String())
+	require.NotEmpty(t, env.Breadcrumbs)
+	assert.Equal(t, "basecamp projects unstar 42 --account 99999", env.Breadcrumbs[0].Cmd)
+}

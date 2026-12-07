@@ -45,6 +45,7 @@ func newProjectsStarToggleCmd(star bool) *cobra.Command {
 				return fmt.Errorf("app not initialized")
 			}
 
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -70,7 +71,7 @@ func newProjectsStarToggleCmd(star bool) *cobra.Command {
 				output.WithSummary(summary),
 				output.WithBreadcrumbs(output.Breadcrumb{
 					Action:      undo,
-					Cmd:         fmt.Sprintf("basecamp projects %s %d", undo, projectID),
+					Cmd:         fmt.Sprintf("basecamp projects %s %d", undo, projectID) + scope.args(app.Config.AccountID),
 					Description: undoDescription,
 				}),
 			)

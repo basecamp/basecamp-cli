@@ -28,6 +28,7 @@ you visited recently, your folders, and the order of the top-level items.`,
 				return fmt.Errorf("app not initialized")
 			}
 
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -41,7 +42,7 @@ you visited recently, your folders, and the order of the top-level items.`,
 				output.WithSummary(fmt.Sprintf("%d projects, %d folders", len(home.Projects), len(home.Stacks))),
 				output.WithBreadcrumbs(output.Breadcrumb{
 					Action:      "directory",
-					Cmd:         "basecamp projects directory",
+					Cmd:         "basecamp projects directory" + scope.args(app.Config.AccountID),
 					Description: "Every project you can see or join",
 				}),
 			)
@@ -74,6 +75,7 @@ archived and trashed projects; --include-inactive adds them to the rest.`,
 				return fmt.Errorf("app not initialized")
 			}
 
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -97,7 +99,7 @@ archived and trashed projects; --include-inactive adds them to the rest.`,
 				output.WithSummary(fmt.Sprintf("%d projects", len(result.Projects))),
 				output.WithBreadcrumbs(output.Breadcrumb{
 					Action:      "show",
-					Cmd:         "basecamp projects show <id>",
+					Cmd:         "basecamp projects show <id>" + scope.args(app.Config.AccountID),
 					Description: "Show a project",
 				}),
 			)

@@ -19,6 +19,7 @@ func TestPingsRecipientsSendsItsFlags(t *testing.T) {
 	}{
 		{"default", []string{"recipients"}, url.Values{}},
 		{"people only", []string{"recipients", "--people-only"}, url.Values{"people_only": {"true"}}},
+		{"unnamed implies pings", []string{"recipients", "--include-unnamed"}, url.Values{"include_circle_entries": {"true"}, "include_unnamed_circles": {"true"}}},
 		{"with pings", []string{"recipients", "--include-pings", "--include-unnamed"}, url.Values{"include_circle_entries": {"true"}, "include_unnamed_circles": {"true"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

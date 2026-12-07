@@ -23,7 +23,7 @@ func ungroupServer(t *testing.T, parentType string) (*httptest.Server, *[]string
 		calls = append(calls, call)
 		if r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"id": 456, "name": "Phase 1", "parent": {"id": 321, "type": "` + parentType + `"}}`))
+			_, _ = w.Write([]byte(`{"id": 456, "name": "Phase 1", "bucket": {"id": 777, "name": "P", "type": "Project"}, "parent": {"id": 321, "type": "` + parentType + `"}}`))
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -76,4 +76,33 @@ func TestTodolistgroupsUngroupRefusesATopLevelList(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not a group")
 	assert.Equal(t, []string{"GET /99999/todolists/456.json"}, *calls, "nothing is ungrouped")
+}
+
+func TestTodolistgroupsUngroupFollowUpNamesTheProject(t *testing.T) {
+	server, _ := ungroupServer(t, "Todolist")
+	app, buf := newRequestLevelApp(t, server.URL)
+
+	require.NoError(t, executeCommand(NewTodolistgroupsCmd(), app, "ungroup", "456"))
+
+	var env struct {
+		Breadcrumbs []struct {
+			Cmd string `json:"cmd"`
+		} `json:"breadcrumbs"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &env), buf.String())
+	require.NotEmpty(t, env.Breadcrumbs)
+	assert.Contains(t, env.Breadcrumbs[0].Cmd, "basecamp todos list --list 321 --in 777")
+}
+
+func TestTodolistgroupsUngroupRefusesANonPositiveInto(t *testing.T) {
+	for _, into := range []string{"0", "-5"} {
+		server, calls := ungroupServer(t, "Todolist")
+		app, _ := newRequestLevelApp(t, server.URL)
+
+		err := executeCommand(NewTodolistgroupsCmd(), app, "ungroup", "456", "--into="+into)
+
+		require.Error(t, err, into)
+		assert.Contains(t, err.Error(), "--into", into)
+		assert.Empty(t, *calls, "nothing is sent for --into %s", into)
+	}
 }

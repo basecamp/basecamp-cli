@@ -70,6 +70,30 @@ func TestBuildRequestPathAndQuery(t *testing.T) {
 	})
 }
 
+// A path template with a fixed query keeps it, and the parameters join it
+// rather than starting a second query string.
+func TestBuildRequestQueryJoinsTemplateQuery(t *testing.T) {
+	op := &catalog.Operation{
+		Action: "ungroup_todolist_group",
+		Method: "PUT",
+		Path:   "/buckets/{projectId}/todolists/{todolistId}/groups/{groupId}.json?ungroup=true",
+		Params: []catalog.Param{
+			{Name: "projectId", In: "path", Required: true, Schema: map[string]any{"type": "string"}},
+			{Name: "todolistId", In: "path", Required: true, Schema: map[string]any{"type": "string"}},
+			{Name: "groupId", In: "path", Required: true, Schema: map[string]any{"type": "string"}},
+			{Name: "parent_id", In: "query", Schema: map[string]any{"type": "integer"}},
+		},
+	}
+
+	path, _, err := buildRequest(op, map[string]any{"projectId": "1", "todolistId": "3", "groupId": "2", "parent_id": float64(789)})
+	require.NoError(t, err)
+	assert.Equal(t, "/buckets/1/todolists/3/groups/2.json?ungroup=true&parent_id=789", path)
+
+	path, _, err = buildRequest(op, map[string]any{"projectId": "1", "todolistId": "3", "groupId": "2"})
+	require.NoError(t, err)
+	assert.Equal(t, "/buckets/1/todolists/3/groups/2.json?ungroup=true", path)
+}
+
 func TestBuildRequestRailsArrayParams(t *testing.T) {
 	op := &catalog.Operation{
 		Action: "search",

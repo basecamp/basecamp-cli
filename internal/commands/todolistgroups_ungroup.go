@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 
@@ -12,7 +13,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
-func newTodolistgroupsUngroupCmd(todolist *string) *cobra.Command {
+func newTodolistgroupsUngroupCmd(project, todolist *string) *cobra.Command {
 	var into string
 
 	cmd := &cobra.Command{
@@ -36,6 +37,7 @@ is trashed. A group with comments is left in place, empty.
 				return fmt.Errorf("app not initialized")
 			}
 
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -47,12 +49,21 @@ is trashed. A group with comments is left in place, empty.
 
 			var intoID int64
 			if into != "" {
-				if intoID, err = strconv.ParseInt(into, 10, 64); err != nil {
+				if intoID, err = strconv.ParseInt(into, 10, 64); err != nil || intoID <= 0 {
 					return output.ErrUsage("Invalid --into ID")
 				}
 			}
 
 			groups := app.Account().TodolistGroups()
+			// The project, for the follow-up's --in: the one the caller
+			// named, or the group's own once it is read.
+			projectID := ""
+			if ref := cmp.Or(*project, app.Flags.Project, app.Config.ProjectID); ref != "" {
+				if projectID, _, err = app.Names.ResolveProject(cmd.Context(), ref); err != nil {
+					return err
+				}
+			}
+
 			var holderID int64
 			if *todolist != "" {
 				if holderID, err = strconv.ParseInt(*todolist, 10, 64); err != nil {
@@ -69,6 +80,9 @@ is trashed. A group with comments is left in place, empty.
 						"Only a group can be ungrouped")
 				}
 				holderID = group.Parent.ID
+				if group.Bucket != nil {
+					projectID = strconv.FormatInt(group.Bucket.ID, 10)
+				}
 			}
 
 			var opts *basecamp.UngroupOptions
@@ -83,6 +97,10 @@ is trashed. A group with comments is left in place, empty.
 			if intoID != 0 {
 				destination = intoID
 			}
+			list := fmt.Sprintf("basecamp todos list --list %d", destination)
+			if projectID != "" {
+				list += " --in " + projectID
+			}
 			return app.OK(map[string]any{
 				"id":          groupID,
 				"ungrouped":   true,
@@ -91,7 +109,7 @@ is trashed. A group with comments is left in place, empty.
 				output.WithSummary(fmt.Sprintf("Group ungrouped; its to-dos are in %d", destination)),
 				output.WithBreadcrumbs(output.Breadcrumb{
 					Action:      "list",
-					Cmd:         fmt.Sprintf("basecamp todos list --list %d", destination),
+					Cmd:         list + scope.args(app.Config.AccountID),
 					Description: "List the to-dos where they landed",
 				}),
 			)

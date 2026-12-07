@@ -316,6 +316,7 @@ match the page you listed (defaults to first page).
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -329,19 +330,28 @@ match the page you listed (defaults to first page).
 			// already marked.
 			for i, sgid := range sgids {
 				if err := app.Account().MyNotifications().MarkReadableUnread(cmd.Context(), sgid); err != nil {
+					failure := output.AsError(convertSDKError(err))
 					if i > 0 {
-						return fmt.Errorf("marked %s unread, then %s failed: %w", strings.Join(args[:i], ", "), args[i], convertSDKError(err))
+						// The message is what the caller sees, in JSON too,
+						// so it carries what was already marked.
+						partial := *failure
+						partial.Message = fmt.Sprintf("marked %s unread, then %s failed: %s", strings.Join(args[:i], ", "), args[i], failure.Message)
+						failure = &partial
 					}
-					return convertSDKError(err)
+					return failure
 				}
 			}
 
+			readAgain := "basecamp notifications read " + strings.Join(args, " ")
+			if page != 0 {
+				readAgain += fmt.Sprintf(" --page %d", page)
+			}
 			return app.OK(map[string]any{"marked_unread": len(sgids)},
 				output.WithSummary(fmt.Sprintf("Marked %d notification(s) as unread", len(sgids))),
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "read",
-						Cmd:         "basecamp notifications read " + strings.Join(args, " "),
+						Cmd:         readAgain + scope.args(app.Config.AccountID),
 						Description: "Mark them read again",
 					},
 				),

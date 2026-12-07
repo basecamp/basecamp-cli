@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
 // notificationsUnreadServer lists two read notifications and records the
@@ -68,4 +70,34 @@ func TestNotificationsReadStillMarksThroughTheBulkRead(t *testing.T) {
 
 	require.Len(t, *writes, 1)
 	assert.True(t, strings.HasPrefix((*writes)[0], "PUT "), (*writes)[0])
+}
+
+func TestNotificationsUnreadNamesWhatWasMarkedWhenOneFails(t *testing.T) {
+	var writes int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"unreads": [], "reads": [` +
+				`{"id": 11, "readable_sgid": "sgid-eleven", "title": "A"},` +
+				`{"id": 12, "readable_sgid": "sgid-twelve", "title": "B"}` +
+				`], "memories": []}`))
+			return
+		}
+		writes++
+		if writes == 2 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error": "Not found"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	app, _ := newRequestLevelApp(t, server.URL)
+
+	err := executeCommand(NewNotificationsCmd(), app, "unread", "11", "12")
+
+	require.Error(t, err)
+	// The structured error, which JSON output carries, keeps the account.
+	assert.Contains(t, output.AsError(err).Message, "marked 11 unread, then 12 failed")
 }
