@@ -47,6 +47,17 @@ func TestProjectsDirectorySaysWhenAPageIsPartOfIt(t *testing.T) {
 	assert.NotContains(t, notice, "--all", "directory has no --all")
 }
 
+func TestProjectsDirectorySaysMoreRemainWithoutATotal(t *testing.T) {
+	app, buf := newRequestLevelApp(t, directoryServer(t, "").URL)
+
+	require.NoError(t, executeCommand(NewProjectsCmd(), app, "directory", "--limit", "1"))
+
+	summary, notice := directoryEnvelope(t, buf.Bytes())
+	assert.Equal(t, "1 projects", summary)
+	assert.Contains(t, notice, "Showing 1 projects; more remain")
+	assert.Contains(t, notice, "omit --page and --limit")
+}
+
 func TestProjectsDirectoryWholeHasNoNotice(t *testing.T) {
 	app, buf := newRequestLevelApp(t, directoryServer(t, "2").URL)
 
