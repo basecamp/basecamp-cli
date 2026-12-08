@@ -455,13 +455,21 @@ func ExtractLineupMarkerID(arg string) (string, error) {
 		return ExtractID(arg)
 	}
 	// The origin and the slug get the resolver's own checks, on a stand-in
-	// item at the same origin and account.
-	if _, err := Resolve(originOf(arg) + "/" + m[1] + "/buckets/1/todos/1"); err != nil {
+	// item in the same URL: only the path changes, so a URL the resolver
+	// refuses (a foreign or missing host) is refused here too.
+	standIn := *u
+	standIn.Path, standIn.RawPath = "/"+m[1]+"/buckets/1/todos/1", ""
+	standIn.RawQuery, standIn.Fragment, standIn.RawFragment = "", "", ""
+	parsed, err := Resolve(standIn.String())
+	if err != nil {
 		var refusal *RefusalError
 		if errors.As(err, &refusal) {
 			return "", &RefusalError{URL: arg, Outcome: refusal.Outcome}
 		}
 		return "", err
+	}
+	if parsed == nil {
+		return "", &RefusalError{URL: arg, Outcome: basecamp.ResolvedInvalid}
 	}
 	return m[2], nil
 }

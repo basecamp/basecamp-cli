@@ -26,6 +26,8 @@ func TestExtractLineupMarkerIDRefusesWhatTheResolverRefuses(t *testing.T) {
 		"https://evil.example.com/0000123/lineup/markers/789",
 		"https://3.basecamp.com/123/lineup/markers/789",
 		"https://3.basecamp.com/0000123/lineup/markers",
+		"https:///0000123/lineup/markers/789",
+		"https://user@evil.example.com/0000123/lineup/markers/789",
 	} {
 		_, err := ExtractLineupMarkerID(in)
 		assert.Error(t, err, in)
