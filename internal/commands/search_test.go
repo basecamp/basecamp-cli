@@ -55,6 +55,10 @@ type searchTransport struct {
 	// page refuseFrom and later answer refuseStatus.
 	refuseFrom   int
 	refuseStatus int
+
+	// stuckAt, when positive, makes page stuckAt and every page after it
+	// advertise page stuckAt as next: a next link that stops advancing.
+	stuckAt int
 }
 
 func (s searchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -109,10 +113,14 @@ func (s searchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if start > end {
 			start = end
 		}
-		if end < s.pool || s.refuseFrom > 0 {
+		if end < s.pool || s.refuseFrom > 0 || s.stuckAt > 0 {
+			nextPage := page + 1
+			if s.stuckAt > 0 && page >= s.stuckAt {
+				nextPage = s.stuckAt
+			}
 			next := *req.URL
 			q := next.Query()
-			q.Set("page", strconv.Itoa(page+1))
+			q.Set("page", strconv.Itoa(nextPage))
 			next.RawQuery = q.Encode()
 			header.Set("Link", fmt.Sprintf("<%s>; rel=\"next\"", next.String()))
 		}
@@ -359,7 +367,7 @@ func TestSearchLimitStopsAtRefusedPage(t *testing.T) {
 	app, buf := setupSearchTestApp(t, searchTransport{
 		perPage:      20,
 		pool:         25,
-		refuseFrom:   3,
+		refuseFrom:   4,
 		refuseStatus: http.StatusNotFound,
 	})
 
@@ -371,7 +379,49 @@ func TestSearchLimitStopsAtRefusedPage(t *testing.T) {
 	results, ok := envelope.Data.([]any)
 	require.True(t, ok, "expected results array, got %T", envelope.Data)
 	assert.Len(t, results, 25)
-	assert.Contains(t, envelope.Notice, "Showing 25 results: Basecamp advertised page 3")
+	assert.Contains(t, envelope.Notice, "Showing 25 results: Basecamp advertised page 4")
+}
+
+// TestSearchNotFoundAfterResultsFails keeps a not-found that follows a page
+// with results an error: Basecamp's refusal comes only past the last page,
+// after empty ones, so a 404 mid-results is something else.
+func TestSearchNotFoundAfterResultsFails(t *testing.T) {
+	app, _ := setupSearchTestApp(t, searchTransport{
+		perPage:      20,
+		pool:         25,
+		refuseFrom:   2,
+		refuseStatus: http.StatusNotFound,
+	})
+
+	cmd := NewSearchCmd()
+	err := executeSearchCommand(cmd, app, "query", "--all")
+	require.Error(t, err)
+	var e *output.Error
+	require.True(t, errors.As(err, &e), "expected *output.Error, got %T: %v", err, err)
+	assert.Equal(t, output.CodeNotFound, e.Code)
+}
+
+// TestSearchStopsWhenNextStopsAdvancing ends a walk whose next link points
+// back at a page it already read, rather than reading it forever.
+func TestSearchStopsWhenNextStopsAdvancing(t *testing.T) {
+	var requests int
+	app, buf := setupSearchTestApp(t, searchTransport{
+		perPage:  20,
+		pool:     25,
+		requests: &requests,
+		stuckAt:  3,
+	})
+
+	cmd := NewSearchCmd()
+	require.NoError(t, executeSearchCommand(cmd, app, "query", "--all"))
+
+	var envelope output.Response
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
+	results, ok := envelope.Data.([]any)
+	require.True(t, ok, "expected results array, got %T", envelope.Data)
+	assert.Len(t, results, 25)
+	assert.Equal(t, 3, requests, "pages 1-3 are read once each; page 3's link back to itself ends the walk")
+	assert.Equal(t, "Showing 25 results: Basecamp's next-page links stopped advancing at page 4, so the search stopped there", envelope.Notice)
 }
 
 // TestSearchFirstPageNotFoundFails keeps a not-found on the first page an

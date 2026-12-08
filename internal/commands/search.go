@@ -1,8 +1,6 @@
 package commands
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -15,6 +13,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/completion"
 	"github.com/basecamp/basecamp-cli/internal/output"
+	"github.com/basecamp/basecamp-cli/internal/searchwalk"
 )
 
 // defaultSearchLimit caps results when neither --all nor an explicit --limit is
@@ -154,12 +153,12 @@ file types the API accepts.`,
 				opts.Type = canonicalType
 			}
 
-			walk, err := walkSearch(cmd.Context(), app.Account().Search(), query, opts, effectiveLimit)
+			walk, err := searchwalk.Search(cmd.Context(), app.Account().Search(), query, opts, effectiveLimit)
 			if err != nil {
 				return convertSDKError(err)
 			}
 
-			results := walk.results
+			results := walk.Results
 			summary := fmt.Sprintf("%d results for \"%s\"", len(results), query)
 
 			// Humanize for styled terminal output; preserve raw SDK structs
@@ -479,67 +478,23 @@ func countSelectableTypes(types []basecamp.SearchType) int {
 	return n
 }
 
-// searchWalk is what walkSearch read: the results it kept, the X-Total-Count
-// of the first page, and whether it ended on a page Basecamp advertised but
-// refused.
-type searchWalk struct {
-	results    []basecamp.SearchResult
-	totalCount int
-	refusedAt  int // the page number Basecamp refused, 0 when the walk ended on its own
-}
-
-// walkSearch reads search results one page at a time (SearchPage) until it
-// holds limit results, 0 meaning every result.
-//
-// Basecamp's search advertises a next page that it then answers with 404: once
-// a request is past the last page of results, every page up to its 200-page
-// cap carries Link rel="next", and page 201 is not found. A not-found on a
-// page after the first therefore ends the walk with what it has rather than
-// failing the command; the notice says so. A not-found on the first page, and
-// any other error on any page, still fails.
-func walkSearch(ctx context.Context, svc *basecamp.SearchService, query string, opts *basecamp.SearchOptions, limit int) (*searchWalk, error) {
-	page, err := svc.SearchPage(ctx, query, opts, "")
-	if err != nil {
-		return nil, err
-	}
-	walk := &searchWalk{results: page.Items}
-	if page.TotalCount != nil {
-		walk.totalCount = *page.TotalCount
-	}
-	for pageNumber := 2; page.HasNext() && (limit == 0 || len(walk.results) < limit); pageNumber++ {
-		next, err := svc.SearchPage(ctx, query, opts, page.Next)
-		if err != nil {
-			if isSDKNotFound(err) {
-				walk.refusedAt = pageNumber
-				break
-			}
-			return nil, err
-		}
-		walk.results = append(walk.results, next.Items...)
-		page = next
-	}
-	if limit > 0 && len(walk.results) > limit {
-		walk.results = walk.results[:limit]
-	}
-	return walk, nil
-}
-
 // isSDKNotFound reports whether err is the SDK's typed not-found.
-func isSDKNotFound(err error) bool {
-	var sdkErr *basecamp.Error
-	return errors.As(err, &sdkErr) && sdkErr.Code == basecamp.CodeNotFound
-}
+func isSDKNotFound(err error) bool { return searchwalk.IsNotFound(err) }
 
 // searchNotice is the notice a search result carries: the usual truncation
 // notice against the total, and, when Basecamp refused a page it had
 // advertised, that the walk stopped there.
-func searchNotice(walk *searchWalk) string {
-	if walk.refusedAt == 0 {
-		return output.TruncationNoticeWithTotal(len(walk.results), walk.totalCount)
+func searchNotice(walk *searchwalk.Walk) string {
+	shown := fmt.Sprintf("Showing %d results", len(walk.Results))
+	if walk.TotalCount > len(walk.Results) {
+		shown = fmt.Sprintf("Showing %d of %d results", len(walk.Results), walk.TotalCount)
 	}
-	shown := fmt.Sprintf("Showing %d results", len(walk.results))
-	if walk.totalCount > len(walk.results) {
-		shown = fmt.Sprintf("Showing %d of %d results", len(walk.results), walk.totalCount)
+	switch walk.Reason {
+	case searchwalk.Refused:
+		return fmt.Sprintf("%s: Basecamp advertised page %d but would not serve it, so the search stopped there", shown, walk.StoppedAt)
+	case searchwalk.Repeated:
+		return fmt.Sprintf("%s: Basecamp's next-page links stopped advancing at page %d, so the search stopped there", shown, walk.StoppedAt)
+	default:
+		return output.TruncationNoticeWithTotal(len(walk.Results), walk.TotalCount)
 	}
-	return fmt.Sprintf("%s: Basecamp advertised page %d but would not serve it, so the search stopped there", shown, walk.refusedAt)
 }
