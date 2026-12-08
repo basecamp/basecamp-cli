@@ -16,6 +16,8 @@ const (
 	Refused = "refused"
 	// Repeated: a page's next link pointed at a page already read.
 	Repeated = "repeated"
+	// Capped: the walk reached maxPages.
+	Capped = "capped"
 )
 
 // maxPages bounds a walk whose next links never end. Basecamp serves at most
@@ -54,8 +56,12 @@ func Search(ctx context.Context, svc *basecamp.SearchService, query string, opts
 	}
 	seen := map[string]bool{}
 	for pageNumber := 2; page.HasNext() && (limit == 0 || len(walk.Results) < limit); pageNumber++ {
-		if seen[page.Next] || pageNumber > maxPages {
+		if seen[page.Next] {
 			walk.StoppedAt, walk.Reason = pageNumber, Repeated
+			break
+		}
+		if pageNumber > maxPages {
+			walk.StoppedAt, walk.Reason = pageNumber, Capped
 			break
 		}
 		seen[page.Next] = true

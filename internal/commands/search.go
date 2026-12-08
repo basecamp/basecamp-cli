@@ -494,6 +494,8 @@ func searchNotice(walk *searchwalk.Walk) string {
 		return fmt.Sprintf("%s: Basecamp advertised page %d but would not serve it, so the search stopped there", shown, walk.StoppedAt)
 	case searchwalk.Repeated:
 		return fmt.Sprintf("%s: Basecamp's next-page links stopped advancing at page %d, so the search stopped there", shown, walk.StoppedAt)
+	case searchwalk.Capped:
+		return fmt.Sprintf("%s: the search stopped at page %d, past any page Basecamp serves", shown, walk.StoppedAt)
 	default:
 		return output.TruncationNoticeWithTotal(len(walk.Results), walk.TotalCount)
 	}
