@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/basecamp/basecamp-cli/internal/tui/workspace"
+	"github.com/basecamp/basecamp-cli/internal/urlarg"
 )
 
 func TestParseBasecampURL_ProjectOnly(t *testing.T) {
@@ -142,7 +143,9 @@ func TestParseBasecampURL_ChatLineURL_ViewChat(t *testing.T) {
 }
 
 func TestParseBasecampURL_ChatURL_LocalBC3(t *testing.T) {
-	// A local bc3's URL resolves like production's.
+	// A local bc3's URL resolves like production's when it is the configured host.
+	urlarg.TrustBaseURL("http://3.basecamp.localhost:3001")
+	t.Cleanup(func() { urlarg.TrustBaseURL("") })
 	target, scope, err := parseBasecampURL("http://3.basecamp.localhost:3001/0000099/buckets/42/chats/7")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewChat, target)

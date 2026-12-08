@@ -16,8 +16,6 @@ import (
 	"sync/atomic"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
-
-	"github.com/basecamp/basecamp-cli/internal/hostutil"
 )
 
 // rewrite is a web form bc3 links to whose path the SDK's route table does not
@@ -35,8 +33,9 @@ type rewrite struct {
 //   - a child nested under its parent, which bc3 also serves at top level;
 //   - an upload's download and preview links, which bc3 links to a version
 //     even when it is the latest (a download's filename, which may be all
-//     digits, goes with them);
-//   - card_tables/lists/{id}, bc3's other name for a card table's column;
+//     digits, goes with them). Production serves these from its storage and
+//     preview hosts, which are not Basecamp's app origins and are refused; a
+//     local bc3 serves them on its own host, the configured one;
 //   - inbox_replies/{id} (a forward's reply, without its forward),
 //     journals/{id}, journal_entries/{id}, boardsets/{id} and card_tables/wormholes/{id}, items bc3 links to
 //     that the resolver has no read for, so each is read as the recording;
@@ -49,7 +48,6 @@ var rewrites = []rewrite{
 	{regexp.MustCompile(`/vaults/\d+(/(?:vaults|documents|google_documents|cloud_files|uploads)/\d+(?:\.json)?)$`), "${1}"},
 	{regexp.MustCompile(`/todolists/\d+(/todos/\d+(?:\.json)?)$`), "${1}"},
 	{regexp.MustCompile(`/questionnaires/\d+(/questions/\d+(?:\.json)?)$`), "${1}"},
-	{regexp.MustCompile(`(/card_tables)/lists(/\d+(?:\.json)?)$`), "${1}/columns${2}"},
 	{regexp.MustCompile(`/(?:inbox_replies|journals|journal_entries|boardsets|card_tables/wormholes)(/\d+(?:\.json)?)$`), "/recordings${1}"},
 	{regexp.MustCompile(`^(/\d+)/buckets(/\d+)$`), "${1}/projects${2}"},
 }
@@ -95,7 +93,7 @@ type RefusalError struct {
 func (e *RefusalError) Error() string {
 	switch e.Outcome {
 	case basecamp.ResolvedForeign:
-		return "refusing a URL on an untrusted host: expected a Basecamp URL"
+		return "refusing a URL on an untrusted host: expected a 3.basecamp.com or app.basecamp.com URL, or one on the configured base URL's host"
 	case basecamp.ResolvedInvalid:
 		return "not a well-formed Basecamp URL"
 	default:
@@ -129,9 +127,13 @@ var urlRe = regexp.MustCompile(`(?i)^https?://`)
 //
 // The account is the URL's own: Resolve has no client, so a URL from another
 // of the user's accounts resolves here, and the commands that act on the
-// configured account check AccountID themselves. Origins are the production
-// family, localhost for local development, and the configured base URL's
-// origin (TrustBaseURL), the hosts hostutil.IsTrustedBasecampHost trusts.
+// configured account check AccountID themselves. The slug must be written as
+// bc3 writes it (AccountSlug's %07d), so AccountID is the slug as pasted.
+//
+// The origins are the ones Basecamp writes its URLs on: the production family
+// (3.basecamp.com, app.basecamp.com and their API hosts) and the configured
+// base URL's origin (TrustBaseURL), given to the SDK as WithOrigins. Any other
+// host, localhost included unless it is the configured one, is refused.
 func Resolve(input string) (*Parsed, error) {
 	return resolve(input, false)
 }
@@ -143,59 +145,80 @@ func ResolveServerURL(input string) (*Parsed, error) {
 	return resolve(input, true)
 }
 
-// configuredHost is the configured base URL's host name, which TrustBaseURL
-// sets once the configuration is loaded.
-var configuredHost atomic.Value // string
+// configuredOrigin is the configured base URL's origin as WithOrigins takes
+// it, or "" when there is none or the SDK refuses it.
+var configuredOrigin atomic.Value // string
 
-// TrustBaseURL makes URLs on the configured API base URL's host resolve as
-// Basecamp's, as hostutil.IsTrustedBasecampHost trusts that host: a staging or
-// beta API host. An unparsable or empty base URL trusts nothing more.
+// TrustBaseURL makes URLs on the configured base URL's origin (a staging, beta
+// or local bc3) resolve as Basecamp's. An origin the SDK will not take (an IPv6
+// literal, plain http off localhost) trusts nothing more: URLs on it are
+// refused as foreign, and the production family still resolves.
 func TrustBaseURL(baseURL string) {
-	host := ""
-	if u, err := url.Parse(baseURL); err == nil {
-		host = strings.ToLower(u.Hostname())
+	origin := originOf(baseURL)
+	if origin != "" {
+		if _, err := resolver.ForAccount("1234567").ResolveURL(standInURL, basecamp.WithOrigins(origin)); err != nil {
+			origin = ""
+		}
 	}
-	configuredHost.Store(host)
+	configuredOrigin.Store(origin)
 }
 
-// stand-in is the origin a URL on a host the CLI trusts beyond the
-// production family is resolved under. The resolver reads only the path once
-// it accepts an origin, so the answer is the same; and a host it cannot take
-// as an origin (an IPv6 literal such as [::1], plain http on a development
-// host) still resolves.
-const standIn = "https://3.basecamp.com"
+// standInURL is a URL TrustBaseURL resolves only to learn whether the SDK
+// takes an origin.
+const standInURL = "https://3.basecamp.com/1234567"
+
+// originOf is a URL's scheme and authority (without any userinfo), or "" for
+// a string that is not an absolute http or https URL.
+func originOf(raw string) string {
+	scheme, rest, ok := strings.Cut(strings.TrimSpace(raw), "://")
+	if !ok || !urlRe.MatchString(raw) {
+		return ""
+	}
+	authority := rest
+	if i := strings.IndexAny(rest, "/?#"); i != -1 {
+		authority = rest[:i]
+	}
+	if i := strings.LastIndexByte(authority, '@'); i != -1 {
+		authority = authority[i+1:]
+	}
+	if authority == "" {
+		return ""
+	}
+	return strings.ToLower(scheme) + "://" + authority
+}
 
 func resolve(input string, trustOwnOrigin bool) (*Parsed, error) {
 	input = strings.TrimSpace(input)
 	if !IsURL(input) {
 		return nil, nil
 	}
-	if u, err := url.Parse(input); err != nil || u.Host == "" || strings.HasSuffix(u.Host, ":") || !validPort(u.Port()) {
-		return nil, &RefusalError{URL: input, Outcome: basecamp.ResolvedInvalid}
-	}
 	raw, circlesAt := rewritePath(input)
-	account := "0"
+	slug := "0"
 	if u, err := url.Parse(raw); err == nil {
 		if m := accountRe.FindStringSubmatch(u.EscapedPath()); m != nil {
-			account = m[1]
+			slug = m[1]
 		}
 	}
-	// Trust is judged on the URL as given: an upload host's download link is
-	// trusted by its path, which the rewrites shorten.
-	if u, err := url.Parse(input); err == nil && trustedBeyondFamily(u, trustOwnOrigin) {
-		authority := raw[strings.Index(raw, "://")+len("://"):]
-		if i := strings.IndexAny(authority, "/?#"); i != -1 {
-			raw = standIn + authority[i:]
-		} else {
-			raw = standIn
+	var origins []string
+	if o, _ := configuredOrigin.Load().(string); o != "" {
+		origins = append(origins, o)
+	}
+	if trustOwnOrigin {
+		if o := originOf(input); o != "" {
+			origins = append(origins, o)
 		}
 	}
-	res, err := resolver.ForAccount(account).ResolveURL(raw)
+	res, err := resolver.ForAccount(slug).ResolveURL(raw, basecamp.WithOrigins(origins...))
 	if err != nil {
 		return nil, &RefusalError{URL: input, Outcome: basecamp.ResolvedForeign}
 	}
 	if res.Outcome != basecamp.ResolvedResource || res.Resource == nil {
 		return nil, &RefusalError{URL: input, Outcome: res.Outcome}
+	}
+	// bc3 writes an account slug as %07d: an extra leading zero is a spelling
+	// it never writes, refused rather than carried beside the canonical one.
+	if res.AccountID != slug {
+		return nil, &RefusalError{URL: input, Outcome: basecamp.ResolvedInvalid}
 	}
 	p, ok := fromRef(res, circlesAt)
 	if !ok {
@@ -210,32 +233,6 @@ func Parse(input string) *Parsed {
 	p, _ := Resolve(input)
 	return p
 }
-
-// trustedBeyondFamily reports whether a URL's host is one the CLI trusts
-// beyond the production family: localhost, the configured host, or, for a URL
-// the server returned, any host.
-func trustedBeyondFamily(u *url.URL, trustOwnOrigin bool) bool {
-	if !strings.HasPrefix(strings.ToLower(u.Scheme), "http") || u.Host == "" {
-		return false
-	}
-	configured, _ := configuredHost.Load().(string)
-	host := strings.ToLower(u.Hostname())
-	return trustOwnOrigin || hostutil.IsLocalhost(strings.ToLower(u.Host)) ||
-		(configured != "" && host == configured) ||
-		(uploadHosts[host] && strings.EqualFold(u.Scheme, "https") && uploadLinkRe.MatchString(u.EscapedPath()))
-}
-
-// uploadHosts serve an upload's download and preview links, which name the
-// upload (see rewrites); only those links resolve on them.
-var uploadHosts = map[string]bool{
-	"storage.3.basecamp.com":   true,
-	"storage.app.basecamp.com": true,
-	"preview.3.basecamp.com":   true,
-	"preview.app.basecamp.com": true,
-}
-
-// uploadLinkRe is an upload's download or preview link.
-var uploadLinkRe = regexp.MustCompile(`^/\d+/buckets/\d+/uploads/\d+/(?:versions/\d+/)?(?:download|representations)/`)
 
 // rewritePath applies the rewrites to the URL's path, drops one trailing
 // slash (Rails routes /todos/1/ as /todos/1), and reports whether the path is
@@ -281,15 +278,6 @@ func rewritePath(input string) (string, bool) {
 
 // hillVersionsRe is a hill chart's list of progress updates.
 var hillVersionsRe = regexp.MustCompile(`/todosets/\d+/hills/versions$`)
-
-// validPort reports whether a URL's port, if it names one, is a TCP port.
-func validPort(port string) bool {
-	if port == "" {
-		return true
-	}
-	n, err := strconv.Atoi(port)
-	return err == nil && n > 0 && n <= 65535
-}
 
 // recordingFragmentRe is the fragment bc3 links a recording by.
 var recordingFragmentRe = regexp.MustCompile(`^__recording_(\d+)$`)

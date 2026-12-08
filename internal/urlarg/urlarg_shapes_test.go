@@ -21,7 +21,7 @@ func TestEveryShapeTheParserTookBefore(t *testing.T) {
 	}{
 		{input: "https://app.basecamp.com/0099999/buckets/123/card_tables/cards/789/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "cards", RecordingID: "789"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/card_tables/cards/789/steps/5", refused: basecamp.ResolvedUnrecognized},
-		{input: "https://app.basecamp.com/0099999/buckets/123/card_tables/lists/222.json/?x=1#__recording_789", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "columns", RecordingID: "222", CommentID: "789"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/card_tables/lists/222.json/?x=1#__recording_789", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
 		{input: "https://app.basecamp.com/0099999/buckets/123/chats/789/lines/111/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "lines", RecordingID: "111", CampfireID: "789"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/comments/789/compositions/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "comments", RecordingID: "789"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "project"}},
@@ -68,8 +68,8 @@ func TestEveryShapeTheParserTookBefore(t *testing.T) {
 		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/google_documents/456", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "google_documents", RecordingID: "456"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/uploads/456", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/vaults/222", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "vaults", RecordingID: "222"}},
-		{input: "http://3.basecamp.localhost:3001/0000123/circles/456@789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"}},
-		{input: "http://localhost:3000/0000123/buckets/456/todos/789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "todos", RecordingID: "789"}},
+		{input: "http://3.basecamp.localhost:3001/0000123/circles/456@789", refused: basecamp.ResolvedForeign, acceptedBefore: true},
+		{input: "http://localhost:3000/0000123/buckets/456/todos/789", refused: basecamp.ResolvedForeign, acceptedBefore: true},
 		{input: "https://3.basecamp.com/0000123/buckets/456/card_tables/789/columns", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
 		{input: "https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "cards", RecordingID: "789"}},
 		{input: "https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "columns", RecordingID: "789"}},
@@ -219,8 +219,11 @@ func TestShortAccountSlugIsRefused(t *testing.T) {
 	}
 }
 
-// Only Basecamp's own origins, and localhost for a local bc3, resolve. The
-// hand-written parser read any host's path.
+// Only the origins Basecamp writes its URLs on resolve: the production family,
+// and the configured base URL's origin (TestConfiguredBaseURLResolves). A
+// local bc3 is not trusted unless it is the configured one, nor are the upload
+// hosts, which serve files rather than items. The hand-written parser read any
+// host's path.
 func TestOnlyBasecampOriginsResolve(t *testing.T) {
 	for _, u := range []string{
 		"https://3.basecamp.com.evil.example/1234567/buckets/1/todos/2",
@@ -228,6 +231,10 @@ func TestOnlyBasecampOriginsResolve(t *testing.T) {
 		"http://3.basecamp.com/1234567/buckets/1/todos/2",
 		"https://storage.3.basecamp.com/1234567/blobs/abc/download/report.pdf",
 		"https://basecamp.com/1234567/buckets/1/todos/2",
+		"http://localhost:3000/1234567/buckets/1/todos/2",
+		"http://3.basecamp.localhost:3001/1234567/buckets/1/todos/2",
+		"https://storage.3.basecamp.com/0000099/buckets/42/uploads/7/download/report.pdf",
+		"https://preview.3.basecamp.com/0000099/buckets/42/uploads/7/versions/3/representations/x",
 	} {
 		_, err := Resolve(u)
 		var refusal *RefusalError
@@ -236,9 +243,9 @@ func TestOnlyBasecampOriginsResolve(t *testing.T) {
 		}
 	}
 	for _, u := range []string{
-		"http://localhost:3000/1234567/buckets/1/todos/2",
-		"http://3.basecamp.localhost:3001/1234567/buckets/1/todos/2",
+		"https://3.basecamp.com/1234567/buckets/1/todos/2",
 		"https://app.basecamp.com/1234567/buckets/1/todos/2",
+		"https://api.basecamp.com/1234567/buckets/1/todos/2.json",
 		"https://3.basecampapi.com/1234567/buckets/1/todos/2.json",
 	} {
 		if p := Parse(u); p == nil || p.RecordingID != "2" {
@@ -247,21 +254,21 @@ func TestOnlyBasecampOriginsResolve(t *testing.T) {
 	}
 }
 
-// Links bc3 gives to one item that the resolver has no route for, and the
-// upload hosts' download and preview links, resolve to that item.
+// Links bc3 gives to one item that the resolver has no route for resolve to
+// that item. Each is a link bc3 writes: journal and journal entry redirects,
+// a wormhole's recording URL, the hill chart "Read the note" permalink
+// (hills/_attribution.html.erb), a Template Library boardset, and an upload's
+// version download on the app host, as a local bc3 serves it.
 func TestItemLinksBeyondTheRouteTable(t *testing.T) {
 	for u, want := range map[string]Parsed{
-		"https://app.basecamp.com/0000099/buckets/42/journal_entries/7":                            {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
-		"https://app.basecamp.com/0000099/buckets/42/card_tables/wormholes/7":                      {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
-		"https://app.basecamp.com/0000099/buckets/42/card_tables/wormholes/7/edit":                 {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
-		"https://app.basecamp.com/0000099/buckets/42/todosets/7/hills/versions#__recording_8":      {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "8"},
-		"https://app.basecamp.com/0000099/buckets/42/journals/7":                                   {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
-		"https://app.basecamp.com/0000099/buckets/42/boardsets/7.json":                             {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
-		"https://app.basecamp.com/0000099/buckets/42/uploads/7/versions/3/download/edit":           {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
-		" https://app.basecamp.com/0000099/buckets/42/todos/7\n":                                   {AccountID: "0000099", ProjectID: "42", Type: "todos", RecordingID: "7"},
-		"https://storage.3.basecamp.com/0000099/buckets/42/uploads/7/download/report.pdf":          {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
-		"https://storage.app.basecamp.com/0000099/buckets/42/uploads/7/download/100%25.pdf":        {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
-		"https://preview.3.basecamp.com/0000099/buckets/42/uploads/7/versions/3/representations/x": {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
+		"https://app.basecamp.com/0000099/buckets/42/journal_entries/7":                       {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://app.basecamp.com/0000099/buckets/42/card_tables/wormholes/7":                 {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://app.basecamp.com/0000099/buckets/42/card_tables/wormholes/7/edit":            {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://app.basecamp.com/0000099/buckets/42/todosets/7/hills/versions#__recording_8": {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "8"},
+		"https://app.basecamp.com/0000099/buckets/42/journals/7":                              {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://app.basecamp.com/0000099/buckets/42/boardsets/7.json":                        {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://app.basecamp.com/0000099/buckets/42/uploads/7/versions/3/download/edit":      {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
+		" https://app.basecamp.com/0000099/buckets/42/todos/7\n":                              {AccountID: "0000099", ProjectID: "42", Type: "todos", RecordingID: "7"},
 	} {
 		p, err := Resolve(u)
 		if err != nil || p == nil {
@@ -273,21 +280,12 @@ func TestItemLinksBeyondTheRouteTable(t *testing.T) {
 			t.Errorf("Resolve(%q) = %+v; want %+v", u, got, want)
 		}
 	}
+	// A URL with no host, or an empty or out-of-range port, is still a URL,
+	// and the SDK refuses it as written: no host is swapped before it looks.
 	for _, u := range []string{
-		"https://storage.3.basecamp.com/0000099/buckets/42/todos/7",
-		"http://storage.app.basecamp.com/0000099/buckets/42/uploads/7/download/report.pdf",
-		"https://preview.app.basecamp.com/0000099/buckets/42/uploads/7",
-	} {
-		var refusal *RefusalError
-		if _, err := Resolve(u); !errors.As(err, &refusal) || refusal.Outcome != basecamp.ResolvedForeign {
-			t.Errorf("Resolve(%q) err = %v, want a foreign refusal", u, err)
-		}
-	}
-	// A URL that does not parse, or has no host or a port out of range, is
-	// still a URL, and is refused.
-	for _, u := range []string{
-		"https://app.basecamp.com/0000099/buckets/42/schedule_entries/7#%",
 		"https:///0000099/buckets/42/schedule_entries/7",
+		"https://app.basecamp.com:99999/0000099/buckets/42/todos/7",
+		"https://app.basecamp.com:/0000099/buckets/42/todos/7",
 		"https://localhost:99999/0000099/buckets/42/todos/7",
 		"https://localhost:/0000099/buckets/42/todos/7",
 	} {
@@ -312,9 +310,9 @@ func TestExtractIDRefusesAProjectURL(t *testing.T) {
 }
 
 // Resolve has no client, so a URL resolves as its own account's. AccountID is
-// the slug as the URL writes it, zero padding and all, since bc3 routes only a
-// slug of seven digits or more; commands compare it to the configured account
-// as a number.
+// the slug as bc3 writes it (AccountSlug's %07d, zero padding and all), which
+// is also the slug as pasted: a slug with more padding than that is a spelling
+// bc3 never writes, and is refused.
 func TestAccountIsTheURLsOwn(t *testing.T) {
 	for u, want := range map[string]string{
 		"https://3.basecamp.com/2914079/buckets/1/todos/2": "2914079",
@@ -323,6 +321,10 @@ func TestAccountIsTheURLsOwn(t *testing.T) {
 		if p := Parse(u); p == nil || p.AccountID != want {
 			t.Errorf("Parse(%q) = %+v, want account %s", u, p, want)
 		}
+	}
+	var refusal *RefusalError
+	if _, err := Resolve("https://3.basecamp.com/00099999/buckets/1/todos/2"); !errors.As(err, &refusal) || refusal.Outcome != basecamp.ResolvedInvalid {
+		t.Errorf("an over-padded slug: err = %v, want an invalid refusal", err)
 	}
 }
 
@@ -386,23 +388,45 @@ func TestConfiguredBaseURLResolves(t *testing.T) {
 	}
 }
 
-// Local development hosts resolve, the IPv6 loopback among them, whatever
-// the configured base URL is, and production URLs still resolve beside them.
-func TestLocalHostsResolveUnderAnyConfiguredBase(t *testing.T) {
-	for _, base := range []string{"", "http://[::1]:3001", "http://localhost:3000", "https://3.staging.basecampapi.example"} {
+// A local bc3 resolves when it is the configured base URL's origin: scheme,
+// host and port. A configured origin the SDK will not take (an IPv6 literal,
+// plain http off localhost) trusts nothing more, and production URLs resolve
+// under every configuration.
+func TestLocalHostsResolveOnlyWhenConfigured(t *testing.T) {
+	t.Cleanup(func() { TrustBaseURL("") })
+	const prod = "https://3.basecamp.com/1234567/buckets/1/todos/2"
+	for base, urls := range map[string]map[string]bool{
+		"": {
+			"http://localhost:3000/1234567/buckets/1/todos/2": false,
+		},
+		"http://localhost:3000": {
+			"http://localhost:3000/1234567/buckets/1/todos/2.json":       true,
+			"http://localhost:3001/1234567/buckets/1/todos/2":            false,
+			"https://localhost:3000/1234567/buckets/1/todos/2":           false,
+			"http://3.basecamp.localhost:3000/1234567/buckets/1/todos/2": false,
+		},
+		"http://3.basecamp.localhost:3001/": {
+			"http://3.basecamp.localhost:3001/1234567/buckets/1/todos/2": true,
+		},
+		"http://[::1]:3001": {
+			"http://[::1]:3001/1234567/buckets/1/todos/2": false,
+		},
+		"http://staging.example": {
+			"http://staging.example/1234567/buckets/1/todos/2": false,
+		},
+	} {
 		TrustBaseURL(base)
-		for _, u := range []string{
-			"http://[::1]:3001/1234567/buckets/1/todos/2",
-			"http://localhost:3000/1234567/buckets/1/todos/2.json",
-			"http://3.basecamp.localhost:3000/1234567/buckets/1/todos/2",
-			"https://3.basecamp.com/1234567/buckets/1/todos/2",
-		} {
-			if p, err := Resolve(u); err != nil || p.RecordingID != "2" {
+		urls[prod] = true
+		for u, ok := range urls {
+			p, err := Resolve(u)
+			if ok && (err != nil || p.RecordingID != "2") {
 				t.Errorf("base %q: Resolve(%q) = %+v, %v; want todo 2", base, u, p, err)
+			}
+			if !ok && err == nil {
+				t.Errorf("base %q: Resolve(%q) = %+v; want a refusal", base, u, p)
 			}
 		}
 	}
-	TrustBaseURL("")
 }
 
 // A server-returned URL is read by its path on any host.

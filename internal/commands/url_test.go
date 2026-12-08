@@ -144,13 +144,10 @@ func TestURLParseColumnURL(t *testing.T) {
 }
 
 func TestURLParseColumnListURL(t *testing.T) {
-	// lists is an alias for columns
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/card_tables/lists/789")
-	require.NoError(t, err)
-
-	parsed := getParsedURL(t, resp)
-	assertStringPtr(t, parsed.Type, "columns", "type")
-	assertStringPtr(t, parsed.TypeSingular, "column", "type_singular")
+	// bc3 serves no card_tables/lists/{id} page and writes no such link; a
+	// column is card_tables/columns/{id}.
+	_, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/card_tables/lists/789")
+	require.Error(t, err)
 }
 
 func TestURLParseStepURL(t *testing.T) {

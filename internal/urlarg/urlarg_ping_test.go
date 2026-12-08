@@ -59,6 +59,9 @@ func TestParsePingURLs(t *testing.T) {
 			want:  Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
 		},
 	}
+	// The local dev row is on the configured host, the one local host trusted.
+	TrustBaseURL("http://3.basecamp.localhost:3001")
+	t.Cleanup(func() { TrustBaseURL("") })
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			require.True(t, IsURL(tt.input))
