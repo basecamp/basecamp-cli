@@ -21,6 +21,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/resilience"
 	"github.com/basecamp/basecamp-cli/internal/stdinarg"
 	"github.com/basecamp/basecamp-cli/internal/tui/resolve"
+	"github.com/basecamp/basecamp-cli/internal/urlarg"
 	"github.com/basecamp/basecamp-cli/internal/version"
 )
 
@@ -138,6 +139,10 @@ func NewApp(cfg *config.Config) *App {
 		basecamp.WithUserAgent(version.UserAgent() + " " + basecamp.DefaultUserAgent),
 	}
 	sdkClient := basecamp.NewClient(sdkCfg, &authAdapter{mgr: authMgr}, sdkOptions...)
+
+	// Pasted URLs on the configured host (staging, beta) read as Basecamp's,
+	// as hostutil.IsTrustedBasecampHost already trusts it.
+	urlarg.TrustBaseURL(cfg.BaseURL)
 
 	// Create name resolver using SDK client and account ID
 	nameResolver := names.NewResolver(sdkClient, authMgr, cfg.AccountID)

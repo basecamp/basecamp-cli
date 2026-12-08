@@ -140,7 +140,7 @@ func newPingsShowCmd() *cobra.Command {
 
 <ping> is a ping ID, a ping URL, or a person (your direct ping with them).`,
 		Example: `  basecamp pings show 49282878
-  basecamp pings show https://app.basecamp.com/123/circles/49282878
+  basecamp pings show https://app.basecamp.com/0000123/circles/49282878
   basecamp pings show "Jason Fried"`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -460,7 +460,7 @@ func parsePingTarget(app *appctx.App, arg string) (pingTarget, error) {
 			return pingTarget{}, output.ErrUsageHint("expected a ping URL",
 				"Ping URLs look like https://app.basecamp.com/<account>/circles/<ping>")
 		}
-		if parsed.AccountID != "" && app.Config.AccountID != "" && parsed.AccountID != app.Config.AccountID {
+		if parsed.AccountID != "" && app.Config.AccountID != "" && !accountIDsEqual(parsed.AccountID, app.Config.AccountID) {
 			return pingTarget{}, output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", parsed.AccountID, app.Config.AccountID))
 		}
 		id, err := strconv.ParseInt(parsed.PingID, 10, 64)
@@ -484,7 +484,7 @@ func parsePingTarget(app *appctx.App, arg string) (pingTarget, error) {
 
 // resolvePing finds the Ping a target names.
 func resolvePing(ctx context.Context, app *appctx.App, target pingTarget, mode pingLookup) (*basecamp.Ping, error) {
-	if target.accountID != "" && target.accountID != app.Config.AccountID {
+	if target.accountID != "" && !accountIDsEqual(target.accountID, app.Config.AccountID) {
 		return nil, output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", target.accountID, app.Config.AccountID))
 	}
 	if target.id != 0 {

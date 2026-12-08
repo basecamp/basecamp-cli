@@ -262,7 +262,7 @@ func newScheduleEntryShowCmd() *cobra.Command {
 
 You can pass either an entry ID or a Basecamp URL:
   basecamp schedule show 789
-  basecamp schedule show https://3.basecamp.com/123/buckets/456/schedule_entries/789`,
+  basecamp schedule show https://3.basecamp.com/0000123/buckets/456/schedule_entries/789`,
 		Args: cobra.ExactArgs(1),
 	}
 
@@ -285,8 +285,9 @@ You can pass either an entry ID or a Basecamp URL:
 func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurrenceDate string, cf *commentFlags) error {
 	// Extract ID and occurrence date from URL if provided. The entry is read
 	// by its account-wide ID, so no project is needed.
-	if parsed := urlarg.Parse(entryID); parsed != nil {
-		if parsed.RecordingID == "" {
+	if urlarg.IsURL(entryID) {
+		parsed := urlarg.Parse(entryID)
+		if parsed == nil || parsed.RecordingID == "" {
 			return output.ErrUsageHint(
 				"This URL does not point to a schedule entry",
 				"Paste a schedule entry URL or pass an entry ID",
@@ -298,7 +299,10 @@ func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurren
 		}
 	}
 
-	entryIDInt, _ := strconv.ParseInt(entryID, 10, 64)
+	entryIDInt, err := strconv.ParseInt(entryID, 10, 64)
+	if err != nil || entryIDInt <= 0 {
+		return output.ErrUsage("Invalid schedule entry ID")
+	}
 
 	// Use SDK method for specific occurrences of recurring entries
 	if occurrenceDate != "" {
@@ -677,7 +681,7 @@ func newScheduleUpdateCmd(project *string) *cobra.Command {
 
 You can pass either an entry ID or a Basecamp URL:
   basecamp schedule update 789 --summary "new title" --in my-project
-  basecamp schedule update https://3.basecamp.com/123/buckets/456/schedule_entries/789 --summary "new title"`,
+  basecamp schedule update https://3.basecamp.com/0000123/buckets/456/schedule_entries/789 --summary "new title"`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -992,7 +996,7 @@ var scheduleMoveHelp = filingHelp{
 web's Move… does. A recurring event moves as a whole, every occurrence with it.
 
   basecamp schedule move 789 --to-project "Marketing"
-  basecamp schedule move https://3.basecamp.com/123/buckets/456/schedule_entries/789 --to-project "Marketing"
+  basecamp schedule move https://3.basecamp.com/0000123/buckets/456/schedule_entries/789 --to-project "Marketing"
   basecamp schedule move 789 --to-schedule 1069479999
 
 --to-project alone needs a project with one schedule; add --to-schedule when it

@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"encoding/json"
 	"fmt"
 	"strconv"
 
@@ -85,27 +84,14 @@ func runTodosetList(cmd *cobra.Command, project string) error {
 	}
 
 	// Fetch project to get dock
-	path := fmt.Sprintf("/projects/%s.json", resolvedProjectID)
-	resp, err := app.Account().Get(cmd.Context(), path)
+	dock, err := getProjectDock(cmd.Context(), app, resolvedProjectID)
 	if err != nil {
-		return convertSDKError(err)
-	}
-
-	var projectData struct {
-		Dock []struct {
-			Name    string `json:"name"`
-			Title   string `json:"title"`
-			ID      int64  `json:"id"`
-			Enabled bool   `json:"enabled"`
-		} `json:"dock"`
-	}
-	if err := json.Unmarshal(resp.Data, &projectData); err != nil {
-		return fmt.Errorf("failed to parse project: %w", err)
+		return err
 	}
 
 	// Filter dock for todosets (both enabled and disabled)
 	var todosets []TodosetEntry
-	for _, tool := range projectData.Dock {
+	for _, tool := range dock {
 		if tool.Name == "todoset" {
 			title := tool.Title
 			if title == "" {

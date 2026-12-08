@@ -21,9 +21,9 @@ import (
 // The series is entry 789. Its occurrence on 2026-10-22 is recording 1001,
 // and comment 555 sits on that occurrence.
 const (
-	occurrenceURL     = "https://3.basecamp.com/99999/buckets/123/schedule_entries/789/occurrences/20261022"
+	occurrenceURL     = "https://3.basecamp.com/0099999/buckets/123/schedule_entries/789/occurrences/20261022"
 	occurrenceEditURL = occurrenceURL + "/edit"
-	entryURL          = "https://3.basecamp.com/99999/buckets/123/schedule_entries/789"
+	entryURL          = "https://3.basecamp.com/0099999/buckets/123/schedule_entries/789"
 )
 
 const (
@@ -357,7 +357,7 @@ func TestShowOccurrenceURLReadsItsComments(t *testing.T) {
 // project, where schedule show fails, and one with a comment fragment, which
 // show would read instead of the occurrence.
 func TestOccurrenceHintNamesAWorkingShowCommand(t *testing.T) {
-	const occurrence = "https://3.basecampapi.com/99999/schedule_entries/789/occurrences/20261022.json"
+	const occurrence = "https://3.basecampapi.com/0099999/schedule_entries/789/occurrences/20261022.json"
 	for _, target := range []string{occurrence, occurrence + "#__recording_555"} {
 		t.Run(target, func(t *testing.T) {
 			_, err := extractID(target)

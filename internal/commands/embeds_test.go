@@ -22,7 +22,7 @@ import (
 const (
 	embedVideoURL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 	embedChartURL = "https://dash.37signals.com/widgets/abc"
-	embedCardURL  = "https://3.basecamp.com/99999/buckets/123/card_tables/cards/789"
+	embedCardURL  = "https://3.basecamp.com/0099999/buckets/123/card_tables/cards/789"
 )
 
 type embedReply struct {

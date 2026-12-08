@@ -174,7 +174,7 @@ and where each tracked todolist sat on the hill.
 Pass the update's ID with the project (or --todoset), or paste its Basecamp
 URL, which names the todoset itself:
   basecamp hillcharts updates show 67890 --in MyProject
-  basecamp hillcharts updates show https://3.basecamp.com/123/buckets/456/todosets/789/hills/versions#__recording_67890`,
+  basecamp hillcharts updates show https://3.basecamp.com/0000123/buckets/456/todosets/789/hills/versions#__recording_67890`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runHillchartsUpdatesShow(cmd, *project, *todosetID, args[0])

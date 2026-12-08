@@ -16,7 +16,7 @@ const doorJSON = `{"id":456,"status":"active","visible_to_clients":false,` +
 	`"created_at":"2026-07-22T15:51:54.872Z","updated_at":"2026-07-22T15:51:54.886Z",` +
 	`"title":"Design system","inherits_status":true,"type":"Door",` +
 	`"url":"https://www.figma.com/file/abc123/Design-system",` +
-	`"app_url":"https://3.basecamp.com/99999/buckets/123/dock/doors/456",` +
+	`"app_url":"https://3.basecamp.com/0099999/buckets/123/dock/doors/456",` +
 	`"position":8,"bucket":{"id":123,"name":"Test Project","type":"Project"},` +
 	`"creator":{"id":1,"name":"Test Person"},` +
 	`"service":{"name":"Figma","code":"figma"},"description":"<div>Shared</div>"}`
@@ -71,7 +71,7 @@ func TestDoorsShowAcceptsAppURL(t *testing.T) {
 	})
 
 	err := executeRecordingCommand(NewDoorsCmd(), app, "show",
-		"https://3.basecamp.com/99999/buckets/123/dock/doors/456")
+		"https://3.basecamp.com/0099999/buckets/123/dock/doors/456")
 	require.NoError(t, err)
 	assert.Equal(t, "/99999/dock/doors/456.json", transport.last(t).Path)
 }
@@ -307,9 +307,9 @@ func TestDoorsRefuseURLsThatDoNotNameADoorHere(t *testing.T) {
 		want string
 	}{
 		"untrusted host": {"https://3.basecamp.com.evil.example/99999/buckets/123/dock/doors/456", "untrusted host"},
-		"another kind":   {"https://3.basecamp.com/99999/buckets/123/todos/456", "does not name one external link"},
-		"a collection":   {"https://3.basecamp.com/99999/buckets/123/dock/doors", "does not name one external link"},
-		"other account":  {"https://3.basecamp.com/11111/buckets/123/dock/doors/456", "does not match the configured account"},
+		"another kind":   {"https://3.basecamp.com/0099999/buckets/123/todos/456", "does not name one external link"},
+		"a collection":   {"https://3.basecamp.com/0099999/buckets/123/dock/doors", "does not name one external link"},
+		"other account":  {"https://3.basecamp.com/0011111/buckets/123/dock/doors/456", "does not match the configured account"},
 	}
 	for name, tc := range cases {
 		for _, action := range [][]string{{"show"}, {"update", "--title", "X"}, {"delete"}} {
@@ -336,17 +336,17 @@ func TestDoorsURLSuppliesTheAccount(t *testing.T) {
 	for _, action := range [][]string{{"show"}, {"update", "--title", "X"}, {"delete"}} {
 		t.Run(action[0], func(t *testing.T) {
 			app, transport := setupRecordingTestApp(t,
-				stubRoute{method: http.MethodGet, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
-				stubRoute{method: http.MethodPut, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
-				stubRoute{method: http.MethodDelete, path: "/99999/dock/doors/456.json", status: http.StatusNoContent},
+				stubRoute{method: http.MethodGet, path: "/0099999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
+				stubRoute{method: http.MethodPut, path: "/0099999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
+				stubRoute{method: http.MethodDelete, path: "/0099999/dock/doors/456.json", status: http.StatusNoContent},
 				projectsRoute(),
 			)
 			app.Config.AccountID = ""
-			args := append([]string{action[0], "https://3.basecamp.com/99999/buckets/123/dock/doors/456"}, action[1:]...)
+			args := append([]string{action[0], "https://3.basecamp.com/0099999/buckets/123/dock/doors/456"}, action[1:]...)
 
 			require.NoError(t, executeRecordingCommand(NewDoorsCmd(), app, args...))
-			assert.Equal(t, "99999", app.Config.AccountID)
-			assert.Equal(t, "/99999/dock/doors/456.json", transport.last(t).Path)
+			assert.Equal(t, "0099999", app.Config.AccountID)
+			assert.Equal(t, "/0099999/dock/doors/456.json", transport.last(t).Path)
 		})
 	}
 }
@@ -354,7 +354,7 @@ func TestDoorsURLSuppliesTheAccount(t *testing.T) {
 // A follow-up copied into a fresh shell must act where this command did, so
 // it names the active profile and an account that came from the URL.
 func TestDoorsFollowUpsCarryTheProfileAndAccount(t *testing.T) {
-	const doorURL = "https://3.basecamp.com/99999/buckets/123/dock/doors/456"
+	const doorURL = "https://3.basecamp.com/0099999/buckets/123/dock/doors/456"
 	cases := map[string]struct {
 		arg      string
 		profile  string
@@ -363,12 +363,13 @@ func TestDoorsFollowUpsCarryTheProfileAndAccount(t *testing.T) {
 	}{
 		"account from config":       {arg: "456", inherit: true, followUp: "basecamp doors delete 456"},
 		"profile, config account":   {arg: "456", profile: "staging", inherit: true, followUp: "basecamp doors delete 456 --profile staging"},
-		"profile, account from URL": {arg: doorURL, profile: "staging", followUp: "basecamp doors delete 456 --in 123 --profile staging --account 99999"},
+		"profile, account from URL": {arg: doorURL, profile: "staging", followUp: "basecamp doors delete 456 --in 123 --profile staging --account 0099999"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			app, _ := setupRecordingTestApp(t, projectsRoute(),
-				stubRoute{method: http.MethodGet, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON})
+				stubRoute{method: http.MethodGet, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
+				stubRoute{method: http.MethodGet, path: "/0099999/dock/doors/456.json", status: http.StatusOK, body: doorJSON})
 			app.Config.ActiveProfile = c.profile
 			app.Config.Sources = map[string]string{}
 			if !c.inherit {

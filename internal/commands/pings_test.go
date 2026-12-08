@@ -31,7 +31,7 @@ func pingPersonJSON(id int, name, email string) string {
 func pingJSON(id, campfireID int, title string, named bool, people ...string) string {
 	return fmt.Sprintf(`{"id":%d,"created_at":"2026-10-19T15:15:25.688Z","updated_at":"2026-10-19T15:16:25.688Z",`+
 		`"title":%q,"named":%t,"avatar_url":"https://x/avatar","url":"%s/circles/%d.json",`+
-		`"app_url":"https://3.basecamp.com/99999/circles/%d","bookmark_url":"https://x/bm",`+
+		`"app_url":"https://3.basecamp.com/0099999/circles/%d","bookmark_url":"https://x/bm",`+
 		`"room_url":"%s/buckets/%d/chats/%d.json",`+
 		`"links":{"lines":"%s/buckets/%d/chats/%d/lines.json","files":"%s/buckets/%d/chats/%d/uploads.json"},`+
 		`"people":[%s]}`,
@@ -208,8 +208,8 @@ func TestPingsDisabledForTheCompanySaysSo(t *testing.T) {
 func TestPingsShowByIDAndByURL(t *testing.T) {
 	for _, arg := range []string{
 		"500",
-		"https://app.basecamp.com/99999/circles/500",
-		"https://3.basecamp.com/99999/circles/500",
+		"https://app.basecamp.com/0099999/circles/500",
+		"https://3.basecamp.com/0099999/circles/500",
 	} {
 		t.Run(arg, func(t *testing.T) {
 			f := newPingsFakeWithPeople()
@@ -236,7 +236,7 @@ func TestPingsShowUnknownIDExplainsBareNumbersArePings(t *testing.T) {
 func TestPingsRejectURLsThatAreNotPings(t *testing.T) {
 	f := newPingsFakeWithPeople()
 
-	_, err := runPingsCmd(t, f, "show", "https://3.basecamp.com/99999/buckets/456/todos/789")
+	_, err := runPingsCmd(t, f, "show", "https://3.basecamp.com/0099999/buckets/456/todos/789")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "expected a ping URL")
 
@@ -244,7 +244,7 @@ func TestPingsRejectURLsThatAreNotPings(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "untrusted host")
 
-	_, err = runPingsCmd(t, f, "show", "https://3.basecamp.com/11111/circles/500")
+	_, err = runPingsCmd(t, f, "show", "https://3.basecamp.com/0011111/circles/500")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "does not match the configured account")
 
@@ -382,7 +382,7 @@ func TestPingsMessagesReadsTheCampfireOfThePing(t *testing.T) {
 	f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
 	f.on("GET", "/99999/chats/700/lines.json", 200, `[{"id":9,"content":"hi","created_at":"2026-10-19T15:15:25.688Z"}]`)
 
-	env, err := runPingsCmd(t, f, "messages", "https://app.basecamp.com/99999/circles/500")
+	env, err := runPingsCmd(t, f, "messages", "https://app.basecamp.com/0099999/circles/500")
 	require.NoError(t, err)
 
 	assert.Equal(t, "1 messages", env.Summary)
@@ -500,7 +500,7 @@ func TestShowPingURL(t *testing.T) {
 	f := newPingsFakeWithPeople()
 	f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
 
-	env, err := runPings(t, f, NewShowCmd, "https://app.basecamp.com/99999/circles/500")
+	env, err := runPings(t, f, NewShowCmd, "https://app.basecamp.com/0099999/circles/500")
 	require.NoError(t, err)
 
 	assert.Equal(t, "Ping #500: Jason Fried", env.Summary)
@@ -512,7 +512,7 @@ func TestShowPingLineURLReadsTheLineRecording(t *testing.T) {
 	f.on("GET", "/99999/recordings/111.json", 200, `{"id":111,"type":"Chat::Lines::Text","title":"hi","parent":{"id":700}}`)
 	f.on("GET", "/99999/chats/700/lines/111.json", 200, `{"id":111,"type":"Chat::Lines::Text","content":"hi"}`)
 
-	_, err := runPings(t, f, NewShowCmd, "https://app.basecamp.com/99999/circles/500@111")
+	_, err := runPings(t, f, NewShowCmd, "https://app.basecamp.com/0099999/circles/500@111")
 	require.NoError(t, err)
 
 	assert.True(t, f.asked("GET /99999/recordings/111.json"))
@@ -524,7 +524,7 @@ func TestChatLineAcceptsAPingLineURL(t *testing.T) {
 	f.on("GET", "/99999/chats/700/lines/111.json", 200, `{"id":111,"content":"hi","creator":{"name":"Jason Fried"},"created_at":"2026-10-19T15:15:25.688Z"}`)
 	f.on("GET", "/99999/recordings/111/comments.json", 200, `[]`)
 
-	env, err := runPings(t, f, NewChatCmd, "line", "https://app.basecamp.com/99999/circles/500@111")
+	env, err := runPings(t, f, NewChatCmd, "line", "https://app.basecamp.com/0099999/circles/500@111")
 	require.NoError(t, err)
 
 	assert.Equal(t, "Line #111 by Jason Fried", env.Summary)
@@ -533,7 +533,7 @@ func TestChatLineAcceptsAPingLineURL(t *testing.T) {
 func TestChatLineRejectsAPingURLWithoutALineAndPointsToPings(t *testing.T) {
 	f := newPingsFakeWithPeople()
 
-	_, err := runPings(t, f, NewChatCmd, "line", "https://app.basecamp.com/99999/circles/500")
+	_, err := runPings(t, f, NewChatCmd, "line", "https://app.basecamp.com/0099999/circles/500")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "a ping URL names a ping, not a message")
 	assert.Contains(t, pingsErrorHint(t, err), "basecamp pings show 500")
@@ -577,7 +577,7 @@ func (f *pingsFake) askedAbout(fragment string) bool {
 }
 
 func TestChatLineCommandsTakeThePingLineURLsRoomOverRoomAndIn(t *testing.T) {
-	const url = "https://app.basecamp.com/99999/circles/500@111"
+	const url = "https://app.basecamp.com/0099999/circles/500@111"
 	for _, tc := range []struct {
 		name string
 		args []string
@@ -612,7 +612,7 @@ func TestChatLinePingURLReportsAFailedPingLookup(t *testing.T) {
 	f := newPingsFakeWithPeople()
 	f.on("GET", "/99999/circles/500.json", 403, `{"error":"Pings have been disabled"}`)
 
-	_, err := runPings(t, f, NewChatCmd, "line", "https://app.basecamp.com/99999/circles/500@111", "--room", "456")
+	_, err := runPings(t, f, NewChatCmd, "line", "https://app.basecamp.com/0099999/circles/500@111", "--room", "456")
 	require.Error(t, err)
 	assert.Contains(t, pingsErrorHint(t, err), "turned Pings off")
 	assert.False(t, f.askedAbout("/chats/456"))
@@ -672,13 +672,13 @@ func TestPingsTargetKeepsTheURLAccountForTheResolvedOne(t *testing.T) {
 	app, _ := newTestAppWithTransport(t, f)
 	app.Config.AccountID = ""
 
-	target, err := parsePingTarget(app, "https://app.basecamp.com/11111/circles/500")
+	target, err := parsePingTarget(app, "https://app.basecamp.com/0011111/circles/500")
 	require.NoError(t, err, "with no account configured the URL cannot be compared yet")
 
 	app.Config.AccountID = "99999" // what ensureAccount settles on
 	_, err = resolvePing(context.Background(), app, target, pingLookupOnly)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "URL account 11111 does not match the configured account 99999")
+	assert.Contains(t, err.Error(), "URL account 0011111 does not match the configured account 99999")
 	assert.Empty(t, f.requests)
 }
 
@@ -696,7 +696,7 @@ func TestPingsHintQuotesThePersonForTheShell(t *testing.T) {
 // there does: a name nobody in the Ping has stays text, and the account's
 // people are not asked about, since the Ping is no project.
 func TestChatUpdateOnAPingLineMentionsOnlyThePingsPeople(t *testing.T) {
-	const url = "https://app.basecamp.com/99999/circles/500@111"
+	const url = "https://app.basecamp.com/0099999/circles/500@111"
 	const put = "PUT /99999/chats/700/lines/111.json"
 	for _, tc := range []struct {
 		name        string

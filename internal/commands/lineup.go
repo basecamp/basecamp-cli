@@ -160,7 +160,7 @@ You can pass either a marker ID or a Basecamp URL:
 				return err
 			}
 
-			markerIDStr, err := extractID(args[0])
+			markerIDStr, err := extractLineupMarkerID(args[0])
 			if err != nil {
 				return err
 			}
@@ -237,7 +237,7 @@ func newLineupDeleteCmd() *cobra.Command {
 
 You can pass either a marker ID or a Basecamp URL:
   basecamp lineup delete 789
-  basecamp lineup delete https://3.basecamp.com/123/my/lineup/markers/789`,
+  basecamp lineup delete https://3.basecamp.com/0000123/my/lineup/markers/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -246,7 +246,7 @@ You can pass either a marker ID or a Basecamp URL:
 				return err
 			}
 
-			markerIDStr, err := extractID(args[0])
+			markerIDStr, err := extractLineupMarkerID(args[0])
 			if err != nil {
 				return err
 			}

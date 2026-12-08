@@ -46,8 +46,8 @@ func TestMessagesMoveToProjectByName(t *testing.T) {
 func TestMessagesMoveToBoardURL(t *testing.T) {
 	transport := messagesTransport()
 	run := runFamilyCommand(t, transport, NewMessagesCmd(), "move",
-		"https://3.basecamp.com/99999/buckets/123/messages/456",
-		"--to-board", "https://3.basecamp.com/99999/buckets/999/message_boards/900")
+		"https://3.basecamp.com/0099999/buckets/123/messages/456",
+		"--to-board", "https://3.basecamp.com/0099999/buckets/999/message_boards/900")
 	require.NoError(t, run.err)
 	assert.Equal(t, float64(900), transport.bodies[0]["filing_destination_id"])
 }
@@ -154,7 +154,7 @@ func TestMessagesCopyOfADraftWithNoFilingIsLookedForAmongDrafts(t *testing.T) {
 func TestMessagesBoardURLThatNamesNoBoardIsNeverATitle(t *testing.T) {
 	transport := messagesTransport()
 	transport.gets["/projects/999"] = `{"id":999,"name":"Dest","dock":[{"name":"message_board","id":900,"title":"Announcements","enabled":true},{"name":"message_board","id":901,"title":"2026","enabled":true}]}`
-	url := "https://3.basecampapi.com/99999/message_boards/2026.json"
+	url := "https://3.basecampapi.com/0099999/message_boards/2026.json"
 	e := runFamilyCommand(t, transport, NewMessagesCmd(), "copy", "456", "--to-project", "Dest", "--to-board", url).failure(t)
 	assert.Equal(t, output.CodeNotFound, e.Code)
 	assert.Contains(t, e.Message, url)

@@ -1444,7 +1444,7 @@ func TestActivityIsReadFromTheStateFileWithoutTheRequestsWords(t *testing.T) {
 
 	line, err := json.Marshal(connector.HandoffLine{
 		Type: "request", EventID: 7, Trigger: "mentioned", Content: "the secret words of the request", RequesterName: "Ann",
-		Recording: connector.HandoffRecording{BucketID: 456, ProjectName: "Launch", RecordingID: 789, Type: "Kanban::Card", Title: "Ship it", URL: "https://app.basecamp.com/1/buckets/456/card_tables/cards/789"},
+		Recording: connector.HandoffRecording{BucketID: 456, ProjectName: "Launch", RecordingID: 789, Type: "Kanban::Card", Title: "Ship it", URL: "https://app.basecamp.com/0000001/buckets/456/card_tables/cards/789"},
 	})
 	require.NoError(t, err)
 	kept := &state{
@@ -1469,7 +1469,7 @@ func TestActivityIsReadFromTheStateFileWithoutTheRequestsWords(t *testing.T) {
 	assert.Equal(t, "w2", newest.ID, "newest first")
 	require.NotNil(t, newest.Request)
 	assert.Equal(t, RequestSummary{Project: 456, ProjectName: "Launch", Type: "Kanban::Card", Title: "Ship it",
-		URL: "https://app.basecamp.com/1/buckets/456/card_tables/cards/789", Trigger: "mentioned", Requester: "Ann"}, *newest.Request)
+		URL: "https://app.basecamp.com/0000001/buckets/456/card_tables/cards/789", Trigger: "mentioned", Requester: "Ann"}, *newest.Request)
 	assert.Nil(t, activity.Workers[1].Request, "a worker whose request is no longer kept still shows")
 	assert.Zero(t, newest.Process)
 	assert.Equal(t, 4242, activity.Workers[1].Process, "what a turn left running is named")

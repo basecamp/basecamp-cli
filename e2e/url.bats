@@ -55,7 +55,7 @@ load test_helper
 # Different recording types
 
 @test "basecamp url parse parses todo URL" {
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/todos/789" --json
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/todos/789" --json
   assert_success
   is_valid_json
   assert_json_value ".data.type" "todos"
@@ -64,7 +64,7 @@ load test_helper
 }
 
 @test "basecamp url parse parses todolist URL" {
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/todolists/789" --json
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/todolists/789" --json
   assert_success
   is_valid_json
   assert_json_value ".data.type" "todolists"
@@ -72,7 +72,7 @@ load test_helper
 }
 
 @test "basecamp url parse parses document URL" {
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/documents/789" --json
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/documents/789" --json
   assert_success
   is_valid_json
   assert_json_value ".data.type" "documents"
@@ -80,7 +80,7 @@ load test_helper
 }
 
 @test "basecamp url parse parses chat URL" {
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/chats/789" --json
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/chats/789" --json
   assert_success
   is_valid_json
   assert_json_value ".data.type" "chats"
@@ -114,13 +114,10 @@ load test_helper
 
 # Type list URLs
 
-@test "basecamp url parse parses type list URL" {
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/todos" --json
-  assert_success
-  is_valid_json
-  assert_json_value ".data.project_id" "456"
-  assert_json_value ".data.type" "todos"
-  assert_json_value ".data.recording_id" "null"
+@test "basecamp url parse refuses a type list URL, which names no item" {
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/todos" --json
+  assert_failure
+  assert_output_contains "not an individual item"
 }
 
 
@@ -134,14 +131,14 @@ load test_helper
 }
 
 @test "basecamp url parse names a document in a folder, not the folder" {
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/vaults/111/documents/789" --json
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/vaults/111/documents/789" --json
   assert_success
   assert_json_value ".data.type" "documents"
   assert_json_value ".data.recording_id" "789"
 }
 
 @test "basecamp url parse refuses a path to another item under the one it names" {
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/messages/789/boosts/5"
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/messages/789/boosts/5"
   assert_failure
   assert_output_contains "Could not parse URL"
 }
@@ -156,13 +153,13 @@ load test_helper
 # Summary output
 
 @test "basecamp url parse has correct summary for message with comment" {
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/messages/789#__recording_111" --json
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/messages/789#__recording_111" --json
   assert_success
   assert_json_value ".summary" "Message #789 in project #456, comment #111"
 }
 
 @test "basecamp url parse has correct summary for todo" {
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/todos/789" --json
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/todos/789" --json
   assert_success
   assert_json_value ".summary" "Todo #789 in project #456"
 }
@@ -172,7 +169,7 @@ load test_helper
 
 @test "basecamp url parse includes useful breadcrumbs" {
   skip "breadcrumbs not yet implemented"
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/messages/789" --json
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/messages/789" --json
   assert_success
   is_valid_json
 
@@ -184,7 +181,7 @@ load test_helper
 
 @test "basecamp url parse includes comment breadcrumb when comment_id present" {
   skip "breadcrumbs not yet implemented"
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/messages/789#__recording_111" --json
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/messages/789#__recording_111" --json
   assert_success
   is_valid_json
 
@@ -199,7 +196,7 @@ load test_helper
 
 @test "basecamp url parse shows markdown by default in TTY" {
   # Since bats runs non-TTY, force --md
-  run basecamp url parse "https://3.basecamp.com/123/buckets/456/messages/789" --md
+  run basecamp url parse "https://3.basecamp.com/0000123/buckets/456/messages/789" --md
   assert_success
   # Check for styled terminal output (key-value pairs with humanized headers)
   assert_output_contains "Type"

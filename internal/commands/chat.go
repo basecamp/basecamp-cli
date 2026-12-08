@@ -740,7 +740,7 @@ func newChatLineShowCmd(project, chatID *string) *cobra.Command {
 
 You can pass either a line ID or a Basecamp line URL:
   basecamp chat line 789 --in my-project
-  basecamp chat line https://3.basecamp.com/123/buckets/456/chats/789/lines/111`,
+  basecamp chat line https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -919,7 +919,7 @@ func newChatLineUpdateCmd(project, chatID, contentType *string) *cobra.Command {
 
 You can pass either a line ID or a Basecamp line URL:
   basecamp chat update 789 "edited message" --in my-project
-  basecamp chat update https://3.basecamp.com/123/buckets/456/chats/789/lines/111 --content "edited"
+  basecamp chat update https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111 --content "edited"
 
 Chat edits are always stored as rich text. By default, content is treated as
 Markdown and converted to HTML, and @mentions resolve like 'chat post'. Use
@@ -978,10 +978,9 @@ edit to rich text.`,
 				}
 				parsed := urlarg.Parse(args[0])
 				// Require an individual chat-line URL. A room's line-collection URL
-				// (/chats/{c}/lines) also parses as Type "lines" but with
-				// IsCollection set and RecordingID holding the campfire ID, not a
-				// line ID — accepting it would edit PUT /chats/{c}/lines/{c}.
-				if parsed == nil || parsed.Type != "lines" || parsed.IsCollection {
+				// (/chats/{c}/lines) names no line, so it does not parse; read as
+				// a line, its campfire ID would edit PUT /chats/{c}/lines/{c}.
+				if parsed == nil || parsed.Type != "lines" {
 					return output.ErrUsage("expected a chat-line ID or URL of the form /chats/{c}/lines/{l} or /chats/{c}@{l}")
 				}
 				lineID = parsed.RecordingID
@@ -1017,7 +1016,7 @@ edit to rich text.`,
 			// the wrong account is worth stopping for rather than silently
 			// targeting a different one.
 			if parsedURL != nil && parsedURL.AccountID != "" && app.Config.AccountID != "" &&
-				parsedURL.AccountID != app.Config.AccountID {
+				!accountIDsEqual(parsedURL.AccountID, app.Config.AccountID) {
 				return output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", parsedURL.AccountID, app.Config.AccountID))
 			}
 
@@ -1192,7 +1191,7 @@ is drawn to stderr.
 You can pass either a line ID or a Basecamp line URL:
   basecamp chat delete 789 --in my-project
   basecamp chat delete 789 --in my-project --json --force
-  basecamp chat delete https://3.basecamp.com/123/buckets/456/chats/789/lines/111`,
+  basecamp chat delete https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -1330,10 +1329,10 @@ func chatLineRef(ctx context.Context, app *appctx.App, arg string) (lineID, proj
 		return "", "", "", false, output.ErrUsageHint("a ping URL names a ping, not a message",
 			fmt.Sprintf("Show the ping with: basecamp pings show %s; a message URL ends in @<line>", parsed.PingID))
 	}
-	if parsed == nil || parsed.Type != "lines" || parsed.IsCollection {
+	if parsed == nil || parsed.Type != "lines" {
 		return "", "", "", false, output.ErrUsage("expected a chat-line ID or URL of the form /chats/{c}/lines/{l} or /chats/{c}@{l}")
 	}
-	if parsed.AccountID != "" && app.Config.AccountID != "" && parsed.AccountID != app.Config.AccountID {
+	if parsed.AccountID != "" && app.Config.AccountID != "" && !accountIDsEqual(parsed.AccountID, app.Config.AccountID) {
 		return "", "", "", false, output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", parsed.AccountID, app.Config.AccountID))
 	}
 	if parsed.PingID != "" {

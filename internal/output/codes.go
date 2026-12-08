@@ -35,9 +35,11 @@ const (
 const (
 	CodeValidation    = "validation"
 	CodeLimitExceeded = "limit_exceeded"
+	CodeCacheMiss     = "cache_miss"
 
 	ExitValidation = 9  // Validation error (422)
 	ExitLimit      = 10 // Account limit reached (507)
+	ExitCacheMiss  = 11 // A cache-only read found nothing stored
 )
 
 // CodeInterrupted marks a command the person stopped with Ctrl-C after it
@@ -83,6 +85,8 @@ func ExitCodeFor(code string) int {
 		return ExitValidation
 	case CodeLimitExceeded:
 		return ExitLimit
+	case CodeCacheMiss:
+		return ExitCacheMiss
 	case CodeInterrupted:
 		return ExitInterrupted
 	case CodeTerminated:

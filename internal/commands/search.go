@@ -13,13 +13,13 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/completion"
 	"github.com/basecamp/basecamp-cli/internal/output"
+	"github.com/basecamp/basecamp-cli/internal/searchwalk"
 )
 
 // defaultSearchLimit caps results when neither --all nor an explicit --limit is
-// given. The SDK treats Limit==0 as "fetch every page" and follows Link-header
-// pagination unbounded, which can hang for 90s+ on a broad query (#470); a
-// bounded default keeps the common case fast while --all preserves opt-in
-// exhaustive fetches.
+// given. An unbounded walk can take 90s+ on a broad query (#470); a bounded
+// default keeps the common case fast while --all preserves opt-in exhaustive
+// fetches.
 const defaultSearchLimit = 20
 
 // NewSearchCmd creates the search command for full-text search.
@@ -112,7 +112,6 @@ file types the API accepts.`,
 
 			opts := &basecamp.SearchOptions{
 				Sort:        sort,
-				Limit:       effectiveLimit,
 				FileType:    canonicalFileType,
 				ExcludeChat: excludeChat,
 				Since:       canonicalSince,
@@ -154,12 +153,12 @@ file types the API accepts.`,
 				opts.Type = canonicalType
 			}
 
-			searchResult, err := app.Account().Search().Search(cmd.Context(), query, opts)
+			walk, err := searchwalk.Search(cmd.Context(), app.Account().Search(), query, opts, effectiveLimit)
 			if err != nil {
 				return convertSDKError(err)
 			}
 
-			results := searchResult.Results
+			results := walk.Results
 			summary := fmt.Sprintf("%d results for \"%s\"", len(results), query)
 
 			// Humanize for styled terminal output; preserve raw SDK structs
@@ -180,7 +179,7 @@ file types the API accepts.`,
 				),
 			}
 
-			if notice := output.TruncationNoticeWithTotal(len(results), searchResult.Meta.TotalCount); notice != "" {
+			if notice := searchNotice(walk); notice != "" {
 				respOpts = append(respOpts, output.WithNotice(notice))
 			}
 
@@ -477,4 +476,27 @@ func countSelectableTypes(types []basecamp.SearchType) int {
 		}
 	}
 	return n
+}
+
+// isSDKNotFound reports whether err is the SDK's typed not-found.
+func isSDKNotFound(err error) bool { return searchwalk.IsNotFound(err) }
+
+// searchNotice is the notice a search result carries: the usual truncation
+// notice against the total, and, when Basecamp refused a page it had
+// advertised, that the walk stopped there.
+func searchNotice(walk *searchwalk.Walk) string {
+	shown := fmt.Sprintf("Showing %d results", len(walk.Results))
+	if walk.TotalCount > len(walk.Results) {
+		shown = fmt.Sprintf("Showing %d of %d results", len(walk.Results), walk.TotalCount)
+	}
+	switch walk.Reason {
+	case searchwalk.Refused:
+		return fmt.Sprintf("%s: Basecamp advertised page %d but would not serve it, so the search stopped there", shown, walk.StoppedAt)
+	case searchwalk.Repeated:
+		return fmt.Sprintf("%s: Basecamp's next-page links stopped advancing at page %d, so the search stopped there", shown, walk.StoppedAt)
+	case searchwalk.Capped:
+		return fmt.Sprintf("%s: the search stopped at page %d, past any page Basecamp serves", shown, walk.StoppedAt)
+	default:
+		return output.TruncationNoticeWithTotal(len(walk.Results), walk.TotalCount)
+	}
 }

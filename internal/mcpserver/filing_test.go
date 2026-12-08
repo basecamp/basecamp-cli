@@ -132,7 +132,7 @@ func (f *fakeBasecamp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (f *fakeBasecamp) filing(status basecamp.FilingStatus) map[string]any {
 	filing := map[string]any{"id": fakeFilingID, "status": status, "type": "Move", "source_recording_id": fakeSourceID, "url": "x"}
 	if status == basecamp.FilingCompleted {
-		filing["destination_recording"] = map[string]any{"id": fakeNewID, "type": f.recordType, "url": "x", "app_url": "https://3.basecamp.com/999/x/202"}
+		filing["destination_recording"] = map[string]any{"id": fakeNewID, "type": f.recordType, "url": "x", "app_url": "https://3.basecamp.com/0000999/x/202"}
 	}
 	return filing
 }

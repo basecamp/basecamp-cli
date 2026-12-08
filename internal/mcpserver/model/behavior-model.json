@@ -3113,7 +3113,10 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true
+        "clearsOmitted": true,
+        "preservedOnOmission": [
+          "repetition_schedule_attributes"
+        ]
       },
       "retry": {
         "max": 3,

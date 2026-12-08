@@ -65,7 +65,7 @@ func TestTimesheetEntryShowGetsTheEntry(t *testing.T) {
 // An entry's own URL names it, in its app form and both API forms.
 func TestTimesheetEntryShowAcceptsTheEntryURL(t *testing.T) {
 	for _, url := range []string{
-		"https://3.basecamp.com/99999/projects/89/timesheet/entries/1069480283",
+		"https://3.basecamp.com/0099999/projects/89/timesheet/entries/1069480283",
 		"https://3.basecampapi.com/99999/projects/89/timesheet/entries/1069480283.json",
 		"https://3.basecampapi.com/99999/timesheet_entries/1069480283.json",
 	} {
@@ -96,7 +96,7 @@ func TestTimesheetEntryCreatePostsDateHoursDescriptionAndPerson(t *testing.T) {
 func TestTimesheetEntryCreateDefaultsToTodayAndOmitsUnset(t *testing.T) {
 	transport, _, _, err := runTimesheet(t,
 		[]stubRoute{{method: http.MethodPost, path: timesheetEntriesPath(789), status: http.StatusCreated, body: timesheetEntryFixture}},
-		"entry", "create", "https://3.basecamp.com/99999/buckets/89/todos/789", "--hours", "2")
+		"entry", "create", "https://3.basecamp.com/0099999/buckets/89/todos/789", "--hours", "2")
 	require.NoError(t, err)
 
 	assert.Equal(t, map[string]any{
@@ -129,12 +129,12 @@ func TestTimesheetEntryCreateRefusesBadInput(t *testing.T) {
 		{"entry", "create", "not-an-id", "--hours", "1"},
 		// A project's timesheet URL carries the project id, not the
 		// timesheet recording's.
-		{"entry", "create", "https://3.basecamp.com/99999/projects/89/timesheet", "--hours", "1"},
+		{"entry", "create", "https://3.basecamp.com/0099999/projects/89/timesheet", "--hours", "1"},
 		// Neither does a project's URL, or a listing's.
-		{"entry", "create", "https://3.basecamp.com/99999/projects/89", "--hours", "1"},
-		{"entry", "create", "https://3.basecamp.com/99999/buckets/89/todolists", "--hours", "1"},
+		{"entry", "create", "https://3.basecamp.com/0099999/projects/89", "--hours", "1"},
+		{"entry", "create", "https://3.basecamp.com/0099999/buckets/89/todolists", "--hours", "1"},
 		// A person's URL parses to an id, but not a recording's.
-		{"entry", "create", "https://3.basecamp.com/99999/people/789", "--hours", "1"},
+		{"entry", "create", "https://3.basecamp.com/0099999/people/789", "--hours", "1"},
 		// Without a scheme there is no host to trust.
 		{"entry", "create", "//evil.example/11111/buckets/89/todos/789", "--hours", "1"},
 		{"entry", "create", "3.basecamp.com/99999/buckets/89/todos/789", "--hours", "1"},
@@ -211,8 +211,8 @@ func TestTimesheetEntryDeleteNeedsForceWhenNothingCanConfirm(t *testing.T) {
 // of all by delete.
 func TestTimesheetEntryVerbsRefuseOtherURLs(t *testing.T) {
 	for _, url := range []string{
-		"https://3.basecamp.com/99999/buckets/89/todos/789",
-		"https://3.basecamp.com/99999/projects/89/timesheet",
+		"https://3.basecamp.com/0099999/buckets/89/todos/789",
+		"https://3.basecamp.com/0099999/projects/89/timesheet",
 		"https://example.com/not/basecamp",
 	} {
 		for _, verb := range [][]string{{"show"}, {"update", "--hours", "1"}, {"delete", "--force"}} {
@@ -257,10 +257,10 @@ func TestTimesheetEntryVerbsHoldAURLToItsHostAndAccount(t *testing.T) {
 		{"update untrusted host", []string{"entry", "update", "https://evil.example/99999/projects/89/timesheet/entries/1069480283", "--hours", "1"}},
 		{"delete untrusted host", []string{"entry", "delete", "https://evil.example/99999/timesheet_entries/1069480283", "--force"}},
 		{"create untrusted host", []string{"entry", "create", "https://evil.example/99999/buckets/89/todos/789", "--hours", "1"}},
-		{"show other account", []string{"entry", "show", "https://3.basecamp.com/11111/projects/89/timesheet/entries/1069480283"}},
+		{"show other account", []string{"entry", "show", "https://3.basecamp.com/0011111/projects/89/timesheet/entries/1069480283"}},
 		{"update other account", []string{"entry", "update", "https://3.basecampapi.com/11111/timesheet_entries/1069480283.json", "--hours", "1"}},
-		{"delete other account", []string{"entry", "delete", "https://3.basecamp.com/11111/projects/89/timesheet/entries/1069480283", "--force"}},
-		{"create other account", []string{"entry", "create", "https://3.basecamp.com/11111/buckets/89/todos/789", "--hours", "1"}},
+		{"delete other account", []string{"entry", "delete", "https://3.basecamp.com/0011111/projects/89/timesheet/entries/1069480283", "--force"}},
+		{"create other account", []string{"entry", "create", "https://3.basecamp.com/0011111/buckets/89/todos/789", "--hours", "1"}},
 		{"show scheme-less", []string{"entry", "show", "//evil.example/11111/timesheet_entries/1069480283"}},
 		{"delete scheme-less", []string{"entry", "delete", "3.basecamp.com/99999/timesheet_entries/1069480283", "--force"}},
 		// A path written after a fragment or query is not the URL's path.
@@ -306,7 +306,7 @@ func TestTimesheetEntryDeleteBreadcrumbCarriesForceForMachineOutput(t *testing.T
 func TestTimesheetEntryAcceptsAZeroPaddedAccountInAURL(t *testing.T) {
 	transport, _, _, err := runTimesheet(t,
 		[]stubRoute{{method: http.MethodGet, path: timesheetEntryPath(1069480283), status: http.StatusOK, body: timesheetEntryFixture}},
-		"entry", "show", "https://3.basecamp.com/099999/projects/89/timesheet/entries/1069480283")
+		"entry", "show", "https://3.basecamp.com/0099999/projects/89/timesheet/entries/1069480283")
 	require.NoError(t, err)
 	assert.Equal(t, timesheetEntryPath(1069480283), transport.last(t).Path)
 }
@@ -316,11 +316,11 @@ func TestTimesheetEntryAcceptsAZeroPaddedAccountInAURL(t *testing.T) {
 // whatever account the next run resolves.
 func TestTimesheetEntryBreadcrumbsCarryAnAccountAdoptedFromTheURL(t *testing.T) {
 	app, _, out := setupPersonalFeedApp(t,
-		stubRoute{method: http.MethodGet, path: timesheetEntryPath(1069480283), status: http.StatusOK, body: timesheetEntryFixture})
+		stubRoute{method: http.MethodGet, path: urlAccountPath(timesheetEntryPath(1069480283)), status: http.StatusOK, body: timesheetEntryFixture})
 	app.Config.AccountID = ""
 	app.Flags.Hints = true
 	require.NoError(t, executeRecordingCommand(NewTimesheetCmd(), app, "entry", "show",
-		"https://3.basecamp.com/99999/projects/89/timesheet/entries/1069480283"))
+		"https://3.basecamp.com/0099999/projects/89/timesheet/entries/1069480283"))
 
 	var envelope struct {
 		Breadcrumbs []struct {
@@ -333,7 +333,7 @@ func TestTimesheetEntryBreadcrumbsCarryAnAccountAdoptedFromTheURL(t *testing.T) 
 	for _, b := range envelope.Breadcrumbs {
 		got[b.Action] = b.Cmd
 	}
-	assert.Equal(t, "basecamp timesheet entry update 1069480283 --hours <hours> --account 99999", got["update"])
-	assert.Equal(t, "basecamp timesheet entry delete 1069480283 --account 99999 --force", got["delete"])
-	assert.Equal(t, "basecamp timesheet item 789 --account 99999", got["item"])
+	assert.Equal(t, "basecamp timesheet entry update 1069480283 --hours <hours> --account 0099999", got["update"])
+	assert.Equal(t, "basecamp timesheet entry delete 1069480283 --account 0099999 --force", got["delete"])
+	assert.Equal(t, "basecamp timesheet item 789 --account 0099999", got["item"])
 }

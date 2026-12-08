@@ -194,7 +194,7 @@ func newTodolistsShowCmd() *cobra.Command {
 
 You can pass either a todolist ID or a Basecamp URL:
   basecamp todolists show 789 --in my-project
-  basecamp todolists show https://3.basecamp.com/123/buckets/456/todolists/789`,
+  basecamp todolists show https://3.basecamp.com/0000123/buckets/456/todolists/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -495,12 +495,12 @@ waits for Basecamp and prints the moved list:
 
 A group (a list inside a list) goes into a to-do list and stays a group there:
   basecamp todolists move 456 --to-project "Marketing" --to-list "Launch"
-  basecamp todolists move 456 --to-list https://3.basecamp.com/1/buckets/2/todolists/321
+  basecamp todolists move 456 --to-list https://3.basecamp.com/0000001/buckets/2/todolists/321
 
 Reorder within its To-dos. Position is 1-based (1 = top).
 
   basecamp todolists position 789 --to 1
-  basecamp todolists position https://3.basecamp.com/1/buckets/2/todolists/789 --to 1
+  basecamp todolists position https://3.basecamp.com/0000001/buckets/2/todolists/789 --to 1
 
 Pass several todolists to set their order, top to bottom. Bulk reordering always
 places them at the top of the todoset; every list must live in the same todoset
@@ -548,8 +548,8 @@ Confirm with ` + "`basecamp todolists list`" + `.`,
 					if token == "" {
 						continue
 					}
-					if parsed := urlarg.Parse(token); parsed != nil {
-						if parsed.RecordingID == "" || parsed.Type != "todolists" || parsed.IsCollection {
+					if urlarg.IsURL(token) {
+						if parsed := urlarg.Parse(token); parsed == nil || parsed.RecordingID == "" || parsed.Type != "todolists" {
 							return output.ErrUsage("Expected a todolist URL (.../todolists/<id>), or pass a todolist ID.")
 						}
 					}

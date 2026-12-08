@@ -197,21 +197,14 @@ func getDockTools(ctx context.Context, app *appctx.App, projectID, dockName stri
 		return nil, nil, output.ErrUsage("Account must be resolved before accessing dock tools")
 	}
 
-	path := fmt.Sprintf("/projects/%s.json", projectID)
-	resp, err := app.Account().Get(ctx, path)
+	dock, err := getProjectDock(ctx, app, projectID)
 	if err != nil {
-		return nil, nil, convertSDKError(err)
+		return nil, nil, err
 	}
 
-	var project struct {
-		Dock []DockTool `json:"dock"`
-	}
-	if err := json.Unmarshal(resp.Data, &project); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse project: %w", err)
-	}
-
-	for _, tool := range project.Dock {
-		if tool.Name == dockName {
+	for _, item := range dock {
+		if item.Name == dockName {
+			tool := DockTool{Name: item.Name, Title: item.Title, ID: item.ID, Enabled: item.Enabled, AppURL: item.AppURL}
 			all = append(all, tool)
 			if tool.Enabled {
 				enabled = append(enabled, tool)
@@ -219,6 +212,26 @@ func getDockTools(ctx context.Context, app *appctx.App, projectID, dockName stri
 		}
 	}
 	return enabled, all, nil
+}
+
+// getProjectDock reads a project's dock through the SDK's typed project read.
+// projectID is a resolved project ID; one that is not a number names no
+// project.
+func getProjectDock(ctx context.Context, app *appctx.App, projectID string) ([]basecamp.DockItem, error) {
+	id, err := strconv.ParseInt(projectID, 10, 64)
+	if err != nil {
+		return nil, output.ErrNotFound("project", projectID)
+	}
+	project, err := app.Account().Projects().Get(ctx, id)
+	if err != nil {
+		if isSDKNotFound(err) {
+			notFound := output.ErrNotFound("Project", projectID)
+			notFound.Cause = err
+			return nil, notFound
+		}
+		return nil, convertSDKError(err)
+	}
+	return project.Dock, nil
 }
 
 // dockToolNotFoundError builds a structured not-found error for a dock tool,
@@ -556,13 +569,20 @@ func ensurePersonInProject(cmd *cobra.Command, app *appctx.App, projectID string
 //
 // This allows users to paste URLs directly:
 //
-//	basecamp todos show https://3.basecamp.com/123/buckets/456/todos/789
+//	basecamp todos show https://3.basecamp.com/0000123/buckets/456/todos/789
 //
 // Instead of having to manually extract the ID:
 //
 //	basecamp todos show 789 --in 456
 func extractID(arg string) (string, error) {
 	id, err := urlarg.ExtractID(arg)
+	return id, occurrenceUsage(err)
+}
+
+// extractLineupMarkerID is extractID for a Lineup marker, whose URL the SDK's
+// resolver has no route for.
+func extractLineupMarkerID(arg string) (string, error) {
+	id, err := urlarg.ExtractLineupMarkerID(arg)
 	return id, occurrenceUsage(err)
 }
 
@@ -593,6 +613,10 @@ func extractIDs(args []string) ([]string, error) {
 // which has its own comments and subscribers, and the entry's, which acts on
 // the series. bc3 refuses a boost on an occurrence with a 403.
 func occurrenceUsage(err error) error {
+	var refusal *urlarg.RefusalError
+	if errors.As(err, &refusal) {
+		return output.ErrUsageHint(refusal.Error(), refusal.Hint())
+	}
 	var occ *urlarg.OccurrenceError
 	if errors.As(err, &occ) {
 		return output.ErrUsageHint("That URL names one occurrence of a recurring event",

@@ -352,7 +352,7 @@ func newMessagesShowCmd() *cobra.Command {
 
 You can pass either a message ID or a Basecamp URL:
   basecamp messages show 789
-  basecamp messages show https://3.basecamp.com/123/buckets/456/messages/789`,
+  basecamp messages show https://3.basecamp.com/0000123/buckets/456/messages/789`,
 		Args: cobra.ExactArgs(1),
 	}
 
@@ -784,7 +784,7 @@ func newMessagesPublishCmd() *cobra.Command {
 
 You can pass either a message ID or a Basecamp URL:
   basecamp messages publish 789
-  basecamp messages publish https://3.basecamp.com/123/buckets/456/messages/789`,
+  basecamp messages publish https://3.basecamp.com/0000123/buckets/456/messages/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -839,7 +839,7 @@ func newMessagesPinCmd() *cobra.Command {
 
 You can pass either a message ID or a Basecamp URL:
   basecamp messages pin 789
-  basecamp messages pin https://3.basecamp.com/123/buckets/456/messages/789`,
+  basecamp messages pin https://3.basecamp.com/0000123/buckets/456/messages/789`,
 		Annotations: map[string]string{"agent_notes": messagesPinAgentNotes},
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -896,7 +896,7 @@ func newMessagesUnpinCmd() *cobra.Command {
 
 You can pass either a message ID or a Basecamp URL:
   basecamp messages unpin 789
-  basecamp messages unpin https://3.basecamp.com/123/buckets/456/messages/789`,
+  basecamp messages unpin https://3.basecamp.com/0000123/buckets/456/messages/789`,
 		Annotations: map[string]string{"agent_notes": messagesPinAgentNotes},
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1079,7 +1079,7 @@ does. Its comments go with it.
 
   basecamp messages move 789 --to-project "Marketing"
   basecamp messages move 789 --to-project "Marketing" --to-board "Announcements"
-  basecamp messages move https://3.basecamp.com/123/buckets/456/messages/789 --to-board 1069479999
+  basecamp messages move https://3.basecamp.com/0000123/buckets/456/messages/789 --to-board 1069479999
 
 --to-project alone needs a project with one message board; add --to-board
 when it has several. The command waits for Basecamp to finish the move and

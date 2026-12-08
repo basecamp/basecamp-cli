@@ -549,6 +549,12 @@
         "tags": [
           "Boosts"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Boost",
+          "paths": [
+            "buckets/{bucketId}/boosts/{boostId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -1768,6 +1774,9 @@
         "tags": [
           "Messages"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MessageType"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -2328,6 +2337,9 @@
         "tags": [
           "Campfire"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Chatbot"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -2935,6 +2947,9 @@
         "tags": [
           "ClientFeatures"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ClientReply"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -3521,6 +3536,9 @@
         "tags": [
           "Templates"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Templatification"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -4545,6 +4563,9 @@
         "tags": [
           "Calendars"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Calendar"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -4760,6 +4781,12 @@
         "tags": [
           "Card Tables"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Card",
+          "paths": [
+            "buckets/{bucketId}/card_tables/cards/{cardId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -5286,6 +5313,12 @@
         "tags": [
           "Card Tables"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "CardColumn",
+          "paths": [
+            "buckets/{bucketId}/card_tables/columns/{columnId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -5891,6 +5924,12 @@
         "tags": [
           "Card Tables"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "CardStep",
+          "paths": [
+            "buckets/{bucketId}/card_tables/steps/{stepId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -6210,6 +6249,12 @@
         "tags": [
           "Card Tables"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "CardTable",
+          "paths": [
+            "buckets/{bucketId}/card_tables/{cardTableId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -7334,6 +7379,12 @@
         "tags": [
           "Campfire"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Campfire",
+          "paths": [
+            "buckets/{bucketId}/chats/{campfireId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -7765,6 +7816,13 @@
         "tags": [
           "Campfire"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "CampfireLine",
+          "paths": [
+            "buckets/{bucketId}/chats/{campfireId}/lines/{lineId}",
+            "buckets/{bucketId}/chats/{campfireId}@{lineId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -8489,6 +8547,9 @@
         "tags": [
           "Pings"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Ping"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -8581,6 +8642,12 @@
         "tags": [
           "ClientFeatures"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ClientApproval",
+          "paths": [
+            "buckets/{bucketId}/client/approvals/{approvalId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -8673,6 +8740,12 @@
         "tags": [
           "ClientFeatures"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ClientCorrespondence",
+          "paths": [
+            "buckets/{bucketId}/client/correspondences/{correspondenceId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -8765,6 +8838,12 @@
         "tags": [
           "Files"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "CloudFile",
+          "paths": [
+            "buckets/{bucketId}/cloud_files/{cloudFileId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -9072,6 +9151,12 @@
         "tags": [
           "Messages"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Comment",
+          "paths": [
+            "buckets/{bucketId}/comments/{commentId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -9373,6 +9458,12 @@
         "tags": [
           "Dock"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Door",
+          "paths": [
+            "buckets/{bucketId}/dock/doors/{doorId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -9673,6 +9764,12 @@
         "tags": [
           "Dock"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Tool",
+          "paths": [
+            "buckets/{bucketId}/dock/tools/{toolId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -9878,6 +9975,12 @@
         "tags": [
           "Files"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Document",
+          "paths": [
+            "buckets/{bucketId}/documents/{documentId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -10626,6 +10729,9 @@
         "tags": [
           "Recordings"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Filing"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -10912,6 +11018,12 @@
         "tags": [
           "Gauges"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "GaugeNeedle",
+          "paths": [
+            "projects/{bucketId}/gauge/needles/{needleId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -11127,6 +11239,12 @@
         "tags": [
           "Files"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "GoogleDocument",
+          "paths": [
+            "buckets/{bucketId}/google_documents/{googleDocumentId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -11575,6 +11693,12 @@
         "tags": [
           "Forwards"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "InboxForward",
+          "paths": [
+            "buckets/{bucketId}/inbox_forwards/{forwardId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -11783,6 +11907,12 @@
         "tags": [
           "Forwards"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "InboxForwardReply",
+          "paths": [
+            "buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -11875,6 +12005,12 @@
         "tags": [
           "Forwards"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Inbox",
+          "paths": [
+            "buckets/{bucketId}/inboxes/{inboxId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -12476,6 +12612,12 @@
         "tags": [
           "Messages"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MessageBoard",
+          "paths": [
+            "buckets/{bucketId}/message_boards/{boardId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -12901,6 +13043,12 @@
         "tags": [
           "Messages"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Message",
+          "paths": [
+            "buckets/{bucketId}/messages/{messageId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -15448,6 +15596,9 @@
         "tags": [
           "People"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Person"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -16542,6 +16693,9 @@
         "tags": [
           "Projects"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Project"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -18279,32 +18433,6 @@
             "required": true
           },
           {
-            "name": "from",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date",
-              "x-go-type": "string"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date",
-              "x-go-type": "string"
-            }
-          },
-          {
-            "name": "person_id",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
             "name": "page",
             "in": "query",
             "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
@@ -18374,6 +18502,9 @@
           "style": "link",
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
+        },
+        "x-basecamp-resource-route": {
+          "kind": "ProjectTimesheet"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -18565,6 +18696,12 @@
         "tags": [
           "Checkins"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "QuestionAnswer",
+          "paths": [
+            "buckets/{bucketId}/question_answers/{answerId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -18763,6 +18900,12 @@
         "tags": [
           "Checkins"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Questionnaire",
+          "paths": [
+            "buckets/{bucketId}/questionnaires/{questionnaireId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -19072,6 +19215,12 @@
         "tags": [
           "Checkins"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Question",
+          "paths": [
+            "buckets/{bucketId}/questions/{questionId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -20227,6 +20376,13 @@
         "tags": [
           "Recordings"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Recording",
+          "paths": [
+            "buckets/{bucketId}/recordings/{recordingId}",
+            "circles/{bucketId}@{recordingId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -22702,6 +22858,12 @@
           "kind": "Subscription",
           "pathSuffix": "subscription"
         },
+        "x-basecamp-resource-route": {
+          "kind": "Subscription",
+          "paths": [
+            "buckets/{bucketId}/recordings/{recordingId}/subscription"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -23273,32 +23435,6 @@
               "format": "int64"
             },
             "required": true
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date",
-              "x-go-type": "string"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date",
-              "x-go-type": "string"
-            }
-          },
-          {
-            "name": "person_id",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
           },
           {
             "name": "page",
@@ -24120,30 +24256,56 @@
             "required": true
           },
           {
-            "name": "from",
+            "name": "start_date",
             "in": "query",
+            "description": "First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.",
             "schema": {
               "type": "string",
+              "description": "First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.",
               "format": "date",
               "x-go-type": "string"
             }
           },
           {
-            "name": "to",
+            "name": "end_date",
             "in": "query",
+            "description": "Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.",
             "schema": {
               "type": "string",
+              "description": "Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.",
               "format": "date",
               "x-go-type": "string"
             }
           },
           {
-            "name": "person_id",
+            "name": "people_ids[]",
             "in": "query",
+            "description": "Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.",
+            "style": "form",
             "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "description": "Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person."
+            },
+            "explode": true
+          },
+          {
+            "name": "bucket_ids[]",
+            "in": "query",
+            "description": "Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.",
+            "style": "form",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "description": "Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project."
+            },
+            "explode": true
           }
         ],
         "responses": {
@@ -24153,6 +24315,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GetTimesheetReportResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
                 }
               }
             }
@@ -24698,6 +24870,12 @@
         "tags": [
           "Schedule"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ScheduleEntry",
+          "paths": [
+            "buckets/{bucketId}/schedule_entries/{entryId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24922,6 +25100,12 @@
         "tags": [
           "Schedule"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ScheduleEntryOccurrence",
+          "paths": [
+            "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -25014,6 +25198,12 @@
         "tags": [
           "Schedule"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Schedule",
+          "paths": [
+            "buckets/{bucketId}/schedules/{scheduleId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26063,6 +26253,9 @@
         "tags": [
           "Folders"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Folder"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26354,6 +26547,12 @@
         "tags": [
           "Subtasks"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Subtask",
+          "paths": [
+            "buckets/{bucketId}/subtasks/{subtaskId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -27165,6 +27364,9 @@
         "tags": [
           "Templates"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "TemplateLibraryCopy"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -27735,6 +27937,9 @@
         "tags": [
           "Templates"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Template"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -28060,6 +28265,9 @@
         "tags": [
           "Templates"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ProjectConstruction"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -28248,6 +28456,12 @@
         "tags": [
           "Schedule"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "TimesheetEntry",
+          "paths": [
+            "projects/{bucketId}/timesheet/entries/{entryId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -28677,6 +28891,12 @@
         "tags": [
           "Todos"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "TodolistOrGroup",
+          "paths": [
+            "buckets/{bucketId}/todolists/{id}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -30050,6 +30270,12 @@
         "tags": [
           "Todos"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Todo",
+          "paths": [
+            "buckets/{bucketId}/todos/{todoId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -30061,7 +30287,7 @@
         }
       },
       "put": {
-        "description": "Replace a todo with a new complete representation.\nThe request body is the todo's full writable state: any writable field\nomitted from the request is cleared server-side (empty/missing\nassignee_ids clears assignees, missing description clears it, and so\non). content is required \u2014 a request without it is rejected.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current todo and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+        "description": "Replace a todo with a new complete representation.\nThe request body is the todo's full writable state: any writable field\nomitted from the request is cleared server-side (empty/missing\nassignee_ids clears assignees, missing description clears it, and so\non), except repetition_schedule_attributes: a request that omits it\nkeeps the to-do's current schedule. content is required \u2014 a request\nwithout it is rejected.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current todo and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
         "operationId": "ReplaceTodo",
         "requestBody": {
           "content": {
@@ -30174,7 +30400,10 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true
+          "clearsOmitted": true,
+          "preservedOnOmission": [
+            "repetition_schedule_attributes"
+          ]
         }
       }
     },
@@ -30667,6 +30896,12 @@
         "tags": [
           "Todos"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Todoset",
+          "paths": [
+            "buckets/{bucketId}/todosets/{todosetId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -30759,6 +30994,12 @@
         "tags": [
           "Todos"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "HillChart",
+          "paths": [
+            "buckets/{bucketId}/todosets/{todosetId}/hill"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -30990,6 +31231,12 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "HillChartVersions",
+          "paths": [
+            "buckets/{bucketId}/todosets/{todosetId}/hills/versions"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -31210,6 +31457,12 @@
         "tags": [
           "Todos"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "HillChartVersion",
+          "paths": [
+            "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -31528,6 +31781,12 @@
         "tags": [
           "Files"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Upload",
+          "paths": [
+            "buckets/{bucketId}/uploads/{uploadId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -31959,6 +32218,12 @@
         "tags": [
           "Files"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Vault",
+          "paths": [
+            "buckets/{bucketId}/vaults/{vaultId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -32910,6 +33175,12 @@
         "tags": [
           "Webhooks"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Webhook",
+          "paths": [
+            "buckets/{bucketId}/webhooks/{webhookId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -35967,6 +36238,9 @@
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
             }
+          },
+          "repetition_schedule_attributes": {
+            "$ref": "#/components/schemas/TodoRepetitionScheduleAttributes"
           }
         },
         "required": [
@@ -36051,6 +36325,9 @@
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
             }
+          },
+          "repetition_schedule_attributes": {
+            "$ref": "#/components/schemas/TodoRepetitionScheduleAttributes"
           }
         },
         "required": [
@@ -36271,7 +36548,8 @@
           },
           "position": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "nullable": true
           },
           "url": {
             "type": "string"
@@ -37480,7 +37758,8 @@
             "type": "string"
           },
           "from": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "replies_count": {
             "type": "integer",
@@ -39434,7 +39713,7 @@
             }
           },
           "category": {
-            "$ref": "#/components/schemas/MessageType"
+            "$ref": "#/components/schemas/RecordingCategory"
           },
           "boosts_count": {
             "type": "integer",
@@ -39689,7 +39968,8 @@
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
-            }
+            },
+            "nullable": true
           },
           "due_on": {
             "type": "string",
@@ -39697,7 +39977,8 @@
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
-            }
+            },
+            "nullable": true
           },
           "bucket": {
             "$ref": "#/components/schemas/MyAssignmentBucket"
@@ -40145,7 +40426,8 @@
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
-            }
+            },
+            "nullable": true
           },
           "read_at": {
             "type": "string",
@@ -40153,7 +40435,8 @@
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
-            }
+            },
+            "nullable": true
           },
           "readable_sgid": {
             "type": "string"
@@ -40391,7 +40674,8 @@
             }
           },
           "attachable_sgid": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "name": {
             "type": "string",
@@ -40965,7 +41249,8 @@
             "type": "string"
           },
           "description": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "purpose": {
             "$ref": "#/components/schemas/ProjectPurpose"
@@ -41915,7 +42200,8 @@
           },
           "description": {
             "type": "string",
-            "description": "Rich-text (HTML) description shown beneath an external link. Present only\non `Door` recordings returned by the `type=Door` recordings query (the only\nendpoint that returns the full door shape). The external destination\naddress is `url` (not this field); `app_url` is the Basecamp redirector.\nSee `spec/api-gaps/external-links-doors.md`."
+            "description": "Rich-text (HTML) description shown beneath an external link. Present only\non `Door` recordings returned by the `type=Door` recordings query (the only\nendpoint that returns the full door shape). The external destination\naddress is `url` (not this field); `app_url` is the Basecamp redirector.\nSee `spec/api-gaps/external-links-doors.md`.",
+            "nullable": true
           },
           "service": {
             "$ref": "#/components/schemas/DoorService"
@@ -42137,7 +42423,7 @@
         "x-basecamp-open-enum": true
       },
       "RecurrenceFrequency": {
-        "description": "How often a recurring schedule entry repeats: the nine values BC3's\n`RecurrenceSchedule` validates frequency against.",
+        "description": "How often a recurring schedule entry or repeating to-do repeats: the nine\nvalues BC3's `RecurrenceSchedule` validates frequency against.",
         "anyOf": [
           {
             "type": "string",
@@ -42161,7 +42447,7 @@
       },
       "RecurrenceSchedule": {
         "type": "object",
-        "description": "A recurring schedule entry's pattern, as BC3 renders it:\n`RecurrenceSchedule#as_json`, which always emits all ten keys.\n\nfrequency, hour, minute and start_date are always populated. The other six\nare null when they do not apply: the frequency-gated readers return nil for\nweek_instance, week_interval and month_interval outside their frequencies,\ndays may be null for `every_day` and `every_weekday`, duration is null when\nthe entry has no end, and end_date is null when the entry recurs\nindefinitely. They are modeled optional and nullable.",
+        "description": "A recurring schedule entry's or repeating to-do's pattern, as BC3 renders\nit: `RecurrenceSchedule#as_json`, which always emits all ten keys. A\nto-do's reads back with hour and minute 0 and duration null.\n\nfrequency, hour, minute and start_date are always populated. The other six\nare null when they do not apply: the frequency-gated readers return nil for\nweek_instance, week_interval and month_interval outside their frequencies,\ndays may be null for `every_day` and `every_weekday`, duration is null when\nthe entry has no end, and end_date is null when the entry recurs\nindefinitely. They are modeled optional and nullable.",
         "properties": {
           "frequency": {
             "$ref": "#/components/schemas/RecurrenceFrequency",
@@ -42359,6 +42645,9 @@
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
             }
+          },
+          "repetition_schedule_attributes": {
+            "$ref": "#/components/schemas/TodoRepetitionScheduleAttributes"
           }
         },
         "required": [
@@ -43850,6 +44139,29 @@
           }
         }
       },
+      "TimelineBucket": {
+        "type": "object",
+        "description": "A timeline event's project: id, name and its two URLs, without the type a\nrecording's bucket carries.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "TimelineEvent": {
         "type": "object",
         "properties": {
@@ -43886,13 +44198,15 @@
             "type": "string"
           },
           "target": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "title": {
             "type": "string"
           },
           "summary_excerpt": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "avatars_sample": {
             "type": "array",
@@ -43903,7 +44217,7 @@
             "x-go-type-skip-optional-pointer": true
           },
           "bucket": {
-            "$ref": "#/components/schemas/TodoBucket"
+            "$ref": "#/components/schemas/TimelineBucket"
           },
           "data": {
             "$ref": "#/components/schemas/TimelineEventData"
@@ -44189,6 +44503,9 @@
           "boosts_url": {
             "type": "string"
           },
+          "repetition_schedule": {
+            "$ref": "#/components/schemas/RecurrenceSchedule"
+          },
           "subtasks_count": {
             "type": "integer",
             "description": "Subtask accounting (BC3 #12659). `subtasks_count` is the real total,\n`subtasks_completed_count` how many are done, and `subtasks_url` the\npaginated listing of all of them (`ListSubtasks`).",
@@ -44286,6 +44603,63 @@
           "title",
           "type",
           "url"
+        ]
+      },
+      "TodoRepetitionPattern": {
+        "type": "object",
+        "description": "The pattern of a to-do's repetition: the five keys BC3 permits under\n`repetition_schedule_attributes[schedule]`.",
+        "properties": {
+          "frequency": {
+            "$ref": "#/components/schemas/RecurrenceFrequency",
+            "description": "How often the to-do repeats, or \"\" to stop it repeating. An open enum,\nso the blank stop value is a string the type still carries."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "For `custom_month` without week_instance, and required there: the one\nday of the month it repeats on, 1 through 31. For `every_day`: the\nweekdays it repeats on, 0 (Sunday) through 6. Basecamp sets the days\nitself from the to-do's date for the weekly frequencies, `every_month`,\n`every_day_of_month` and a `custom_month` with a week_instance."
+          },
+          "week_instance": {
+            "type": "integer",
+            "description": "For `every_month` (1 when omitted) and `custom_month`: the week of the\nmonth, 1 through 4, or -1 for the last, to repeat on that week's weekday\nof the start date.",
+            "format": "int32"
+          },
+          "week_interval": {
+            "type": "integer",
+            "description": "For `custom_week`, and required there: repeat every 2 through 12 weeks.",
+            "format": "int32"
+          },
+          "month_interval": {
+            "type": "integer",
+            "description": "For `custom_month`, and required there: repeat every 2 through 12 months.",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "frequency"
+        ]
+      },
+      "TodoRepetitionScheduleAttributes": {
+        "type": "object",
+        "description": "How a to-do repeats, as written on create and replace. BC3 permits exactly\n`schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp\nderives the start date and time of day from the to-do's dates, and the\ndays for every frequency but `every_day` and a `custom_month` without a\nweek_instance, which take them from `schedule.days`. What it derives reads\nback in repetition_schedule rather than being written here.",
+        "properties": {
+          "schedule": {
+            "$ref": "#/components/schemas/TodoRepetitionPattern"
+          },
+          "repeats_until": {
+            "type": "string",
+            "description": "The last date the to-do can repeat on, as `YYYY-MM-DD`. Omit it to\nrepeat indefinitely. Reads back as repetition_schedule.end_date.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          }
+        },
+        "required": [
+          "schedule"
         ]
       },
       "Todolist": {

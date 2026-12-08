@@ -29,7 +29,7 @@ const hillVersionFixture = `{
 	"type": "Hill::Version",
 	"created_at": "2026-10-01T15:10:47Z",
 	"updated_at": "2026-10-01T15:10:47Z",
-	"app_url": "https://3.basecamp.com/99999/buckets/123/todosets/12345/hills/versions#__recording_501",
+	"app_url": "https://3.basecamp.com/0099999/buckets/123/todosets/12345/hills/versions#__recording_501",
 	"comments_count": 2,
 	"creator": {"id": 7, "name": "Victor Cooper"},
 	"bucket": {"id": 123, "name": "Test Project", "type": "Project"},
@@ -217,9 +217,9 @@ func TestHillchartsUpdatesShowByIDAndProject(t *testing.T) {
 // and nothing else is requested.
 func TestHillchartsUpdatesShowByURL(t *testing.T) {
 	for name, url := range map[string]string{
-		"web app_url":             "https://3.basecamp.com/99999/buckets/123/todosets/12345/hills/versions#__recording_501",
+		"web app_url":             "https://3.basecamp.com/0099999/buckets/123/todosets/12345/hills/versions#__recording_501",
 		"API url":                 "https://3.basecampapi.com/99999/buckets/123/todosets/12345/hills/versions/501.json",
-		"web path, no .json":      "https://3.basecamp.com/99999/buckets/123/todosets/12345/hills/versions/501",
+		"web path, no .json":      "https://3.basecamp.com/0099999/buckets/123/todosets/12345/hills/versions/501",
 		"account-level API url":   "https://3.basecampapi.com/99999/todosets/12345/hills/versions/501.json",
 		"account-level, no .json": "https://3.basecampapi.com/99999/todosets/12345/hills/versions/501",
 	} {
@@ -236,7 +236,7 @@ func TestHillchartsUpdatesShowByURL(t *testing.T) {
 }
 
 func TestHillchartsUpdatesShowURLAgreesWithFlags(t *testing.T) {
-	url := "https://3.basecamp.com/99999/buckets/123/todosets/12345/hills/versions#__recording_501"
+	url := "https://3.basecamp.com/0099999/buckets/123/todosets/12345/hills/versions#__recording_501"
 
 	t.Run("matching --todoset", func(t *testing.T) {
 		app, transport, _ := setupHillUpdatesApp(t, hillVersionRoute())
@@ -290,12 +290,14 @@ func TestHillchartsUpdatesShowAccountLevelURLChecksProjectThroughTodoset(t *test
 // An account adopted from a pasted URL is carried into the follow-up
 // commands, which would otherwise run against no account (or another one).
 func TestHillchartsUpdatesShowBreadcrumbsCarryAnAdoptedAccount(t *testing.T) {
-	app, _, out := setupHillUpdatesApp(t, hillVersionRoute())
+	route := hillVersionRoute()
+	route.path = urlAccountPath(route.path)
+	app, _, out := setupHillUpdatesApp(t, route)
 	app.Config.AccountID = ""
 	app.Flags.Hints = true
 
 	require.NoError(t, executeHillchartsCommand(NewHillchartsCmd(), app, "updates", "show",
-		"https://3.basecamp.com/99999/buckets/123/todosets/12345/hills/versions#__recording_501"))
+		"https://3.basecamp.com/0099999/buckets/123/todosets/12345/hills/versions#__recording_501"))
 
 	var envelope struct {
 		Breadcrumbs []struct {
@@ -305,7 +307,7 @@ func TestHillchartsUpdatesShowBreadcrumbsCarryAnAdoptedAccount(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope), out.String())
 	require.NotEmpty(t, envelope.Breadcrumbs)
 	for _, b := range envelope.Breadcrumbs {
-		assert.Contains(t, b.Cmd, "--account 99999", b.Cmd)
+		assert.Contains(t, b.Cmd, "--account 0099999", b.Cmd)
 	}
 }
 
@@ -337,12 +339,12 @@ func TestHillchartsUpdatesShowRefusesURLsBeforeAnyRequest(t *testing.T) {
 		name, arg, want string
 	}{
 		{"untrusted host", "https://3.basecamp.example.com/99999/buckets/123/todosets/12345/hills/versions#__recording_501", "untrusted host"},
-		{"other account", "https://3.basecamp.com/11111/buckets/123/todosets/12345/hills/versions#__recording_501", "does not match the configured account"},
-		{"the listing itself", "https://3.basecamp.com/99999/buckets/123/todosets/12345/hills/versions", "the list of progress updates"},
-		{"a todolist", "https://3.basecamp.com/99999/buckets/123/todolists/111", "does not name a hill chart progress update"},
-		{"the hill chart", "https://3.basecamp.com/99999/buckets/123/todosets/12345/hill", "does not name a hill chart progress update"},
-		{"path hidden in a query", "https://3.basecamp.com/99999/buckets/123/todolists/111?x=/99999/buckets/123/todosets/12345/hills/versions/501", "does not name a hill chart progress update"},
-		{"comment fragment on another page", "https://3.basecamp.com/99999/buckets/123/todolists/111#__recording_501", "does not name a hill chart progress update"},
+		{"other account", "https://3.basecamp.com/0011111/buckets/123/todosets/12345/hills/versions#__recording_501", "does not match the configured account"},
+		{"the listing itself", "https://3.basecamp.com/0099999/buckets/123/todosets/12345/hills/versions", "the list of progress updates"},
+		{"a todolist", "https://3.basecamp.com/0099999/buckets/123/todolists/111", "does not name a hill chart progress update"},
+		{"the hill chart", "https://3.basecamp.com/0099999/buckets/123/todosets/12345/hill", "does not name a hill chart progress update"},
+		{"path hidden in a query", "https://3.basecamp.com/0099999/buckets/123/todolists/111?x=/99999/buckets/123/todosets/12345/hills/versions/501", "does not name a hill chart progress update"},
+		{"comment fragment on another page", "https://3.basecamp.com/0099999/buckets/123/todolists/111#__recording_501", "does not name a hill chart progress update"},
 		{"not a number", "abc", "does not name a hill chart progress update"},
 		{"zero", "0", "not a progress update ID"},
 	} {

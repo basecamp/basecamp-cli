@@ -84,7 +84,7 @@ func TestURLParseWithCommentFragment(t *testing.T) {
 // =============================================================================
 
 func TestURLParseTodoURL(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/todos/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/todos/789")
 	require.NoError(t, err)
 
 	parsed := getParsedURL(t, resp)
@@ -94,7 +94,7 @@ func TestURLParseTodoURL(t *testing.T) {
 }
 
 func TestURLParseTodolistURL(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/todolists/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/todolists/789")
 	require.NoError(t, err)
 
 	parsed := getParsedURL(t, resp)
@@ -103,7 +103,7 @@ func TestURLParseTodolistURL(t *testing.T) {
 }
 
 func TestURLParseDocumentURL(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/documents/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/documents/789")
 	require.NoError(t, err)
 
 	parsed := getParsedURL(t, resp)
@@ -112,7 +112,7 @@ func TestURLParseDocumentURL(t *testing.T) {
 }
 
 func TestURLParseChatURL(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/chats/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/chats/789")
 	require.NoError(t, err)
 
 	parsed := getParsedURL(t, resp)
@@ -134,7 +134,7 @@ func TestURLParseCardURLWithNestedPath(t *testing.T) {
 }
 
 func TestURLParseColumnURL(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/card_tables/columns/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789")
 	require.NoError(t, err)
 
 	parsed := getParsedURL(t, resp)
@@ -144,17 +144,14 @@ func TestURLParseColumnURL(t *testing.T) {
 }
 
 func TestURLParseColumnListURL(t *testing.T) {
-	// lists is an alias for columns
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/card_tables/lists/789")
-	require.NoError(t, err)
-
-	parsed := getParsedURL(t, resp)
-	assertStringPtr(t, parsed.Type, "columns", "type")
-	assertStringPtr(t, parsed.TypeSingular, "column", "type_singular")
+	// bc3 serves no card_tables/lists/{id} page and writes no such link; a
+	// column is card_tables/columns/{id}.
+	_, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/card_tables/lists/789")
+	require.Error(t, err)
 }
 
 func TestURLParseStepURL(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/card_tables/steps/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789")
 	require.NoError(t, err)
 
 	parsed := getParsedURL(t, resp)
@@ -164,7 +161,7 @@ func TestURLParseStepURL(t *testing.T) {
 }
 
 func TestURLParseUploadURL(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/uploads/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/uploads/789")
 	require.NoError(t, err)
 
 	parsed := getParsedURL(t, resp)
@@ -173,7 +170,7 @@ func TestURLParseUploadURL(t *testing.T) {
 }
 
 func TestURLParseScheduleURL(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/schedule_entries/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/schedule_entries/789")
 	require.NoError(t, err)
 
 	parsed := getParsedURL(t, resp)
@@ -182,7 +179,7 @@ func TestURLParseScheduleURL(t *testing.T) {
 }
 
 func TestURLParseVaultURL(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/vaults/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/vaults/789")
 	require.NoError(t, err)
 
 	parsed := getParsedURL(t, resp)
@@ -208,52 +205,52 @@ func TestURLParseProjectURL(t *testing.T) {
 // Type List URLs (no recording_id)
 // =============================================================================
 
+// A list names no single item: the resolver refuses it, where the
+// hand-written parser reported its type and project.
 func TestURLParseTypeListURL(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/todos")
-	require.NoError(t, err)
-
-	parsed := getParsedURL(t, resp)
-	assertStringPtr(t, parsed.ProjectID, "456", "project_id")
-	assertStringPtr(t, parsed.Type, "todos", "type")
-	assert.Nil(t, parsed.RecordingID, "recording_id should be nil for type list")
+	_, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/todos")
+	var outErr *output.Error
+	require.True(t, errors.As(err, &outErr), "expected *output.Error, got %T", err)
+	assert.Equal(t, output.CodeUsage, outErr.Code)
+	assert.Contains(t, outErr.Message, "not an individual item")
 }
 
 func TestURLParseTypeListURLWithTrailingSlash(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/messages/")
-	require.NoError(t, err)
-
-	parsed := getParsedURL(t, resp)
-	assertStringPtr(t, parsed.Type, "messages", "type")
-	assert.Nil(t, parsed.RecordingID, "recording_id should be nil for type list")
+	_, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/messages/")
+	var outErr *output.Error
+	require.True(t, errors.As(err, &outErr), "expected *output.Error, got %T", err)
+	assert.Equal(t, output.CodeUsage, outErr.Code)
+	assert.Contains(t, outErr.Message, "not an individual item")
 }
 
 // =============================================================================
 // Account Only URLs
 // =============================================================================
 
+// An account's home names no single item either.
 func TestURLParseAccountOnlyURL(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/2914079")
-	require.NoError(t, err)
-
-	parsed := getParsedURL(t, resp)
-	assertStringPtr(t, parsed.AccountID, "2914079", "account_id")
-	assert.Nil(t, parsed.ProjectID, "bucket_id should be nil for account-only URL")
+	_, err := parseURLWithOutput(t, "https://3.basecamp.com/2914079")
+	var outErr *output.Error
+	require.True(t, errors.As(err, &outErr), "expected *output.Error, got %T", err)
+	assert.Equal(t, output.CodeUsage, outErr.Code)
+	assert.Contains(t, outErr.Message, "not an individual item")
 }
 
 // =============================================================================
 // Fragment Variations
 // =============================================================================
 
+// Only a #__recording_{id} fragment names a recording; bc3 writes no other.
 func TestURLParseNumericOnlyFragment(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/messages/789#111")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/messages/789#111")
 	require.NoError(t, err)
 
 	parsed := getParsedURL(t, resp)
-	assertStringPtr(t, parsed.CommentID, "111", "comment_id")
+	assert.Nil(t, parsed.CommentID, "a bare numeric fragment is not a comment")
 }
 
 func TestURLParseNonNumericFragment(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/messages/789#section-header")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/messages/789#section-header")
 	require.NoError(t, err)
 
 	parsed := getParsedURL(t, resp)
@@ -285,7 +282,7 @@ func TestURLParseFailsForInvalidPath(t *testing.T) {
 // =============================================================================
 
 func TestURLParseSummaryForMessageWithComment(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/messages/789#__recording_111")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/messages/789#__recording_111")
 	require.NoError(t, err)
 
 	expected := "Message #789 in project #456, comment #111"
@@ -293,7 +290,7 @@ func TestURLParseSummaryForMessageWithComment(t *testing.T) {
 }
 
 func TestURLParseSummaryForTodo(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/todos/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/todos/789")
 	require.NoError(t, err)
 
 	expected := "Todo #789 in project #456"
@@ -301,26 +298,10 @@ func TestURLParseSummaryForTodo(t *testing.T) {
 }
 
 func TestURLParseSummaryForProject(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/projects/456")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/projects/456")
 	require.NoError(t, err)
 
 	expected := "Project #456"
-	assert.Equal(t, expected, resp.Summary)
-}
-
-func TestURLParseSummaryForAccount(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123")
-	require.NoError(t, err)
-
-	expected := "Account #123"
-	assert.Equal(t, expected, resp.Summary)
-}
-
-func TestURLParseSummaryForTypeList(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/messages")
-	require.NoError(t, err)
-
-	expected := "Message list in project #456"
 	assert.Equal(t, expected, resp.Summary)
 }
 
@@ -329,7 +310,7 @@ func TestURLParseSummaryForTypeList(t *testing.T) {
 // =============================================================================
 
 func TestURLParseBreadcrumbsForMessage(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/messages/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/messages/789")
 	require.NoError(t, err)
 
 	assert.GreaterOrEqual(t, len(resp.Breadcrumbs), 3, "expected at least 3 breadcrumbs")
@@ -346,7 +327,7 @@ func TestURLParseBreadcrumbsForMessage(t *testing.T) {
 }
 
 func TestURLParseBreadcrumbsIncludeShowComment(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/messages/789#__recording_111")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/messages/789#__recording_111")
 	require.NoError(t, err)
 
 	var hasShowComment bool
@@ -361,7 +342,7 @@ func TestURLParseBreadcrumbsIncludeShowComment(t *testing.T) {
 }
 
 func TestURLParseBreadcrumbsForColumn(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/card_tables/columns/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789")
 	require.NoError(t, err)
 
 	actions := make(map[string]bool)
@@ -375,7 +356,7 @@ func TestURLParseBreadcrumbsForColumn(t *testing.T) {
 }
 
 func TestURLParseBreadcrumbsForStep(t *testing.T) {
-	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/123/buckets/456/card_tables/steps/789")
+	resp, err := parseURLWithOutput(t, "https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789")
 	require.NoError(t, err)
 
 	actions := make(map[string]bool)
@@ -463,7 +444,7 @@ func TestURLParseOccurrenceCommentURL(t *testing.T) {
 }
 
 func TestURLParseAccountScopedOccurrenceURL(t *testing.T) {
-	const occurrence = "https://3.basecampapi.com/99999/schedule_entries/789/occurrences/20261022.json"
+	const occurrence = "https://3.basecampapi.com/0099999/schedule_entries/789/occurrences/20261022.json"
 	for _, url := range []string{occurrence, occurrence + "#__recording_555"} {
 		t.Run(url, func(t *testing.T) {
 			resp, err := parseURLWithOutput(t, url)
