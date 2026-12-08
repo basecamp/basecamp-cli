@@ -96,7 +96,8 @@ archived and trashed projects; --include-inactive adds them to the rest.`,
 			}
 
 			return app.OK(result.Projects,
-				output.WithSummary(fmt.Sprintf("%d projects", len(result.Projects))),
+				output.WithSummary(directorySummary(len(result.Projects), result.Meta)),
+				output.WithNotice(directoryNotice(len(result.Projects), result.Meta)),
 				output.WithBreadcrumbs(output.Breadcrumb{
 					Action:      "show",
 					Cmd:         "basecamp projects show <id>" + scope.args(app.Config.AccountID),
@@ -113,4 +114,26 @@ archived and trashed projects; --include-inactive adds them to the rest.`,
 	cmd.Flags().IntVar(&page, "page", 0, "Fetch a single page")
 
 	return cmd
+}
+
+// directorySummary counts the projects shown, against the directory's total
+// where Basecamp sent one.
+func directorySummary(shown int, meta basecamp.ListMeta) string {
+	if meta.TotalCount > shown {
+		return fmt.Sprintf("%d of %d projects", shown, meta.TotalCount)
+	}
+	return fmt.Sprintf("%d projects", shown)
+}
+
+// directoryNotice says when --page or --limit cut the directory short. The
+// command has no --all: leaving both off reads every page.
+func directoryNotice(shown int, meta basecamp.ListMeta) string {
+	switch {
+	case meta.TotalCount > shown:
+		return fmt.Sprintf("Showing %d of %d projects (omit --page and --limit for the whole directory)", shown, meta.TotalCount)
+	case meta.Truncated:
+		return fmt.Sprintf("Showing %d projects; more remain (omit --page and --limit for the whole directory)", shown)
+	default:
+		return ""
+	}
 }

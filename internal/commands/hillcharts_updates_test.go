@@ -17,7 +17,7 @@ import (
 
 const (
 	hillVersionsPath = "/99999/todosets/12345/hills/versions.json"
-	hillVersionPath  = "/99999/todosets/12345/hills/versions/501.json" // the SDK sends no .json here
+	hillVersionPath  = "/99999/todosets/12345/hills/versions/501.json"
 )
 
 // hillVersionFixture is a progress update as bc3 serves it, with one dot whose
