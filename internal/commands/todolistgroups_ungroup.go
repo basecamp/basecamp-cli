@@ -55,14 +55,10 @@ is trashed. A group with comments is left in place, empty.
 			}
 
 			groups := app.Account().TodolistGroups()
-			// The project, for the follow-up's --in: the one the caller
-			// named, or the group's own once it is read.
+			// The project, for the follow-up's --in only: the group's own once
+			// it is read, else the one the caller named (resolved after the
+			// write, below).
 			projectID := ""
-			if ref := cmp.Or(*project, app.Flags.Project, app.Config.ProjectID); ref != "" {
-				if projectID, _, err = app.Names.ResolveProject(cmd.Context(), ref); err != nil {
-					return err
-				}
-			}
 
 			var holderID int64
 			if *todolist != "" {
@@ -91,6 +87,17 @@ is trashed. A group with comments is left in place, empty.
 			}
 			if err := groups.Ungroup(cmd.Context(), holderID, groupID, opts); err != nil {
 				return convertSDKError(err)
+			}
+
+			// Best-effort: the write needs only the group and its list, so a
+			// stale or unreachable default project must not fail the command;
+			// it only drops --in from the follow-up.
+			if projectID == "" {
+				if ref := cmp.Or(*project, app.Flags.Project, app.Config.ProjectID); ref != "" {
+					if rp, _, perr := app.Names.ResolveProject(cmd.Context(), ref); perr == nil {
+						projectID = rp
+					}
+				}
 			}
 
 			destination := holderID

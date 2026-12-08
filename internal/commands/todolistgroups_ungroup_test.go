@@ -67,6 +67,17 @@ func TestTodolistgroupsUngroupIntoAnotherList(t *testing.T) {
 	assert.Equal(t, float64(789), env.Data["todolist_id"])
 }
 
+func TestTodolistgroupsUngroupIgnoresAStaleDefaultProject(t *testing.T) {
+	server, calls := ungroupServer(t, "Todolist")
+	app, buf := newRequestLevelApp(t, server.URL)
+	app.Config.ProjectID = "A project that is gone"
+
+	require.NoError(t, executeCommand(NewTodolistgroupsCmd(), app, "ungroup", "456", "--list", "321"))
+
+	assert.Contains(t, *calls, "DELETE /99999/todolists/321/groups/456.json?ungroup=true", "the stale project does not block the write")
+	assert.NotContains(t, buf.String(), "--in", "an unresolved project drops --in from the follow-up")
+}
+
 func TestTodolistgroupsUngroupRefusesATopLevelList(t *testing.T) {
 	server, calls := ungroupServer(t, "Todoset")
 	app, _ := newRequestLevelApp(t, server.URL)
