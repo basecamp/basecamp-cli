@@ -38,19 +38,19 @@ type rewrite struct {
 //     digits, goes with them);
 //   - card_tables/lists/{id}, bc3's other name for a card table's column;
 //   - inbox_replies/{id} (a forward's reply, without its forward),
-//     journals/{id}, journal_entries/{id} and card_tables/wormholes/{id}, items bc3 links to
+//     journals/{id}, journal_entries/{id}, boardsets/{id} and card_tables/wormholes/{id}, items bc3 links to
 //     that the resolver has no read for, so each is read as the recording;
 //   - buckets/{id}, a project's bucket, which is the project.
 var rewrites = []rewrite{
+	{regexp.MustCompile(`(/uploads/\d+)(?:/versions/\d+)?/download/.+$`), "${1}"},
+	{regexp.MustCompile(`(/uploads/\d+)/versions/\d+/representations/[^/]+$`), "${1}"},
 	{regexp.MustCompile(`(/\d+)(?:/[a-z_]+)?/edit$`), "${1}"},
 	{regexp.MustCompile(`^(/\d+)/my/sidebar(/circles/\d+(?:@\d+)?)$`), "${1}${2}"},
 	{regexp.MustCompile(`/vaults/\d+(/(?:vaults|documents|google_documents|cloud_files|uploads)/\d+(?:\.json)?)$`), "${1}"},
 	{regexp.MustCompile(`/todolists/\d+(/todos/\d+(?:\.json)?)$`), "${1}"},
 	{regexp.MustCompile(`/questionnaires/\d+(/questions/\d+(?:\.json)?)$`), "${1}"},
-	{regexp.MustCompile(`(/uploads/\d+)(?:/versions/\d+)?/download/.+$`), "${1}"},
-	{regexp.MustCompile(`(/uploads/\d+)/versions/\d+/representations/[^/]+$`), "${1}"},
 	{regexp.MustCompile(`(/card_tables)/lists(/\d+(?:\.json)?)$`), "${1}/columns${2}"},
-	{regexp.MustCompile(`/(?:inbox_replies|journals|journal_entries|card_tables/wormholes)(/\d+(?:\.json)?)$`), "/recordings${1}"},
+	{regexp.MustCompile(`/(?:inbox_replies|journals|journal_entries|boardsets|card_tables/wormholes)(/\d+(?:\.json)?)$`), "/recordings${1}"},
 	{regexp.MustCompile(`^(/\d+)/buckets(/\d+)$`), "${1}/projects${2}"},
 }
 
@@ -115,7 +115,7 @@ func (e *RefusalError) Hint() string {
 // it names a Basecamp item is Resolve's question; a URL that does not is
 // refused there, not read as an ID or a name.
 func IsURL(input string) bool {
-	return urlRe.MatchString(input)
+	return urlRe.MatchString(strings.TrimSpace(input))
 }
 
 // urlRe is an absolute http or https URL, read by its scheme alone, before
@@ -166,10 +166,11 @@ func TrustBaseURL(baseURL string) {
 const standIn = "https://3.basecamp.com"
 
 func resolve(input string, trustOwnOrigin bool) (*Parsed, error) {
+	input = strings.TrimSpace(input)
 	if !IsURL(input) {
 		return nil, nil
 	}
-	if u, err := url.Parse(input); err != nil || u.Host == "" || !validPort(u.Port()) {
+	if u, err := url.Parse(input); err != nil || u.Host == "" || strings.HasSuffix(u.Host, ":") || !validPort(u.Port()) {
 		return nil, &RefusalError{URL: input, Outcome: basecamp.ResolvedInvalid}
 	}
 	raw, circlesAt := rewritePath(input)
@@ -221,7 +222,7 @@ func trustedBeyondFamily(u *url.URL, trustOwnOrigin bool) bool {
 	host := strings.ToLower(u.Hostname())
 	return trustOwnOrigin || hostutil.IsLocalhost(strings.ToLower(u.Host)) ||
 		(configured != "" && host == configured) ||
-		(uploadHosts[host] && uploadLinkRe.MatchString(u.EscapedPath()))
+		(uploadHosts[host] && strings.EqualFold(u.Scheme, "https") && uploadLinkRe.MatchString(u.EscapedPath()))
 }
 
 // uploadHosts serve an upload's download and preview links, which name the
@@ -419,9 +420,10 @@ func (p *Parsed) recording(input string) (string, error) {
 	return p.RecordingID, nil
 }
 
-// ExtractID extracts the primary ID from an argument: a URL's recording, or a
-// project URL's project. Anything that is not a URL is returned as it is (an
-// ID or a name); a URL that names no single item is refused.
+// ExtractID extracts the primary ID from an argument: a URL's recording.
+// Anything that is not a URL is returned as it is (an ID or a name); a URL that
+// names no recording, a project's among them, is refused, so a project ID is
+// never taken for a recording's.
 func ExtractID(arg string) (string, error) {
 	parsed, err := Resolve(arg)
 	switch {
@@ -432,7 +434,7 @@ func ExtractID(arg string) (string, error) {
 	case parsed.RecordingID != "":
 		return parsed.recording(arg)
 	default:
-		return parsed.ProjectID, nil
+		return "", &RefusalError{URL: arg, Outcome: basecamp.ResolvedUnrecognized}
 	}
 }
 

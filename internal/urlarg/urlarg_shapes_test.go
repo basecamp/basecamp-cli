@@ -256,6 +256,9 @@ func TestItemLinksBeyondTheRouteTable(t *testing.T) {
 		"https://app.basecamp.com/0000099/buckets/42/card_tables/wormholes/7/edit":                 {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
 		"https://app.basecamp.com/0000099/buckets/42/todosets/7/hills/versions#__recording_8":      {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "8"},
 		"https://app.basecamp.com/0000099/buckets/42/journals/7":                                   {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://app.basecamp.com/0000099/buckets/42/boardsets/7.json":                             {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://app.basecamp.com/0000099/buckets/42/uploads/7/versions/3/download/edit":           {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
+		" https://app.basecamp.com/0000099/buckets/42/todos/7\n":                                   {AccountID: "0000099", ProjectID: "42", Type: "todos", RecordingID: "7"},
 		"https://storage.3.basecamp.com/0000099/buckets/42/uploads/7/download/report.pdf":          {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
 		"https://storage.app.basecamp.com/0000099/buckets/42/uploads/7/download/100%25.pdf":        {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
 		"https://preview.3.basecamp.com/0000099/buckets/42/uploads/7/versions/3/representations/x": {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
@@ -272,6 +275,7 @@ func TestItemLinksBeyondTheRouteTable(t *testing.T) {
 	}
 	for _, u := range []string{
 		"https://storage.3.basecamp.com/0000099/buckets/42/todos/7",
+		"http://storage.app.basecamp.com/0000099/buckets/42/uploads/7/download/report.pdf",
 		"https://preview.app.basecamp.com/0000099/buckets/42/uploads/7",
 	} {
 		var refusal *RefusalError
@@ -285,10 +289,24 @@ func TestItemLinksBeyondTheRouteTable(t *testing.T) {
 		"https://app.basecamp.com/0000099/buckets/42/schedule_entries/7#%",
 		"https:///0000099/buckets/42/schedule_entries/7",
 		"https://localhost:99999/0000099/buckets/42/todos/7",
+		"https://localhost:/0000099/buckets/42/todos/7",
 	} {
 		var refusal *RefusalError
 		if _, err := Resolve(u); !IsURL(u) || !errors.As(err, &refusal) || refusal.Outcome != basecamp.ResolvedInvalid {
 			t.Errorf("Resolve(%q) err = %v, want an invalid refusal", u, err)
+		}
+	}
+}
+
+// A project's URL names no recording, so it is never taken for one.
+func TestExtractIDRefusesAProjectURL(t *testing.T) {
+	for _, u := range []string{
+		"https://app.basecamp.com/0099999/buckets/42",
+		"https://app.basecamp.com/0099999/projects/42",
+	} {
+		var refusal *RefusalError
+		if id, err := ExtractID(u); !errors.As(err, &refusal) {
+			t.Errorf("ExtractID(%q) = %q, %v; want a refusal", u, id, err)
 		}
 	}
 }

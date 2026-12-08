@@ -262,7 +262,6 @@ func TestExtractID(t *testing.T) {
 		want  string
 	}{
 		{"https://3.basecamp.com/0000123/buckets/456/todos/789", "789"},
-		{"https://3.basecamp.com/0000123/projects/456", "456"},
 		{"https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789", "789"},
 		{"789", "789"},
 		{"my-project", "my-project"},
