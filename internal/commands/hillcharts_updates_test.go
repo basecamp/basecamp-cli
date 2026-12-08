@@ -290,7 +290,9 @@ func TestHillchartsUpdatesShowAccountLevelURLChecksProjectThroughTodoset(t *test
 // An account adopted from a pasted URL is carried into the follow-up
 // commands, which would otherwise run against no account (or another one).
 func TestHillchartsUpdatesShowBreadcrumbsCarryAnAdoptedAccount(t *testing.T) {
-	app, _, out := setupHillUpdatesApp(t, hillVersionRoute())
+	route := hillVersionRoute()
+	route.path = urlAccountPath(route.path)
+	app, _, out := setupHillUpdatesApp(t, route)
 	app.Config.AccountID = ""
 	app.Flags.Hints = true
 
@@ -305,7 +307,7 @@ func TestHillchartsUpdatesShowBreadcrumbsCarryAnAdoptedAccount(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope), out.String())
 	require.NotEmpty(t, envelope.Breadcrumbs)
 	for _, b := range envelope.Breadcrumbs {
-		assert.Contains(t, b.Cmd, "--account 99999", b.Cmd)
+		assert.Contains(t, b.Cmd, "--account 0099999", b.Cmd)
 	}
 }
 

@@ -569,7 +569,7 @@ func ensurePersonInProject(cmd *cobra.Command, app *appctx.App, projectID string
 //
 // This allows users to paste URLs directly:
 //
-//	basecamp todos show https://3.basecamp.com/123/buckets/456/todos/789
+//	basecamp todos show https://3.basecamp.com/0000123/buckets/456/todos/789
 //
 // Instead of having to manually extract the ID:
 //

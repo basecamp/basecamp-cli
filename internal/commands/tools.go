@@ -676,7 +676,7 @@ tool, with everything in it, to another project.
 Message Board, Card Table, To-dos, Docs & Files, Schedule, Automatic Check-ins,
 Chat or Email Forwards:
   basecamp tools move 1069479999 --to-project "Marketing"
-  basecamp tools move https://3.basecamp.com/123/buckets/456/message_boards/1069479999 --to-project "Marketing"
+  basecamp tools move https://3.basecamp.com/0000123/buckets/456/message_boards/1069479999 --to-project "Marketing"
 
 Find a tool's ID in its project's dock with basecamp projects show <id>, which
 takes the project's ID (basecamp projects list gives it). A tool cannot be

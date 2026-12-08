@@ -287,7 +287,7 @@ func newForwardsShowCmd() *cobra.Command {
 
 You can pass either a forward ID or a Basecamp URL:
   basecamp forwards show 789
-  basecamp forwards show https://3.basecamp.com/123/buckets/456/inbox_forwards/789`,
+  basecamp forwards show https://3.basecamp.com/0000123/buckets/456/inbox_forwards/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -429,7 +429,7 @@ func newForwardsRepliesCmd(project *string) *cobra.Command {
 
 You can pass either a forward ID or a Basecamp URL:
   basecamp forwards replies 789 --in my-project
-  basecamp forwards replies https://3.basecamp.com/123/buckets/456/inbox_forwards/789`,
+  basecamp forwards replies https://3.basecamp.com/0000123/buckets/456/inbox_forwards/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -543,7 +543,7 @@ func newForwardsReplyCmd(project *string) *cobra.Command {
 
 You can pass either IDs or Basecamp URLs:
   basecamp forwards reply 789 456 --in my-project
-  basecamp forwards reply https://3.basecamp.com/123/buckets/456/inbox_forwards/789 456`,
+  basecamp forwards reply https://3.basecamp.com/0000123/buckets/456/inbox_forwards/789 456`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -626,7 +626,7 @@ var forwardsMoveHelp = filingHelp{
 project, as the web's Move… does. Email Forwards must be turned on there.
 
   basecamp forwards move 789 --to-project "Marketing"
-  basecamp forwards move https://3.basecamp.com/123/buckets/456/inbox_forwards/789 --to-inbox 1069479999
+  basecamp forwards move https://3.basecamp.com/0000123/buckets/456/inbox_forwards/789 --to-inbox 1069479999
 
 The command waits for Basecamp to finish the move and shows the forward where
 it landed, under a new ID.`,

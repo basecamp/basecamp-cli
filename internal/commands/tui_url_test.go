@@ -15,7 +15,7 @@ func TestParseBasecampURL_ProjectOnly(t *testing.T) {
 	target, scope, err := parseBasecampURL("https://3.basecamp.com/0012345/buckets/67890")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDock, target)
-	assert.Equal(t, "12345", scope.AccountID)
+	assert.Equal(t, "0012345", scope.AccountID)
 	assert.Equal(t, int64(67890), scope.ProjectID)
 	assert.Zero(t, scope.RecordingID)
 }
@@ -24,7 +24,7 @@ func TestParseBasecampURL_WithRecording(t *testing.T) {
 	target, scope, err := parseBasecampURL("https://3.basecamp.com/0012345/buckets/67890/todos/11111")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDetail, target)
-	assert.Equal(t, "12345", scope.AccountID)
+	assert.Equal(t, "0012345", scope.AccountID)
 	assert.Equal(t, int64(67890), scope.ProjectID)
 	assert.Equal(t, int64(11111), scope.RecordingID)
 	assert.Equal(t, "Todo", scope.RecordingType, "should canonicalize todos → Todo")
@@ -34,7 +34,7 @@ func TestParseBasecampURL_Messages(t *testing.T) {
 	target, scope, err := parseBasecampURL("https://3.basecamp.com/0000099/buckets/42/messages/7")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDetail, target)
-	assert.Equal(t, "99", scope.AccountID)
+	assert.Equal(t, "0000099", scope.AccountID)
 	assert.Equal(t, int64(42), scope.ProjectID)
 	assert.Equal(t, int64(7), scope.RecordingID)
 	assert.Equal(t, "Message", scope.RecordingType, "should canonicalize messages → Message")
@@ -70,7 +70,7 @@ func TestParseBasecampURL_BucketsPath(t *testing.T) {
 	target, scope, err := parseBasecampURL("https://3.basecamp.com/0012345/buckets/67890/")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDock, target)
-	assert.Equal(t, "12345", scope.AccountID)
+	assert.Equal(t, "0012345", scope.AccountID)
 	assert.Equal(t, int64(67890), scope.ProjectID)
 }
 
@@ -79,7 +79,7 @@ func TestParseBasecampURL_ProjectsPath(t *testing.T) {
 	target, scope, err := parseBasecampURL("https://3.basecamp.com/0000099/projects/42")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDock, target)
-	assert.Equal(t, "99", scope.AccountID)
+	assert.Equal(t, "0000099", scope.AccountID)
 	assert.Equal(t, int64(42), scope.ProjectID)
 }
 
@@ -128,7 +128,7 @@ func TestParseBasecampURL_ChatURL_ViewChat(t *testing.T) {
 	assert.Equal(t, workspace.ViewChat, target, "/chats/{id} should route to ViewChat")
 	assert.Equal(t, "chat", scope.ToolType)
 	assert.Equal(t, int64(7), scope.ToolID)
-	assert.Equal(t, "99", scope.AccountID)
+	assert.Equal(t, "0000099", scope.AccountID)
 	assert.Equal(t, int64(42), scope.ProjectID)
 }
 
@@ -142,14 +142,9 @@ func TestParseBasecampURL_ChatLineURL_ViewChat(t *testing.T) {
 }
 
 func TestParseBasecampURL_ChatURL_LocalBC3(t *testing.T) {
-	// Local BC3 development URL — depends on SDK router supporting localhost.
-	// If the SDK doesn't match, the CLI falls through to "not a recognized URL".
-	target, scope, err := parseBasecampURL("http://3.basecamp.localhost:3001/99/buckets/42/chats/7")
-	if err != nil {
-		// SDK router doesn't support localhost URLs yet; verify the error is clean.
-		assert.Contains(t, err.Error(), "not a valid Basecamp URL")
-		return
-	}
+	// A local bc3's URL resolves like production's.
+	target, scope, err := parseBasecampURL("http://3.basecamp.localhost:3001/0000099/buckets/42/chats/7")
+	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewChat, target)
 	assert.Equal(t, int64(7), scope.ToolID)
 }

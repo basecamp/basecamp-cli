@@ -195,7 +195,7 @@ func TestTodolistsPositionURLArgPassesValidation(t *testing.T) {
 	require.NotNil(t, err)
 	var e *output.Error
 	if errors.As(err, &e) {
-		assert.NotEqual(t, "Invalid todolist ID", e.Message)
+		assert.NotEqual(t, output.CodeUsage, e.Code, "the URL was refused: %s", e.Message)
 	}
 }
 

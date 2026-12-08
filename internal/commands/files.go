@@ -1434,7 +1434,7 @@ document.
 
 You can pass either an item ID or a Basecamp URL:
   basecamp files show 789
-  basecamp files show https://3.basecamp.com/123/buckets/456/documents/789`,
+  basecamp files show https://3.basecamp.com/0000123/buckets/456/documents/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -1623,7 +1623,7 @@ upload, so the upload ID stays stable while its contents change.
 
 You can pass either an upload ID or a Basecamp URL:
   basecamp files versions 789 --in my-project
-  basecamp files versions https://3.basecamp.com/123/buckets/456/uploads/789`,
+  basecamp files versions https://3.basecamp.com/0000123/buckets/456/uploads/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -1755,7 +1755,7 @@ is given.
 
 You can pass either an upload ID or a Basecamp URL:
   basecamp files replace 789 ./build-v2.exe
-  basecamp files replace https://3.basecamp.com/123/buckets/456/uploads/789 ./build-v2.exe`,
+  basecamp files replace https://3.basecamp.com/0000123/buckets/456/uploads/789 ./build-v2.exe`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -1820,7 +1820,7 @@ You can pass either an upload ID or a Basecamp URL:
 			// numeric ID, which would silently retarget the configured
 			// account's same-numbered upload on a mutating request. Host and
 			// shape were settled before the read; only this needed the account.
-			if parsedURL != nil && parsedURL.AccountID != "" && parsedURL.AccountID != app.Config.AccountID {
+			if parsedURL != nil && parsedURL.AccountID != "" && !accountIDsEqual(parsedURL.AccountID, app.Config.AccountID) {
 				return output.ErrUsage(fmt.Sprintf("URL is for account %s, but this session uses account %s", parsedURL.AccountID, app.Config.AccountID))
 			}
 
@@ -2277,14 +2277,14 @@ is already in changes only its position. You can pass IDs or Basecamp URLs for
 both the item and the folder:
   basecamp files move 789 --to 456
   basecamp files move 789 --to 456 --position 1
-  basecamp files move https://3.basecamp.com/123/buckets/1/documents/789 --to https://3.basecamp.com/123/buckets/1/vaults/456
+  basecamp files move https://3.basecamp.com/0000123/buckets/1/documents/789 --to https://3.basecamp.com/0000123/buckets/1/vaults/456
 
 --to-project and --to-folder move documents, uploads, cloud files, Google
 documents and folders into another project, as the web's Move… does. Each one
 lands under a new ID; several IDs move one by one, as the web's bulk Move… does:
   basecamp files move 789 --to-project "Marketing"
   basecamp files move 789 --to-project "Marketing" --to-folder "Contracts"
-  basecamp files move 789 790 --to-folder https://3.basecamp.com/123/buckets/999/vaults/555
+  basecamp files move 789 790 --to-folder https://3.basecamp.com/0000123/buckets/999/vaults/555
 --to-folder takes a folder ID or URL anywhere, or with --to-project the title of
 a folder at the top of that project's Docs & Files. The command waits for
 Basecamp to finish and shows each item where it landed.`,
@@ -2521,7 +2521,7 @@ func newFilesDownloadCmd(project *string) *cobra.Command {
 
 You can pass either an upload ID, a Basecamp URL, or a storage URL:
   basecamp files download 789 --in my-project
-  basecamp files download https://3.basecamp.com/123/buckets/456/uploads/789
+  basecamp files download https://3.basecamp.com/0000123/buckets/456/uploads/789
   basecamp files download "https://storage.3.basecamp.com/123/blobs/abc/download/report.pdf"
   basecamp files download 789 --out ./downloads --in my-project
   basecamp files download 789 --out - --in my-project  # stream to stdout
@@ -2797,7 +2797,7 @@ With no destination, each copy goes into the folder its original is in:
   basecamp files copy 789
   basecamp files copy 789 --to-project "Marketing"
   basecamp files copy 789 --to-project "Marketing" --to-folder "Contracts"
-  basecamp files copy 789 --to-folder https://3.basecamp.com/123/buckets/456/vaults/999
+  basecamp files copy 789 --to-folder https://3.basecamp.com/0000123/buckets/456/vaults/999
   basecamp files copy 789 790 791 --to-project "Marketing" --include-comments
 
 --to-folder takes a folder ID or URL anywhere, or with --to-project the title of

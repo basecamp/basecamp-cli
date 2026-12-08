@@ -535,7 +535,7 @@ func TestCardsFilingAcceptsTheCardsOwnProject(t *testing.T) {
 func TestCardsFilingRefusesASourceURLThatIsNotThisAccountsCard(t *testing.T) {
 	for name, tc := range map[string]struct{ url, message string }{
 		"untrusted host":  {"https://3.basecamp.com.evil.example/99999/buckets/123/card_tables/cards/456", "not a Basecamp URL"},
-		"another account": {"https://3.basecamp.com/0011111/buckets/123/card_tables/cards/456", "URL is for account 11111"},
+		"another account": {"https://3.basecamp.com/0011111/buckets/123/card_tables/cards/456", "URL is for account 0011111"},
 		"a to-do":         {"https://3.basecamp.com/0099999/buckets/123/todos/456", "the URL names something else"},
 		"a cards listing": {"https://3.basecamp.com/0099999/buckets/123/card_tables/lists/456/cards", "the URL names something else"},
 		"a card table":    {"https://3.basecamp.com/0099999/buckets/123/card_tables/456", "the URL names something else"},
@@ -557,7 +557,7 @@ func TestCardsFilingRefusesASourceURLThatIsNotThisAccountsCard(t *testing.T) {
 func TestCardsFilingRefusesADestinationURLThatIsNotThisAccountsCardTable(t *testing.T) {
 	for name, tc := range map[string]struct{ url, message string }{
 		"untrusted host":  {"https://3.basecamp.com.evil.example/99999/buckets/999/card_tables/900", "not a Basecamp URL"},
-		"another account": {"https://3.basecamp.com/0011111/buckets/999/card_tables/900", "URL is for account 11111"},
+		"another account": {"https://3.basecamp.com/0011111/buckets/999/card_tables/900", "URL is for account 0011111"},
 		"a column":        {"https://3.basecamp.com/0099999/buckets/999/card_tables/columns/901", "the URL names something else"},
 	} {
 		for _, verb := range []string{"move", "copy"} {

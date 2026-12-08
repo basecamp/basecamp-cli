@@ -782,7 +782,7 @@ func newCardsShowCmd() *cobra.Command {
 
 You can pass either a card ID or a Basecamp URL:
   basecamp cards show 789
-  basecamp cards show https://3.basecamp.com/123/buckets/456/card_tables/cards/789`,
+  basecamp cards show https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789`,
 		Args: cobra.ExactArgs(1),
 	}
 
@@ -1336,7 +1336,7 @@ table that column is on.
 
 You can pass either a card ID or a Basecamp URL:
   basecamp cards move 789 --to "Done" --in my-project
-  basecamp cards move https://3.basecamp.com/123/buckets/456/card_tables/cards/789 --to "Done"
+  basecamp cards move https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789 --to "Done"
   basecamp cards move 789 --to "Done" --position 1 --in my-project
   basecamp cards move 789 --on-hold --in my-project
   basecamp cards move 789 --to 456 --on-hold --in my-project
@@ -1346,7 +1346,7 @@ You can pass either a card ID or a Basecamp URL:
 through a wormhole already on the card's card table. Pass a wormhole ID, or the
 URL of the destination column it targets:
   basecamp cards move 789 --to-wormhole 1069480287 --in my-project
-  basecamp cards move 789 --to-wormhole https://3.basecamp.com/123/buckets/456/card_tables/columns/999
+  basecamp cards move 789 --to-wormhole https://3.basecamp.com/0000123/buckets/456/card_tables/columns/999
 The teleport mints a new card id. The command waits for the card to land and
 shows it; if it is still teleporting when the wait runs out, basecamp cards show
 <old id> returns the card at its new id once it lands. A wormhole is a standing
@@ -1358,7 +1358,7 @@ Move… does, with no wormhole. The card lands in that table's Triage, or in Don
 if it is completed, under a new id; move it on with --to afterward:
   basecamp cards move 789 --to-project "Marketing"
   basecamp cards move 789 --to-project "Marketing" --to-card-table "Roadmap"
-  basecamp cards move 789 --to-card-table https://3.basecamp.com/123/buckets/456/card_tables/999
+  basecamp cards move 789 --to-card-table https://3.basecamp.com/0000123/buckets/456/card_tables/999
 --to-project alone needs a project with one card table. The command waits for
 Basecamp to finish the move and shows the card where it landed.`,
 		Args:    cobra.ExactArgs(1),
@@ -2057,7 +2057,7 @@ func newCardsDoneCmd(project, cardTable *string) *cobra.Command {
 
 You can pass either a card ID or a Basecamp URL:
   basecamp cards done 789 --in my-project
-  basecamp cards done https://3.basecamp.com/123/buckets/456/card_tables/cards/789`,
+  basecamp cards done https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2368,7 +2368,7 @@ func newCardsColumnShowCmd() *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column show 789
-  basecamp cards column show https://3.basecamp.com/123/buckets/456/card_tables/columns/789`,
+  basecamp cards column show https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2588,13 +2588,13 @@ card table in another project.
 --position repositions it within its card table. You can pass either a column
 ID or a Basecamp URL:
   basecamp cards column move 789 --position 2 --in my-project
-  basecamp cards column move https://3.basecamp.com/123/buckets/456/card_tables/columns/789 --position 2
+  basecamp cards column move https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789 --position 2
 
 --to-project and --to-card-table move it, cards and all, onto another card
 table, as the web's Move… does. It lands under a new ID:
   basecamp cards column move 789 --to-project "Marketing"
   basecamp cards column move 789 --to-project "Marketing" --to-card-table "Roadmap"
-  basecamp cards column move 789 --to-card-table https://3.basecamp.com/123/buckets/999/card_tables/555
+  basecamp cards column move 789 --to-card-table https://3.basecamp.com/0000123/buckets/999/card_tables/555
 Only the columns you add move this way; Basecamp refuses Triage, Not now, Done
 and On hold, which every card table has.`,
 		Args: cobra.ExactArgs(1),
@@ -2788,7 +2788,7 @@ func newCardsColumnWatchCmd() *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column watch 789 --in my-project
-  basecamp cards column watch https://3.basecamp.com/123/buckets/456/card_tables/columns/789`,
+  basecamp cards column watch https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2829,7 +2829,7 @@ func newCardsColumnUnwatchCmd() *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column unwatch 789 --in my-project
-  basecamp cards column unwatch https://3.basecamp.com/123/buckets/456/card_tables/columns/789`,
+  basecamp cards column unwatch https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2870,7 +2870,7 @@ func newCardsColumnOnHoldCmd(project *string) *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column on-hold 789 --in my-project
-  basecamp cards column on-hold https://3.basecamp.com/123/buckets/456/card_tables/columns/789`,
+  basecamp cards column on-hold https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2919,7 +2919,7 @@ func newCardsColumnNoOnHoldCmd(project *string) *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column no-on-hold 789 --in my-project
-  basecamp cards column no-on-hold https://3.basecamp.com/123/buckets/456/card_tables/columns/789`,
+  basecamp cards column no-on-hold https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2970,7 +2970,7 @@ func newCardsColumnColorCmd(project *string) *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column color 789 --color blue --in my-project
-  basecamp cards column color https://3.basecamp.com/123/buckets/456/card_tables/columns/789 --color blue`,
+  basecamp cards column color https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789 --color blue`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no color flag
@@ -3117,7 +3117,7 @@ there directly.
 
 Pass the destination column as an ID or a Basecamp column URL:
   basecamp cards wormholes create --to-column 1069480051 --in my-project
-  basecamp cards wormholes create --to-column https://3.basecamp.com/123/buckets/456/card_tables/columns/789
+  basecamp cards wormholes create --to-column https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789
 
 A card table holds at most four wormholes.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -3501,7 +3501,7 @@ func newCardsStepUpdateCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step update 789 "new title"
-  basecamp cards step update https://3.basecamp.com/123/buckets/456/card_tables/cards/steps/789 "new title"`,
+  basecamp cards step update https://3.basecamp.com/0000123/buckets/456/card_tables/cards/steps/789 "new title"`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no args
 			if len(args) == 0 {
@@ -3576,7 +3576,7 @@ func newCardsStepCompleteCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step complete 789 --in my-project
-  basecamp cards step complete https://3.basecamp.com/123/buckets/456/card_tables/cards/steps/789`,
+  basecamp cards step complete https://3.basecamp.com/0000123/buckets/456/card_tables/cards/steps/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -3616,7 +3616,7 @@ func newCardsStepUncompleteCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step uncomplete 789 --in my-project
-  basecamp cards step uncomplete https://3.basecamp.com/123/buckets/456/card_tables/cards/steps/789`,
+  basecamp cards step uncomplete https://3.basecamp.com/0000123/buckets/456/card_tables/cards/steps/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -3659,7 +3659,7 @@ func newCardsStepMoveCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step move 789 --card 456 --position 1 --in my-project
-  basecamp cards step move https://3.basecamp.com/123/buckets/456/card_tables/cards/steps/789 --card 456 --position 1`,
+  basecamp cards step move https://3.basecamp.com/0000123/buckets/456/card_tables/cards/steps/789 --card 456 --position 1`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no card flag
@@ -3724,7 +3724,7 @@ func newCardsStepDeleteCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step delete 789 --in my-project
-  basecamp cards step delete https://3.basecamp.com/123/buckets/456/card_tables/cards/steps/789`,
+  basecamp cards step delete https://3.basecamp.com/0000123/buckets/456/card_tables/cards/steps/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())

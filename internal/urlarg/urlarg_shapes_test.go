@@ -19,95 +19,95 @@ func TestEveryShapeTheParserTookBefore(t *testing.T) {
 		refused        basecamp.ResolveOutcome
 		acceptedBefore bool
 	}{
-		{input: "https://app.basecamp.com/0099999/buckets/123/card_tables/cards/789/edit", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "cards", RecordingID: "789"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/card_tables/cards/789/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "cards", RecordingID: "789"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/card_tables/cards/789/steps/5", refused: basecamp.ResolvedUnrecognized},
-		{input: "https://app.basecamp.com/0099999/buckets/123/card_tables/lists/222.json/?x=1#__recording_789", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "columns", RecordingID: "222", CommentID: "789"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/chats/789/lines/111/edit", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "lines", RecordingID: "111", CampfireID: "789"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/comments/789/compositions/edit", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "comments", RecordingID: "789"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/edit", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "project"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/card_tables/lists/222.json/?x=1#__recording_789", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "columns", RecordingID: "222", CommentID: "789"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/chats/789/lines/111/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "lines", RecordingID: "111", CampfireID: "789"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/comments/789/compositions/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "comments", RecordingID: "789"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "project"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/messages/789/boosts/5", refused: basecamp.ResolvedUnrecognized},
-		{input: "https://app.basecamp.com/0099999/buckets/123/questionnaires/111/questions/456", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "questions", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/questionnaires/111/questions/456", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "questions", RecordingID: "456"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/questions/111/answers/2", refused: basecamp.ResolvedUnrecognized},
 		{input: "https://app.basecamp.com/0099999/buckets/123/questions/111/answers/by/789", refused: basecamp.ResolvedUnrecognized},
-		{input: "https://app.basecamp.com/0099999/buckets/123/schedule_entries/456/occurrences/20261022/edit", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "schedule_entries", RecordingID: "456", OccurrenceDate: "20261022"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/schedule_entries/456/occurrences/20261022/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "schedule_entries", RecordingID: "456", OccurrenceDate: "20261022"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/schedule_entries/456/occurrences/20261022/status/trashed", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
-		{input: "https://app.basecamp.com/0099999/buckets/123/todolists/111/todos/456", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "todos", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/todolists/111/todos/456", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "todos", RecordingID: "456"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/todos//789", refused: basecamp.ResolvedInvalid, acceptedBefore: true},
 		{input: "https://app.basecamp.com/0099999/buckets/123/todos/789//edit?x=1#__recording_5", refused: basecamp.ResolvedInvalid, acceptedBefore: true},
-		{input: "https://app.basecamp.com/0099999/buckets/123/todos/789/dates/edit", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "todos", RecordingID: "789"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/todos/789/edit", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "todos", RecordingID: "789"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/todos/789/edit/?x=1#__recording_5", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "todos", RecordingID: "789", CommentID: "5"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/todos/789/dates/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "todos", RecordingID: "789"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/todos/789/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "todos", RecordingID: "789"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/todos/789/edit/?x=1#__recording_5", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "todos", RecordingID: "789", CommentID: "5"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/todos/789/unknown", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
-		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/download/12345.pdf", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/download/12345", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/download/12345/?x=1#y", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/download/Q3%20report.pdf", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/download/report2024.pdf", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/download/12345.pdf", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/download/12345", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/download/12345/?x=1#y", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/download/Q3%20report.pdf", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/download/report2024.pdf", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7.json", refused: basecamp.ResolvedUnrecognized},
 		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7.json/?x=1#__recording_5", refused: basecamp.ResolvedUnrecognized},
 		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7", refused: basecamp.ResolvedUnrecognized},
-		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7/download/12345", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7/download/222.json/?disposition=attachment", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7/download/a.pdf", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7/download/Q3%20report.pdf?disposition=attachment", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7/representations/eyJfcmFpbHMiOnt9fQ==--a1b2", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7/download/12345", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7/download/222.json/?disposition=attachment", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7/download/a.pdf", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7/download/Q3%20report.pdf?disposition=attachment", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/7/representations/eyJfcmFpbHMiOnt9fQ==--a1b2", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/uploads/456/versions/new", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
 		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111//documents/222?x=1#__recording_789", refused: basecamp.ResolvedInvalid, acceptedBefore: true},
 		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/children/222", refused: basecamp.ResolvedUnrecognized},
-		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/cloud_files/456", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "cloud_files", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/cloud_files/456", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "cloud_files", RecordingID: "456"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/%32%32%32", refused: basecamp.ResolvedUnrecognized},
 		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/+222", refused: basecamp.ResolvedUnrecognized},
 		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/222.html?x=1#y", refused: basecamp.ResolvedUnrecognized},
-		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/222.json", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "documents", RecordingID: "222"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/222.json", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "documents", RecordingID: "222"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/222.JSON", refused: basecamp.ResolvedUnrecognized},
-		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/222.json/?x=1#__recording_789", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "documents", RecordingID: "222", CommentID: "789"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/222.json#__recording_789", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "documents", RecordingID: "222", CommentID: "789"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/456", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "documents", RecordingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/456/edit", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "documents", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/222.json/?x=1#__recording_789", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "documents", RecordingID: "222", CommentID: "789"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/222.json#__recording_789", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "documents", RecordingID: "222", CommentID: "789"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/456", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "documents", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/456/edit", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "documents", RecordingID: "456"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/documents/new", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
-		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/google_documents/456", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "google_documents", RecordingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/uploads/456", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/vaults/222", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "vaults", RecordingID: "222"}},
-		{input: "http://3.basecamp.localhost:3001/0000123/circles/456@789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"}},
-		{input: "http://localhost:3000/0000123/buckets/456/todos/789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "todos", RecordingID: "789"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/google_documents/456", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "google_documents", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/uploads/456", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "uploads", RecordingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/vaults/222", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "vaults", RecordingID: "222"}},
+		{input: "http://3.basecamp.localhost:3001/0000123/circles/456@789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"}},
+		{input: "http://localhost:3000/0000123/buckets/456/todos/789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "todos", RecordingID: "789"}},
 		{input: "https://3.basecamp.com/0000123/buckets/456/card_tables/789/columns", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
-		{input: "https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "cards", RecordingID: "789"}},
-		{input: "https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "columns", RecordingID: "789"}},
-		{input: "https://3.basecamp.com/0000123/buckets/456/chats/789@111", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "111", CampfireID: "789"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "cards", RecordingID: "789"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "columns", RecordingID: "789"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/chats/789@111", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "111", CampfireID: "789"}},
 		{input: "https://3.basecamp.com/0000123/buckets/456/chats/789/lines", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
-		{input: "https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111?foo=bar", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "111", CampfireID: "789"}},
-		{input: "https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "111", CampfireID: "789"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111?foo=bar", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "111", CampfireID: "789"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "111", CampfireID: "789"}},
 		{input: "https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111junk", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
-		{input: "https://3.basecamp.com/0000123/buckets/456/inbox_forwards/789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "inbox_forwards", RecordingID: "789"}},
-		{input: "https://3.basecamp.com/0000123/buckets/456/messages/111#999", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "messages", RecordingID: "111"}},
-		{input: "https://3.basecamp.com/0000123/buckets/456/messages/222", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "messages", RecordingID: "222"}},
-		{input: "https://3.basecamp.com/0000123/buckets/456/messages/789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "messages", RecordingID: "789"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/inbox_forwards/789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "inbox_forwards", RecordingID: "789"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/messages/111#999", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "messages", RecordingID: "111"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/messages/222", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "messages", RecordingID: "222"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/messages/789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "messages", RecordingID: "789"}},
 		{input: "https://3.basecamp.com/0000123/buckets/456/questionnaires/999/questions", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
-		{input: "https://3.basecamp.com/0000123/buckets/456/schedule_entries/789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "schedule_entries", RecordingID: "789"}},
-		{input: "https://3.basecamp.com/0000123/buckets/456/schedule_entries/789/occurrences/20251229", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "schedule_entries", RecordingID: "789", OccurrenceDate: "20251229"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/schedule_entries/789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "schedule_entries", RecordingID: "789"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/schedule_entries/789/occurrences/20251229", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "schedule_entries", RecordingID: "789", OccurrenceDate: "20251229"}},
 		{input: "https://3.basecamp.com/0000123/buckets/456/todolists", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
-		{input: "https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "todos", RecordingID: "111", CommentID: "789"}},
-		{input: "https://3.basecamp.com/0000123/buckets/456/todos/789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "todos", RecordingID: "789"}},
-		{input: "https://3.basecamp.com/0000123/buckets/456/todos/789#__recording_999", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "todos", RecordingID: "789", CommentID: "999"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "todos", RecordingID: "111", CommentID: "789"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/todos/789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "todos", RecordingID: "789"}},
+		{input: "https://3.basecamp.com/0000123/buckets/456/todos/789#__recording_999", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "todos", RecordingID: "789", CommentID: "999"}},
 		{input: "https://3.basecamp.com/0000123/buckets/456/todosets/777/todolists", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
 		{input: "https://3.basecamp.com/0000123/circles", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
-		{input: "https://3.basecamp.com/0000123/circles/456", want: &Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"}},
-		{input: "https://3.basecamp.com/0000123/circles/456@789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"}},
+		{input: "https://3.basecamp.com/0000123/circles/456", want: &Parsed{AccountID: "0000123", Type: "circles", RecordingID: "456", PingID: "456"}},
+		{input: "https://3.basecamp.com/0000123/circles/456@789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"}},
 		{input: "https://3.basecamp.com/0000123/circles/people", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
-		{input: "https://3.basecamp.com/0000123/my/sidebar/circles/456", want: &Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"}},
-		{input: "https://3.basecamp.com/0000123/my/sidebar/circles/456@789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"}},
-		{input: "https://3.basecamp.com/0000123/projects/456", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "project"}},
-		{input: "https://3.basecamp.com/0099999/buckets/123/schedule_entries/789", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "schedule_entries", RecordingID: "789"}},
-		{input: "https://3.basecamp.com/0099999/buckets/123/schedule_entries/789/occurrences/20261022", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "schedule_entries", RecordingID: "789", OccurrenceDate: "20261022"}},
-		{input: "https://3.basecampapi.com/0000123/circles/456.json", want: &Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"}},
-		{input: "https://app.basecamp.com/0000123/circles/456", want: &Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"}},
-		{input: "https://app.basecamp.com/0000123/circles/456@789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"}},
-		{input: "https://app.basecamp.com/0000123/my/sidebar/circles/456", want: &Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"}},
-		{input: "https://app.basecamp.com/0000123/my/sidebar/circles/456@789", want: &Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"}},
-		{input: "https://app.basecamp.com/0099999/buckets/123", want: &Parsed{AccountID: "99999", ProjectID: "123", Type: "project"}},
+		{input: "https://3.basecamp.com/0000123/my/sidebar/circles/456", want: &Parsed{AccountID: "0000123", Type: "circles", RecordingID: "456", PingID: "456"}},
+		{input: "https://3.basecamp.com/0000123/my/sidebar/circles/456@789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"}},
+		{input: "https://3.basecamp.com/0000123/projects/456", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "project"}},
+		{input: "https://3.basecamp.com/0099999/buckets/123/schedule_entries/789", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "schedule_entries", RecordingID: "789"}},
+		{input: "https://3.basecamp.com/0099999/buckets/123/schedule_entries/789/occurrences/20261022", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "schedule_entries", RecordingID: "789", OccurrenceDate: "20261022"}},
+		{input: "https://3.basecampapi.com/0000123/circles/456.json", want: &Parsed{AccountID: "0000123", Type: "circles", RecordingID: "456", PingID: "456"}},
+		{input: "https://app.basecamp.com/0000123/circles/456", want: &Parsed{AccountID: "0000123", Type: "circles", RecordingID: "456", PingID: "456"}},
+		{input: "https://app.basecamp.com/0000123/circles/456@789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"}},
+		{input: "https://app.basecamp.com/0000123/my/sidebar/circles/456", want: &Parsed{AccountID: "0000123", Type: "circles", RecordingID: "456", PingID: "456"}},
+		{input: "https://app.basecamp.com/0000123/my/sidebar/circles/456@789", want: &Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"}},
+		{input: "https://app.basecamp.com/0099999/buckets/123", want: &Parsed{AccountID: "0099999", ProjectID: "123", Type: "project"}},
 		{input: "https://app.basecamp.com/0099999/buckets/123/vaults/111/children/222", refused: basecamp.ResolvedUnrecognized},
 		{input: "https://app.basecamp.com/0099999/embeds/BAh7abc", refused: basecamp.ResolvedUnrecognized},
-		{input: "https://app.basecamp.com/0099999/people/5/edit", want: &Parsed{AccountID: "99999", Type: "people", RecordingID: "5"}},
+		{input: "https://app.basecamp.com/0099999/people/5/edit", want: &Parsed{AccountID: "0099999", Type: "people", RecordingID: "5"}},
 		{input: "https://app.basecamp.com/0099999/people/5/out_of_office", refused: basecamp.ResolvedUnrecognized},
 		{input: "https://app.basecamp.com/0099999/projects/123/unknown", refused: basecamp.ResolvedUnrecognized, acceptedBefore: true},
 		{input: "https://app.basecamp.com/0099999/reports/todos/assigned/5", refused: basecamp.ResolvedUnrecognized},
@@ -247,13 +247,53 @@ func TestOnlyBasecampOriginsResolve(t *testing.T) {
 	}
 }
 
-// Resolve has no client, so a URL resolves as its own account's; the
-// commands that act on the configured account compare AccountID, which comes
-// without bc3's zero padding.
+// Links bc3 gives to one item that the resolver has no route for, and the
+// upload hosts' download and preview links, resolve to that item.
+func TestItemLinksBeyondTheRouteTable(t *testing.T) {
+	for u, want := range map[string]Parsed{
+		"https://app.basecamp.com/0000099/buckets/42/journal_entries/7":                            {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://app.basecamp.com/0000099/buckets/42/card_tables/wormholes/7":                      {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://app.basecamp.com/0000099/buckets/42/card_tables/wormholes/7/edit":                 {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://app.basecamp.com/0000099/buckets/42/todosets/7/hills/versions#__recording_8":      {AccountID: "0000099", ProjectID: "42", Type: "versions", RecordingID: "8"},
+		"https://storage.3.basecamp.com/0000099/buckets/42/uploads/7/download/report.pdf":          {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
+		"https://storage.app.basecamp.com/0000099/buckets/42/uploads/7/download/100%25.pdf":        {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
+		"https://preview.3.basecamp.com/0000099/buckets/42/uploads/7/versions/3/representations/x": {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
+	} {
+		p, err := Resolve(u)
+		if err != nil || p == nil {
+			t.Errorf("Resolve(%q) = %v, %v; want %+v", u, p, err, want)
+			continue
+		}
+		got := Parsed{AccountID: p.AccountID, ProjectID: p.ProjectID, Type: p.Type, RecordingID: p.RecordingID}
+		if got != want {
+			t.Errorf("Resolve(%q) = %+v; want %+v", u, got, want)
+		}
+	}
+	for _, u := range []string{
+		"https://storage.3.basecamp.com/0000099/buckets/42/todos/7",
+		"https://preview.app.basecamp.com/0000099/buckets/42/uploads/7",
+	} {
+		var refusal *RefusalError
+		if _, err := Resolve(u); !errors.As(err, &refusal) || refusal.Outcome != basecamp.ResolvedForeign {
+			t.Errorf("Resolve(%q) err = %v, want a foreign refusal", u, err)
+		}
+	}
+	// A URL that does not parse is still a URL, and is refused.
+	u := "https://app.basecamp.com/0000099/buckets/42/schedule_entries/7#%"
+	var refusal *RefusalError
+	if _, err := Resolve(u); !IsURL(u) || !errors.As(err, &refusal) || refusal.Outcome != basecamp.ResolvedInvalid {
+		t.Errorf("Resolve(%q) err = %v, want an invalid refusal", u, err)
+	}
+}
+
+// Resolve has no client, so a URL resolves as its own account's. AccountID is
+// the slug as the URL writes it, zero padding and all, since bc3 routes only a
+// slug of seven digits or more; commands compare it to the configured account
+// as a number.
 func TestAccountIsTheURLsOwn(t *testing.T) {
 	for u, want := range map[string]string{
 		"https://3.basecamp.com/2914079/buckets/1/todos/2": "2914079",
-		"https://3.basecamp.com/0099999/buckets/1/todos/2": "99999",
+		"https://3.basecamp.com/0099999/buckets/1/todos/2": "0099999",
 	} {
 		if p := Parse(u); p == nil || p.AccountID != want {
 			t.Errorf("Parse(%q) = %+v, want account %s", u, p, want)
@@ -319,6 +359,25 @@ func TestConfiguredBaseURLResolves(t *testing.T) {
 	if _, err := Resolve("https://3.staging.basecamp.example/1234567/buckets/1/todos/2"); err == nil {
 		t.Fatalf("an unconfigured host resolved")
 	}
+}
+
+// Local development hosts resolve, the IPv6 loopback among them, whatever
+// the configured base URL is, and production URLs still resolve beside them.
+func TestLocalHostsResolveUnderAnyConfiguredBase(t *testing.T) {
+	for _, base := range []string{"", "http://[::1]:3001", "http://localhost:3000", "https://3.staging.basecampapi.example"} {
+		TrustBaseURL(base)
+		for _, u := range []string{
+			"http://[::1]:3001/1234567/buckets/1/todos/2",
+			"http://localhost:3000/1234567/buckets/1/todos/2.json",
+			"http://3.basecamp.localhost:3000/1234567/buckets/1/todos/2",
+			"https://3.basecamp.com/1234567/buckets/1/todos/2",
+		} {
+			if p, err := Resolve(u); err != nil || p.RecordingID != "2" {
+				t.Errorf("base %q: Resolve(%q) = %+v, %v; want todo 2", base, u, p, err)
+			}
+		}
+	}
+	TrustBaseURL("")
 }
 
 // A server-returned URL is read by its path on any host.

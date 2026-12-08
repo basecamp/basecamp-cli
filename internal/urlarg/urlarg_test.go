@@ -38,7 +38,7 @@ func TestParse(t *testing.T) {
 			name:  "full todo URL",
 			input: "https://3.basecamp.com/0000123/buckets/456/todos/789",
 			want: &Parsed{
-				AccountID:   "123",
+				AccountID:   "0000123",
 				ProjectID:   "456",
 				Type:        "todos",
 				RecordingID: "789",
@@ -48,7 +48,7 @@ func TestParse(t *testing.T) {
 			name:  "message URL",
 			input: "https://3.basecamp.com/0000123/buckets/456/messages/789",
 			want: &Parsed{
-				AccountID:   "123",
+				AccountID:   "0000123",
 				ProjectID:   "456",
 				Type:        "messages",
 				RecordingID: "789",
@@ -58,7 +58,7 @@ func TestParse(t *testing.T) {
 			name:  "URL with comment fragment",
 			input: "https://3.basecamp.com/0000123/buckets/456/todos/789#__recording_999",
 			want: &Parsed{
-				AccountID:   "123",
+				AccountID:   "0000123",
 				ProjectID:   "456",
 				Type:        "todos",
 				RecordingID: "789",
@@ -69,7 +69,7 @@ func TestParse(t *testing.T) {
 			name:  "card URL",
 			input: "https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789",
 			want: &Parsed{
-				AccountID:   "123",
+				AccountID:   "0000123",
 				ProjectID:   "456",
 				Type:        "cards",
 				RecordingID: "789",
@@ -79,7 +79,7 @@ func TestParse(t *testing.T) {
 			name:  "column URL",
 			input: "https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789",
 			want: &Parsed{
-				AccountID:   "123",
+				AccountID:   "0000123",
 				ProjectID:   "456",
 				Type:        "columns",
 				RecordingID: "789",
@@ -89,7 +89,7 @@ func TestParse(t *testing.T) {
 			name:  "chat line URL (slash form)",
 			input: "https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111",
 			want: &Parsed{
-				AccountID:   "123",
+				AccountID:   "0000123",
 				ProjectID:   "456",
 				Type:        "lines",
 				RecordingID: "111",
@@ -100,7 +100,7 @@ func TestParse(t *testing.T) {
 			name:  "chat line URL (@ form)",
 			input: "https://3.basecamp.com/0000123/buckets/456/chats/789@111",
 			want: &Parsed{
-				AccountID:   "123",
+				AccountID:   "0000123",
 				ProjectID:   "456",
 				Type:        "lines",
 				RecordingID: "111",
@@ -111,7 +111,7 @@ func TestParse(t *testing.T) {
 			name:  "chat line URL with query string keeps clean line ID",
 			input: "https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111?foo=bar",
 			want: &Parsed{
-				AccountID:   "123",
+				AccountID:   "0000123",
 				ProjectID:   "456",
 				Type:        "lines",
 				RecordingID: "111",
@@ -129,7 +129,7 @@ func TestParse(t *testing.T) {
 			name:  "inbox forward URL",
 			input: "https://3.basecamp.com/0000123/buckets/456/inbox_forwards/789",
 			want: &Parsed{
-				AccountID:   "123",
+				AccountID:   "0000123",
 				ProjectID:   "456",
 				Type:        "inbox_forwards",
 				RecordingID: "789",
@@ -139,7 +139,7 @@ func TestParse(t *testing.T) {
 			name:  "schedule entry URL",
 			input: "https://3.basecamp.com/0000123/buckets/456/schedule_entries/789",
 			want: &Parsed{
-				AccountID:   "123",
+				AccountID:   "0000123",
 				ProjectID:   "456",
 				Type:        "schedule_entries",
 				RecordingID: "789",
@@ -149,7 +149,7 @@ func TestParse(t *testing.T) {
 			name:  "schedule entry occurrence URL extracts entry ID and date",
 			input: "https://3.basecamp.com/0000123/buckets/456/schedule_entries/789/occurrences/20251229",
 			want: &Parsed{
-				AccountID:      "123",
+				AccountID:      "0000123",
 				ProjectID:      "456",
 				Type:           "schedule_entries",
 				RecordingID:    "789",
@@ -181,7 +181,7 @@ func TestParse(t *testing.T) {
 			name:  "individual resource URL is not a collection",
 			input: "https://3.basecamp.com/0000123/buckets/456/todos/789",
 			want: &Parsed{
-				AccountID:   "123",
+				AccountID:   "0000123",
 				ProjectID:   "456",
 				Type:        "todos",
 				RecordingID: "789",
@@ -191,7 +191,7 @@ func TestParse(t *testing.T) {
 			name:  "project URL",
 			input: "https://3.basecamp.com/0000123/projects/456",
 			want: &Parsed{
-				AccountID: "123",
+				AccountID: "0000123",
 				ProjectID: "456",
 				Type:      "project",
 			},

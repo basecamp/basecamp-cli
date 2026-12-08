@@ -45,7 +45,7 @@ If no type specified, uses generic lookup.
 URLs with #__recording_ fragments resolve the referenced recording.
 
 You can also pass a Basecamp URL directly:
-  basecamp show https://3.basecamp.com/123/buckets/456/todos/789
+  basecamp show https://3.basecamp.com/0000123/buckets/456/todos/789
   basecamp show todo 789`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -92,10 +92,12 @@ You can also pass a Basecamp URL directly:
 					return output.ErrUsage("Expected a trusted Basecamp URL")
 				}
 				if parsed.AccountID != "" {
-					if app.Config.AccountID != "" && !accountIDsEqual(parsed.AccountID, app.Config.AccountID) {
+					switch {
+					case app.Config.AccountID == "":
+						app.Config.AccountID = parsed.AccountID
+					case !accountIDsEqual(parsed.AccountID, app.Config.AccountID):
 						return output.ErrUsage("URL account does not match the configured account")
 					}
-					app.Config.AccountID = parsed.AccountID
 				}
 				if parsed.PingID != "" && parsed.Type == "circles" {
 					return showPingURL(cmd, app, parsed)

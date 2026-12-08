@@ -957,8 +957,8 @@ func TestThreadAdoptsURLAccountWhenUnconfigured(t *testing.T) {
 	require.NotEmpty(t, reqs)
 	targetedURLAccount := false
 	for _, p := range reqs {
-		assert.Contains(t, p, "/77777/", "every request must target the URL's account")
-		if strings.Contains(p, "/77777/") {
+		assert.Contains(t, p, "/0077777/", "every request must target the URL's account")
+		if strings.Contains(p, "/0077777/") {
 			targetedURLAccount = true
 		}
 	}
@@ -970,14 +970,14 @@ func TestThreadAdoptsURLAccountWhenUnconfigured(t *testing.T) {
 	// The reply contract stays runnable in a fresh process: reply_target names
 	// the adopted account, and the reply breadcrumb spells out --account.
 	replyTarget := env.Data["reply_target"].(map[string]any)
-	assert.Equal(t, "77777", replyTarget["account_id"])
+	assert.Equal(t, "0077777", replyTarget["account_id"])
 	var replyCmd string
 	for _, b := range env.Breadcrumbs {
 		if b.Action == "reply" {
 			replyCmd = b.Cmd
 		}
 	}
-	assert.Contains(t, replyCmd, "--account 77777")
+	assert.Contains(t, replyCmd, "--account 0077777")
 }
 
 func TestThreadRejectsZeroFocusComment(t *testing.T) {

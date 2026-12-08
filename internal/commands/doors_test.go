@@ -336,17 +336,17 @@ func TestDoorsURLSuppliesTheAccount(t *testing.T) {
 	for _, action := range [][]string{{"show"}, {"update", "--title", "X"}, {"delete"}} {
 		t.Run(action[0], func(t *testing.T) {
 			app, transport := setupRecordingTestApp(t,
-				stubRoute{method: http.MethodGet, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
-				stubRoute{method: http.MethodPut, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
-				stubRoute{method: http.MethodDelete, path: "/99999/dock/doors/456.json", status: http.StatusNoContent},
+				stubRoute{method: http.MethodGet, path: "/0099999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
+				stubRoute{method: http.MethodPut, path: "/0099999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
+				stubRoute{method: http.MethodDelete, path: "/0099999/dock/doors/456.json", status: http.StatusNoContent},
 				projectsRoute(),
 			)
 			app.Config.AccountID = ""
 			args := append([]string{action[0], "https://3.basecamp.com/0099999/buckets/123/dock/doors/456"}, action[1:]...)
 
 			require.NoError(t, executeRecordingCommand(NewDoorsCmd(), app, args...))
-			assert.Equal(t, "99999", app.Config.AccountID)
-			assert.Equal(t, "/99999/dock/doors/456.json", transport.last(t).Path)
+			assert.Equal(t, "0099999", app.Config.AccountID)
+			assert.Equal(t, "/0099999/dock/doors/456.json", transport.last(t).Path)
 		})
 	}
 }
@@ -363,12 +363,13 @@ func TestDoorsFollowUpsCarryTheProfileAndAccount(t *testing.T) {
 	}{
 		"account from config":       {arg: "456", inherit: true, followUp: "basecamp doors delete 456"},
 		"profile, config account":   {arg: "456", profile: "staging", inherit: true, followUp: "basecamp doors delete 456 --profile staging"},
-		"profile, account from URL": {arg: doorURL, profile: "staging", followUp: "basecamp doors delete 456 --in 123 --profile staging --account 99999"},
+		"profile, account from URL": {arg: doorURL, profile: "staging", followUp: "basecamp doors delete 456 --in 123 --profile staging --account 0099999"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			app, _ := setupRecordingTestApp(t, projectsRoute(),
-				stubRoute{method: http.MethodGet, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON})
+				stubRoute{method: http.MethodGet, path: "/99999/dock/doors/456.json", status: http.StatusOK, body: doorJSON},
+				stubRoute{method: http.MethodGet, path: "/0099999/dock/doors/456.json", status: http.StatusOK, body: doorJSON})
 			app.Config.ActiveProfile = c.profile
 			app.Config.Sources = map[string]string{}
 			if !c.inherit {

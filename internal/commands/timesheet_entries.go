@@ -62,7 +62,7 @@ func newTimesheetEntryShowCmd() *cobra.Command {
 time is for, and the item it is logged against.
 
   basecamp timesheet entry show 1069480283
-  basecamp timesheet entry show https://3.basecamp.com/123/projects/456/timesheet/entries/1069480283`,
+  basecamp timesheet entry show https://3.basecamp.com/0000123/projects/456/timesheet/entries/1069480283`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			entryID, urlAccountID, err := timesheetEntryIDArg(args[0])
@@ -112,7 +112,7 @@ email or "me"; it defaults to you, and must be a non-client member of the
 project.
 
   basecamp timesheet entry create 789 --hours 1.5
-  basecamp timesheet entry create https://3.basecamp.com/123/buckets/456/todos/789 --hours 0:45 --date yesterday --description "Review"`,
+  basecamp timesheet entry create https://3.basecamp.com/0000123/buckets/456/todos/789 --hours 0:45 --date yesterday --description "Review"`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			recordingID, urlAccountID, err := timesheetRecordingIDArg(args[0])
@@ -376,7 +376,7 @@ func timesheetRecordingIDArg(arg string) (id int64, urlAccountID string, err err
 		// fragment: a comment's #__recording_<id> cannot hold time.
 		var parsed *urlarg.Parsed
 		if u := pastedURL(raw); u != nil {
-			parsed = urlarg.Parse(u.Scheme + "://" + u.Host + u.Path)
+			parsed = urlarg.Parse(u.Scheme + "://" + u.Host + u.EscapedPath())
 		}
 		switch {
 		case parsed == nil || parsed.RecordingID == "" ||
@@ -445,8 +445,7 @@ func timesheetURLAccount(app *appctx.App, arg, urlAccountID string) error {
 	switch {
 	case urlAccountID == "":
 	case app.Config.AccountID == "":
-		// bc3 pads a short account id in its URLs; the id is the number.
-		app.Config.AccountID = strings.TrimLeft(urlAccountID, "0")
+		app.Config.AccountID = urlAccountID
 	case !accountIDsEqual(urlAccountID, app.Config.AccountID):
 		return output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", urlAccountID, app.Config.AccountID))
 	}

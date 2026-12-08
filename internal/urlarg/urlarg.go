@@ -37,8 +37,9 @@ type rewrite struct {
 //     even when it is the latest (a download's filename, which may be all
 //     digits, goes with them);
 //   - card_tables/lists/{id}, bc3's other name for a card table's column;
-//   - inbox_replies/{id}, where bc3 shows a forward's reply without naming the
-//     forward; the resolver has no such route, so it is read as the recording;
+//   - inbox_replies/{id} (a forward's reply, without its forward),
+//     journal_entries/{id} and card_tables/wormholes/{id}, items bc3 links to
+//     that the resolver has no read for, so each is read as the recording;
 //   - buckets/{id}, a project's bucket, which is the project.
 var rewrites = []rewrite{
 	{regexp.MustCompile(`(/\d+)(?:/[a-z_]+)?/edit$`), "${1}"},
@@ -49,7 +50,7 @@ var rewrites = []rewrite{
 	{regexp.MustCompile(`(/uploads/\d+)(?:/versions/\d+)?/download/.+$`), "${1}"},
 	{regexp.MustCompile(`(/uploads/\d+)/versions/\d+/representations/[^/]+$`), "${1}"},
 	{regexp.MustCompile(`(/card_tables)/lists(/\d+(?:\.json)?)$`), "${1}/columns${2}"},
-	{regexp.MustCompile(`/inbox_replies(/\d+(?:\.json)?)$`), "/recordings${1}"},
+	{regexp.MustCompile(`/(?:inbox_replies|journal_entries|card_tables/wormholes)(/\d+(?:\.json)?)$`), "/recordings${1}"},
 	{regexp.MustCompile(`^(/\d+)/buckets(/\d+)$`), "${1}/projects${2}"},
 }
 
@@ -72,7 +73,7 @@ var resolver = basecamp.NewClient(&basecamp.Config{BaseURL: "https://3.basecampa
 
 // Parsed represents components extracted from a Basecamp URL.
 type Parsed struct {
-	AccountID      string // the URL's account, without bc3's zero padding
+	AccountID      string // the URL's account slug, as bc3 writes it: at least seven digits, zero-padded
 	ProjectID      string // BucketID in Basecamp terminology
 	Type           string // e.g., "todos", "messages", "cards"
 	RecordingID    string
@@ -114,9 +115,13 @@ func (e *RefusalError) Hint() string {
 // it names a Basecamp item is Resolve's question; a URL that does not is
 // refused there, not read as an ID or a name.
 func IsURL(input string) bool {
-	u, err := url.Parse(input)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+	return urlRe.MatchString(input)
 }
+
+// urlRe is an absolute http or https URL: a scheme and the start of a host.
+// It is read before the URL is parsed, so one that does not parse (a stray
+// % in its fragment) is still a URL, and Resolve refuses it.
+var urlRe = regexp.MustCompile(`(?i)^https?://[^/?#\s]`)
 
 // Resolve reads a URL through the SDK's resolver. It returns nil and no error
 // for input that is not a URL, and a *RefusalError for a URL that names no single
@@ -138,24 +143,34 @@ func ResolveServerURL(input string) (*Parsed, error) {
 	return resolve(input, true)
 }
 
-// configuredOrigin is the configured base URL's origin, which TrustBaseURL
+// configuredHost is the configured base URL's host name, which TrustBaseURL
 // sets once the configuration is loaded.
-var configuredOrigin atomic.Value // string
+var configuredHost atomic.Value // string
 
-// TrustBaseURL makes the configured API base URL's origin resolve as
-// Basecamp, as hostutil.IsTrustedBasecampHost trusts it: a staging or beta
-// API host. An unparsable or empty base URL trusts nothing more.
+// TrustBaseURL makes URLs on the configured API base URL's host resolve as
+// Basecamp's, as hostutil.IsTrustedBasecampHost trusts that host: a staging or
+// beta API host. An unparsable or empty base URL trusts nothing more.
 func TrustBaseURL(baseURL string) {
-	origin := ""
-	if u, err := url.Parse(baseURL); err == nil && u.Scheme != "" && u.Host != "" {
-		origin = strings.ToLower(u.Scheme + "://" + u.Host)
+	host := ""
+	if u, err := url.Parse(baseURL); err == nil {
+		host = strings.ToLower(u.Hostname())
 	}
-	configuredOrigin.Store(origin)
+	configuredHost.Store(host)
 }
+
+// stand-in is the origin a URL on a host the CLI trusts beyond the
+// production family is resolved under. The resolver reads only the path once
+// it accepts an origin, so the answer is the same; and a host it cannot take
+// as an origin (an IPv6 literal such as [::1], plain http on a development
+// host) still resolves.
+const standIn = "https://3.basecamp.com"
 
 func resolve(input string, trustOwnOrigin bool) (*Parsed, error) {
 	if !IsURL(input) {
 		return nil, nil
+	}
+	if _, err := url.Parse(input); err != nil {
+		return nil, &RefusalError{URL: input, Outcome: basecamp.ResolvedInvalid}
 	}
 	raw, circlesAt := rewritePath(input)
 	account := "0"
@@ -164,14 +179,17 @@ func resolve(input string, trustOwnOrigin bool) (*Parsed, error) {
 			account = m[1]
 		}
 	}
-	var opts []basecamp.ResolveOption
-	if u, err := url.Parse(raw); err == nil && (trustOwnOrigin || hostutil.IsLocalhost(strings.ToLower(u.Host))) {
-		opts = append(opts, basecamp.WithOrigins(u.Scheme+"://"+u.Host))
+	// Trust is judged on the URL as given: an upload host's download link is
+	// trusted by its path, which the rewrites shorten.
+	if u, err := url.Parse(input); err == nil && trustedBeyondFamily(u, trustOwnOrigin) {
+		authority := raw[strings.Index(raw, "://")+len("://"):]
+		if i := strings.IndexAny(authority, "/?#"); i != -1 {
+			raw = standIn + authority[i:]
+		} else {
+			raw = standIn
+		}
 	}
-	if origin, _ := configuredOrigin.Load().(string); origin != "" {
-		opts = append(opts, basecamp.WithOrigins(origin))
-	}
-	res, err := resolver.ForAccount(account).ResolveURL(raw, opts...)
+	res, err := resolver.ForAccount(account).ResolveURL(raw)
 	if err != nil {
 		return nil, &RefusalError{URL: input, Outcome: basecamp.ResolvedForeign}
 	}
@@ -192,6 +210,32 @@ func Parse(input string) *Parsed {
 	return p
 }
 
+// trustedBeyondFamily reports whether a URL's host is one the CLI trusts
+// beyond the production family: localhost, the configured host, or, for a URL
+// the server returned, any host.
+func trustedBeyondFamily(u *url.URL, trustOwnOrigin bool) bool {
+	if !strings.HasPrefix(strings.ToLower(u.Scheme), "http") || u.Host == "" {
+		return false
+	}
+	configured, _ := configuredHost.Load().(string)
+	host := strings.ToLower(u.Hostname())
+	return trustOwnOrigin || hostutil.IsLocalhost(strings.ToLower(u.Host)) ||
+		(configured != "" && host == configured) ||
+		(uploadHosts[host] && uploadLinkRe.MatchString(u.EscapedPath()))
+}
+
+// uploadHosts serve an upload's download and preview links, which name the
+// upload (see rewrites); only those links resolve on them.
+var uploadHosts = map[string]bool{
+	"storage.3.basecamp.com":   true,
+	"storage.app.basecamp.com": true,
+	"preview.3.basecamp.com":   true,
+	"preview.app.basecamp.com": true,
+}
+
+// uploadLinkRe is an upload's download or preview link.
+var uploadLinkRe = regexp.MustCompile(`^/\d+/buckets/\d+/uploads/\d+/(?:versions/\d+/)?(?:download|representations)/`)
+
 // rewritePath applies the rewrites to the URL's path, drops one trailing
 // slash (Rails routes /todos/1/ as /todos/1), and reports whether the path is
 // the Ping-line form.
@@ -204,6 +248,13 @@ func rewritePath(input string) (string, bool) {
 	rewritten := strings.TrimSuffix(path, "/")
 	for _, rw := range rewrites {
 		rewritten = rw.re.ReplaceAllString(rewritten, rw.repl)
+	}
+	// A hill chart's progress updates link to one update as
+	// hills/versions#__recording_{id}; the fragment names the update.
+	permalink := false
+	if m := recordingFragmentRe.FindStringSubmatch(u.EscapedFragment()); m != nil && strings.HasSuffix(rewritten, "/hills/versions") {
+		rewritten += "/" + m[1]
+		permalink = true
 	}
 	circlesAt := circlesAtRe.MatchString(rewritten)
 	if rewritten == path {
@@ -219,8 +270,15 @@ func rewritePath(input string) (string, bool) {
 	if i := strings.IndexAny(input[start:], "?#"); i != -1 {
 		end = start + i
 	}
-	return input[:start] + rewritten + input[end:], circlesAt
+	rest := input[end:]
+	if permalink {
+		rest, _, _ = strings.Cut(rest, "#")
+	}
+	return input[:start] + rewritten + rest, circlesAt
 }
+
+// recordingFragmentRe is the fragment bc3 links a recording by.
+var recordingFragmentRe = regexp.MustCompile(`^__recording_(\d+)$`)
 
 // kindTypes maps each resource kind to the Type the commands branch on: the
 // path segment that names it, as the previous parser reported it.
@@ -286,7 +344,7 @@ func fromRef(res basecamp.ResolvedURL, circlesAt bool) (*Parsed, bool) {
 	if !ok {
 		return nil, false
 	}
-	p := &Parsed{AccountID: strings.TrimLeft(res.AccountID, "0"), Type: typ}
+	p := &Parsed{AccountID: res.AccountID, Type: typ}
 	if ref.BucketID != nil {
 		p.ProjectID = id(*ref.BucketID)
 	}

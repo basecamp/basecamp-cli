@@ -311,7 +311,7 @@ func newCommentsShowCmd() *cobra.Command {
 
 You can pass either a comment ID or a Basecamp URL:
   basecamp comments show 789
-  basecamp comments show https://3.basecamp.com/123/buckets/456/todos/111#__recording_789`,
+  basecamp comments show https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>")
@@ -652,7 +652,7 @@ func resolveCommentTrigger(cmd *cobra.Command, app *appctx.App, arg string) (int
 		switch {
 		case app.Config.AccountID == "":
 			app.Config.AccountID = urlAccountID
-		case urlAccountID != app.Config.AccountID:
+		case !accountIDsEqual(urlAccountID, app.Config.AccountID):
 			return 0, output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", urlAccountID, app.Config.AccountID))
 		}
 	}
@@ -997,7 +997,7 @@ func newCommentsUpdateCmd() *cobra.Command {
 
 You can pass either a comment ID or a Basecamp URL:
   basecamp comments update 789 "new text"
-  basecamp comments update https://3.basecamp.com/123/buckets/456/todos/111#__recording_789 "new text"
+  basecamp comments update https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789 "new text"
 
 Use - as the content argument to read the updated content from stdin:
   basecamp comments update 789 - < body.md
@@ -1103,7 +1103,7 @@ The first argument is the item ID or URL to comment on.
 Comma-separated IDs add the same comment to multiple items:
   basecamp comments create 789 "Looks good!"
   basecamp comments create 789,012,345 "Looks good!"
-  basecamp comments create https://3.basecamp.com/123/buckets/456/todos/789 "Looks good!"
+  basecamp comments create https://3.basecamp.com/0000123/buckets/456/todos/789 "Looks good!"
 
 Content can be piped from stdin by passing - as the content argument:
   printf 'Looks good!' | basecamp comments create 789 -

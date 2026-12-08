@@ -43,7 +43,7 @@ func newSubscriptionsShowCmd() *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp subscriptions show 789
-  basecamp subscriptions show https://3.basecamp.com/123/buckets/456/recordings/789`,
+  basecamp subscriptions show https://3.basecamp.com/0000123/buckets/456/recordings/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runSubscriptionsShow(cmd, args[0])
@@ -104,7 +104,7 @@ func newSubscriptionsSubscribeCmd() *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp subscriptions subscribe 789
-  basecamp subscriptions subscribe https://3.basecamp.com/123/buckets/456/recordings/789`,
+  basecamp subscriptions subscribe https://3.basecamp.com/0000123/buckets/456/recordings/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -156,7 +156,7 @@ func newSubscriptionsUnsubscribeCmd() *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp subscriptions unsubscribe 789
-  basecamp subscriptions unsubscribe https://3.basecamp.com/123/buckets/456/recordings/789`,
+  basecamp subscriptions unsubscribe https://3.basecamp.com/0000123/buckets/456/recordings/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -208,7 +208,7 @@ func newSubscriptionsAddCmd() *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp subscriptions add 789 --people 1,2,3
-  basecamp subscriptions add https://3.basecamp.com/123/buckets/456/recordings/789 --people 1,2,3`,
+  basecamp subscriptions add https://3.basecamp.com/0000123/buckets/456/recordings/789 --people 1,2,3`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runSubscriptionsUpdate(cmd, args, peopleIDs, "add")
@@ -230,7 +230,7 @@ func newSubscriptionsRemoveCmd() *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp subscriptions remove 789 --people 1,2,3
-  basecamp subscriptions remove https://3.basecamp.com/123/buckets/456/recordings/789 --people 1,2,3`,
+  basecamp subscriptions remove https://3.basecamp.com/0000123/buckets/456/recordings/789 --people 1,2,3`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runSubscriptionsUpdate(cmd, args, peopleIDs, "remove")

@@ -1055,7 +1055,7 @@ func newTodosShowCmd() *cobra.Command {
 
 You can pass either a todo ID or a Basecamp URL:
   basecamp todos show 789
-  basecamp todos show https://3.basecamp.com/123/buckets/456/todos/789`,
+  basecamp todos show https://3.basecamp.com/0000123/buckets/456/todos/789`,
 		Args: cobra.ExactArgs(1),
 	}
 
@@ -1463,7 +1463,7 @@ You can pass either a todo ID or a Basecamp URL:
   basecamp todos update 789 "New title"
   basecamp todos update 789 --title "New title"
   basecamp todos update 789 --due "next friday"
-  basecamp todos update https://3.basecamp.com/123/buckets/456/todos/789 --description "Details"
+  basecamp todos update https://3.basecamp.com/0000123/buckets/456/todos/789 --description "Details"
 
 Clear a field by passing its --no- flag or an empty value:
   basecamp todos update 789 --no-due
@@ -1707,7 +1707,7 @@ You can pass todo IDs, Basecamp URLs, or comma-separated IDs:
   basecamp todos complete 789
   basecamp todos complete 789 012 345
   basecamp todos complete 789,012,345
-  basecamp todos complete https://3.basecamp.com/123/buckets/456/todos/789`,
+  basecamp todos complete https://3.basecamp.com/0000123/buckets/456/todos/789`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>...")
@@ -1823,7 +1823,7 @@ You can pass todo IDs, Basecamp URLs, or comma-separated IDs:
   basecamp todos uncomplete 789
   basecamp todos uncomplete 789 012 345
   basecamp todos uncomplete 789,012,345
-  basecamp todos uncomplete https://3.basecamp.com/123/buckets/456/todos/789`,
+  basecamp todos uncomplete https://3.basecamp.com/0000123/buckets/456/todos/789`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>...")
@@ -2244,7 +2244,7 @@ Move to another project with --to-project and --to-list. Each to-do gets a
 new ID there; the command waits for Basecamp and prints the moved to-dos:
   basecamp todos move 789 --to-project "Marketing" --to-list "Launch"
   basecamp todos move 789 790 791 --to-project "Marketing" --to-list "Launch"
-  basecamp todos move 789 --to-list https://3.basecamp.com/123/buckets/456/todolists/321
+  basecamp todos move 789 --to-list https://3.basecamp.com/0000123/buckets/456/todolists/321
 
 Reorder within its list, or move to another list in the same project and keep
 its ID, with --to (1 = top) and --list:
@@ -2422,7 +2422,7 @@ With no destination, each copy goes into the list its to-do is in:
   basecamp todos copy 789
   basecamp todos copy 789 --to-project "Marketing" --to-list "Launch"
   basecamp todos copy 789 790 791 --to-list 1069479999 --include-comments
-  basecamp todos copy 789 --to-list https://3.basecamp.com/123/buckets/456/todolists/321
+  basecamp todos copy 789 --to-list https://3.basecamp.com/0000123/buckets/456/todolists/321
 
 Basecamp makes each copy in the background; the command waits for it and
 shows the new to-dos.`,

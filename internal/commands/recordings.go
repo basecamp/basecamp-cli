@@ -272,7 +272,7 @@ func newRecordingsTrashCmd() *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp recordings trash 789
-  basecamp recordings trash https://3.basecamp.com/123/buckets/456/recordings/789
+  basecamp recordings trash https://3.basecamp.com/0000123/buckets/456/recordings/789
 
 A comment's URL (…#__recording_<id>) trashes that comment.`,
 		Args: cobra.ExactArgs(1),
@@ -293,7 +293,7 @@ func newRecordingsArchiveCmd() *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp recordings archive 789
-  basecamp recordings archive https://3.basecamp.com/123/buckets/456/recordings/789
+  basecamp recordings archive https://3.basecamp.com/0000123/buckets/456/recordings/789
 
 A comment's URL (…#__recording_<id>) archives that comment.`,
 		Args: cobra.ExactArgs(1),
@@ -314,7 +314,7 @@ func newRecordingsRestoreCmd() *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp recordings restore 789
-  basecamp recordings restore https://3.basecamp.com/123/buckets/456/recordings/789
+  basecamp recordings restore https://3.basecamp.com/0000123/buckets/456/recordings/789
 
 A comment's URL (…#__recording_<id>) restores that comment.`,
 		Args: cobra.ExactArgs(1),
@@ -410,7 +410,7 @@ func newRecordingsVisibilityCmd() *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp recordings visibility 789 --visible
-  basecamp recordings visibility https://3.basecamp.com/123/buckets/456/recordings/789 --visible`,
+  basecamp recordings visibility https://3.basecamp.com/0000123/buckets/456/recordings/789 --visible`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())

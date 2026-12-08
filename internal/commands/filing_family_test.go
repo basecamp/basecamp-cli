@@ -288,7 +288,7 @@ func TestFilingTargetURLFromAnotherAccountIsRefused(t *testing.T) {
 	transport := dockTransport(``)
 	_, err := resolveTestTarget(t, transport, "", "https://3.basecamp.com/0011111/buckets/999/message_boards/900")
 	e := output.AsError(err)
-	assert.Contains(t, e.Message, "URL is for account 11111")
+	assert.Contains(t, e.Message, "URL is for account 0011111")
 }
 
 func TestFilingTargetByIDAloneReadsTheContainer(t *testing.T) {

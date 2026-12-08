@@ -403,20 +403,20 @@ func TestCommentsShowAdoptsURLAccountWhenUnconfigured(t *testing.T) {
 
 	reqs := transport.getRequests()
 	require.Len(t, reqs, 1, "one Get, no extra calls")
-	assert.Contains(t, reqs[0], "/77777/", "the fetch must target the URL's account")
+	assert.Contains(t, reqs[0], "/0077777/", "the fetch must target the URL's account")
 
 	// The reply contract stays runnable in a fresh process: reply_target names
 	// the adopted account, and the reply breadcrumb spells out --account.
 	var env threadEnvelope
 	require.NoError(t, json.Unmarshal([]byte(stdout), &env))
-	assert.Equal(t, "77777", env.Data["reply_target"].(map[string]any)["account_id"])
+	assert.Equal(t, "0077777", env.Data["reply_target"].(map[string]any)["account_id"])
 	var replyCmd string
 	for _, b := range env.Breadcrumbs {
 		if b.Action == "reply" {
 			replyCmd = b.Cmd
 		}
 	}
-	assert.Contains(t, replyCmd, "--account 77777")
+	assert.Contains(t, replyCmd, "--account 0077777")
 }
 
 func TestCommentsShowRejectsZeroComment(t *testing.T) {

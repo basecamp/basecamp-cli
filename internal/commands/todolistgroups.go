@@ -354,7 +354,7 @@ in any project as the web's Move… does; it stays a group there. Or reorder it
 within its list (1 = top).
 
   basecamp todolistgroups move 456 --to-project "Marketing" --to-list "Launch"
-  basecamp todolistgroups move 456 --to-list https://3.basecamp.com/1/buckets/2/todolists/321
+  basecamp todolistgroups move 456 --to-list https://3.basecamp.com/0000001/buckets/2/todolists/321
   basecamp todolistgroups position 456 --position 1
 
 Given a top-level to-do list instead, it moves the list into a project's

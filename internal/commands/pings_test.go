@@ -678,7 +678,7 @@ func TestPingsTargetKeepsTheURLAccountForTheResolvedOne(t *testing.T) {
 	app.Config.AccountID = "99999" // what ensureAccount settles on
 	_, err = resolvePing(context.Background(), app, target, pingLookupOnly)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "URL account 11111 does not match the configured account 99999")
+	assert.Contains(t, err.Error(), "URL account 0011111 does not match the configured account 99999")
 	assert.Empty(t, f.requests)
 }
 

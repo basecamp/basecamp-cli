@@ -16,47 +16,47 @@ func TestParsePingURLs(t *testing.T) {
 		{
 			name:  "app host ping",
 			input: "https://app.basecamp.com/0000123/circles/456",
-			want:  Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"},
+			want:  Parsed{AccountID: "0000123", Type: "circles", RecordingID: "456", PingID: "456"},
 		},
 		{
 			name:  "web host ping",
 			input: "https://3.basecamp.com/0000123/circles/456",
-			want:  Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"},
+			want:  Parsed{AccountID: "0000123", Type: "circles", RecordingID: "456", PingID: "456"},
 		},
 		{
 			name:  "api host ping json",
 			input: "https://3.basecampapi.com/0000123/circles/456.json",
-			want:  Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"},
+			want:  Parsed{AccountID: "0000123", Type: "circles", RecordingID: "456", PingID: "456"},
 		},
 		{
 			name:  "app host ping line",
 			input: "https://app.basecamp.com/0000123/circles/456@789",
-			want:  Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
+			want:  Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
 		},
 		{
 			name:  "local dev ping line",
 			input: "http://3.basecamp.localhost:3001/0000123/circles/456@789",
-			want:  Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
+			want:  Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
 		},
 		{
 			name:  "app host sidebar ping",
 			input: "https://app.basecamp.com/0000123/my/sidebar/circles/456",
-			want:  Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"},
+			want:  Parsed{AccountID: "0000123", Type: "circles", RecordingID: "456", PingID: "456"},
 		},
 		{
 			name:  "web host sidebar ping",
 			input: "https://3.basecamp.com/0000123/my/sidebar/circles/456",
-			want:  Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"},
+			want:  Parsed{AccountID: "0000123", Type: "circles", RecordingID: "456", PingID: "456"},
 		},
 		{
 			name:  "app host sidebar ping line",
 			input: "https://app.basecamp.com/0000123/my/sidebar/circles/456@789",
-			want:  Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
+			want:  Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
 		},
 		{
 			name:  "web host sidebar ping line",
 			input: "https://3.basecamp.com/0000123/my/sidebar/circles/456@789",
-			want:  Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
+			want:  Parsed{AccountID: "0000123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
 		},
 	}
 	for _, tt := range tests {

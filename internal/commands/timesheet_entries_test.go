@@ -316,7 +316,7 @@ func TestTimesheetEntryAcceptsAZeroPaddedAccountInAURL(t *testing.T) {
 // whatever account the next run resolves.
 func TestTimesheetEntryBreadcrumbsCarryAnAccountAdoptedFromTheURL(t *testing.T) {
 	app, _, out := setupPersonalFeedApp(t,
-		stubRoute{method: http.MethodGet, path: timesheetEntryPath(1069480283), status: http.StatusOK, body: timesheetEntryFixture})
+		stubRoute{method: http.MethodGet, path: urlAccountPath(timesheetEntryPath(1069480283)), status: http.StatusOK, body: timesheetEntryFixture})
 	app.Config.AccountID = ""
 	app.Flags.Hints = true
 	require.NoError(t, executeRecordingCommand(NewTimesheetCmd(), app, "entry", "show",
@@ -333,7 +333,7 @@ func TestTimesheetEntryBreadcrumbsCarryAnAccountAdoptedFromTheURL(t *testing.T) 
 	for _, b := range envelope.Breadcrumbs {
 		got[b.Action] = b.Cmd
 	}
-	assert.Equal(t, "basecamp timesheet entry update 1069480283 --hours <hours> --account 99999", got["update"])
-	assert.Equal(t, "basecamp timesheet entry delete 1069480283 --account 99999 --force", got["delete"])
-	assert.Equal(t, "basecamp timesheet item 789 --account 99999", got["item"])
+	assert.Equal(t, "basecamp timesheet entry update 1069480283 --hours <hours> --account 0099999", got["update"])
+	assert.Equal(t, "basecamp timesheet entry delete 1069480283 --account 0099999 --force", got["delete"])
+	assert.Equal(t, "basecamp timesheet item 789 --account 0099999", got["item"])
 }

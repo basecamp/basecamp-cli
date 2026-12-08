@@ -72,7 +72,7 @@ func newSubtasksListCmd() *cobra.Command {
 		Long: `List the subtasks of a to-do or a card, in position order.
 
   basecamp subtasks list 123
-  basecamp subtasks list https://3.basecamp.com/123/buckets/456/todos/789 --all`,
+  basecamp subtasks list https://3.basecamp.com/0000123/buckets/456/todos/789 --all`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<todo-or-card-id|url>")
@@ -160,7 +160,7 @@ func newSubtasksShowCmd() *cobra.Command {
 		Long: `Show one subtask: its title, completion, due date, assignees, and parent.
 
   basecamp subtasks show 456
-  basecamp subtasks show https://3.basecamp.com/123/buckets/456/todos/789#__recording_1011`,
+  basecamp subtasks show https://3.basecamp.com/0000123/buckets/456/todos/789#__recording_1011`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			subtaskID, err := subtaskIDArg(args[0])

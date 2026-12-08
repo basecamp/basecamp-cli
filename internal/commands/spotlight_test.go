@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -113,6 +114,12 @@ func TestSpotlightRefusesANonRecordingArgument(t *testing.T) {
 	}
 }
 
+// urlAccountPath is a stub path in the account the test URLs name,
+// 0099999: an account adopted from a URL is its slug as written.
+func urlAccountPath(path string) string {
+	return strings.Replace(path, "/99999/", "/0099999/", 1)
+}
+
 // With no account configured, the URL's account is the one acted on, and the
 // follow-ups carry it so they run in a fresh process.
 func TestSpotlightAdoptsTheURLAccount(t *testing.T) {
@@ -123,13 +130,13 @@ func TestSpotlightAdoptsTheURLAccount(t *testing.T) {
 	}{
 		"spotlight": {
 			newCmd:   NewSpotlightCmd,
-			route:    stubRoute{method: http.MethodPost, path: spotlightPath, status: http.StatusCreated, body: `{"id":456}`},
-			followUp: "basecamp unspotlight 456 --account 99999",
+			route:    stubRoute{method: http.MethodPost, path: urlAccountPath(spotlightPath), status: http.StatusCreated, body: `{"id":456}`},
+			followUp: "basecamp unspotlight 456 --account 0099999",
 		},
 		"unspotlight": {
 			newCmd:   NewUnspotlightCmd,
-			route:    stubRoute{method: http.MethodDelete, path: spotlightPath, status: http.StatusNoContent},
-			followUp: "basecamp spotlight 456 --account 99999",
+			route:    stubRoute{method: http.MethodDelete, path: urlAccountPath(spotlightPath), status: http.StatusNoContent},
+			followUp: "basecamp spotlight 456 --account 0099999",
 		},
 	}
 	for name, c := range cmds {
@@ -144,7 +151,7 @@ func TestSpotlightAdoptsTheURLAccount(t *testing.T) {
 			calls := transport.recorded()
 			require.Len(t, calls, 1)
 			assert.Equal(t, c.route.method, calls[0].Method)
-			assert.Equal(t, spotlightPath, calls[0].Path)
+			assert.Equal(t, c.route.path, calls[0].Path)
 
 			var followUps []string
 			for _, b := range decodeSpotlightEnvelope(t, buf).Breadcrumbs {
@@ -180,12 +187,12 @@ func TestSpotlightFollowUpCarriesTheProfileAndAccount(t *testing.T) {
 		},
 		"no profile, account from the URL": {
 			arg:      itemURL,
-			followUp: "basecamp unspotlight 456 --account 99999",
+			followUp: "basecamp unspotlight 456 --account 0099999",
 		},
 		"profile, account from the URL": {
 			activeProfile: "staging",
 			arg:           itemURL,
-			followUp:      "basecamp unspotlight 456 --profile staging --account 99999",
+			followUp:      "basecamp unspotlight 456 --profile staging --account 0099999",
 		},
 		"profile, account from --account": {
 			activeProfile: "staging",
@@ -198,6 +205,8 @@ func TestSpotlightFollowUpCarriesTheProfileAndAccount(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			app, _ := setupRecordingTestApp(t, stubRoute{
 				method: http.MethodPost, path: spotlightPath, status: http.StatusCreated, body: `{"id":456}`,
+			}, stubRoute{
+				method: http.MethodPost, path: urlAccountPath(spotlightPath), status: http.StatusCreated, body: `{"id":456}`,
 			})
 			app.Config.ActiveProfile = c.activeProfile
 			app.Config.Sources = map[string]string{}
