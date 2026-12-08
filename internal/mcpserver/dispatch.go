@@ -253,7 +253,13 @@ func buildRequest(op *catalog.Operation, params map[string]any) (string, any, er
 	}
 
 	if len(query) > 0 {
-		path += "?" + query.Encode()
+		// A template may carry a fixed query of its own
+		// (todolists/{id}.json?ungroup=true); the parameters join it.
+		separator := "?"
+		if strings.Contains(path, "?") {
+			separator = "&"
+		}
+		path += separator + query.Encode()
 	}
 	if len(body) == 0 && (op.Body == nil || !op.BodyRequired) {
 		return path, nil, nil

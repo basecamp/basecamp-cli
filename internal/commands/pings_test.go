@@ -213,7 +213,7 @@ func TestPingsShowByIDAndByURL(t *testing.T) {
 	} {
 		t.Run(arg, func(t *testing.T) {
 			f := newPingsFakeWithPeople()
-			f.on("GET", "/99999/circles/500", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+			f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
 
 			env, err := runPingsCmd(t, f, "show", arg)
 			require.NoError(t, err)
@@ -379,7 +379,7 @@ func TestPingsStartMeIsRefused(t *testing.T) {
 
 func TestPingsMessagesReadsTheCampfireOfThePing(t *testing.T) {
 	f := newPingsFakeWithPeople()
-	f.on("GET", "/99999/circles/500", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+	f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
 	f.on("GET", "/99999/chats/700/lines.json", 200, `[{"id":9,"content":"hi","created_at":"2026-10-19T15:15:25.688Z"}]`)
 
 	env, err := runPingsCmd(t, f, "messages", "https://app.basecamp.com/99999/circles/500")
@@ -416,7 +416,7 @@ func TestPingsMessagesByPersonWithNoPingYetSaysHowToStartOne(t *testing.T) {
 
 func TestPingsPostWritesToThePingsCampfire(t *testing.T) {
 	f := newPingsFakeWithPeople()
-	f.on("GET", "/99999/circles/500", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+	f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
 	f.on("POST", "/99999/chats/700/lines.json", 201, `{"id":9,"content":"Lunch?","created_at":"2026-10-19T15:15:25.688Z"}`)
 
 	env, err := runPingsCmd(t, f, "post", "500", "Lunch?")
@@ -441,7 +441,7 @@ func TestPingsPostToAPersonStartsOrReusesTheDirectPing(t *testing.T) {
 
 func TestPingsPostMentionsResolveAmongThePingsPeople(t *testing.T) {
 	f := newPingsFakeWithPeople()
-	f.on("GET", "/99999/circles/501", 200, pingJSON(501, 701, "Jane, John", false,
+	f.on("GET", "/99999/circles/501.json", 200, pingJSON(501, 701, "Jane, John", false,
 		pingPersonJSON(1002, "Jane Smith", "jane@example.com"), pingPersonJSON(1003, "John Doe", "john@example.com")))
 	f.on("POST", "/99999/chats/701/lines.json", 201, `{"id":9,"content":"x","created_at":"2026-10-19T15:15:25.688Z"}`)
 
@@ -459,7 +459,7 @@ func TestPingsPostMentionsResolveAmongThePingsPeople(t *testing.T) {
 
 func TestPingsPostPersonIDMentionOutsideThePingFails(t *testing.T) {
 	f := newPingsFakeWithPeople()
-	f.on("GET", "/99999/circles/501", 200, pingJSON(501, 701, "Jane Smith", false, pingPersonJSON(1002, "Jane Smith", "jane@example.com")))
+	f.on("GET", "/99999/circles/501.json", 200, pingJSON(501, 701, "Jane Smith", false, pingPersonJSON(1002, "Jane Smith", "jane@example.com")))
 
 	_, err := runPingsCmd(t, f, "post", "501", "ask [@Jason](person:1001)")
 	require.Error(t, err)
@@ -469,7 +469,7 @@ func TestPingsPostPersonIDMentionOutsideThePingFails(t *testing.T) {
 
 func TestPingsPostPlainTextSkipsMentions(t *testing.T) {
 	f := newPingsFakeWithPeople()
-	f.on("GET", "/99999/circles/501", 200, pingJSON(501, 701, "Jane Smith", false, pingPersonJSON(1002, "Jane Smith", "jane@example.com")))
+	f.on("GET", "/99999/circles/501.json", 200, pingJSON(501, 701, "Jane Smith", false, pingPersonJSON(1002, "Jane Smith", "jane@example.com")))
 	f.on("POST", "/99999/chats/701/lines.json", 201, `{"id":9,"content":"x","created_at":"2026-10-19T15:15:25.688Z"}`)
 
 	_, err := runPingsCmd(t, f, "post", "501", "hi @Jane", "--content-type", "text/plain")
@@ -498,7 +498,7 @@ func TestPingsUploadRejectsMissingFileBeforeTheNetwork(t *testing.T) {
 
 func TestShowPingURL(t *testing.T) {
 	f := newPingsFakeWithPeople()
-	f.on("GET", "/99999/circles/500", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+	f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
 
 	env, err := runPings(t, f, NewShowCmd, "https://app.basecamp.com/99999/circles/500")
 	require.NoError(t, err)
@@ -510,7 +510,7 @@ func TestShowPingURL(t *testing.T) {
 func TestShowPingLineURLReadsTheLineRecording(t *testing.T) {
 	f := newPingsFakeWithPeople()
 	f.on("GET", "/99999/recordings/111.json", 200, `{"id":111,"type":"Chat::Lines::Text","title":"hi","parent":{"id":700}}`)
-	f.on("GET", "/99999/chats/700/lines/111", 200, `{"id":111,"type":"Chat::Lines::Text","content":"hi"}`)
+	f.on("GET", "/99999/chats/700/lines/111.json", 200, `{"id":111,"type":"Chat::Lines::Text","content":"hi"}`)
 
 	_, err := runPings(t, f, NewShowCmd, "https://app.basecamp.com/99999/circles/500@111")
 	require.NoError(t, err)
@@ -520,8 +520,8 @@ func TestShowPingLineURLReadsTheLineRecording(t *testing.T) {
 
 func TestChatLineAcceptsAPingLineURL(t *testing.T) {
 	f := newPingsFakeWithPeople()
-	f.on("GET", "/99999/circles/500", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
-	f.on("GET", "/99999/chats/700/lines/111", 200, `{"id":111,"content":"hi","creator":{"name":"Jason Fried"},"created_at":"2026-10-19T15:15:25.688Z"}`)
+	f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+	f.on("GET", "/99999/chats/700/lines/111.json", 200, `{"id":111,"content":"hi","creator":{"name":"Jason Fried"},"created_at":"2026-10-19T15:15:25.688Z"}`)
 	f.on("GET", "/99999/recordings/111/comments.json", 200, `[]`)
 
 	env, err := runPings(t, f, NewChatCmd, "line", "https://app.basecamp.com/99999/circles/500@111")
@@ -541,7 +541,7 @@ func TestChatLineRejectsAPingURLWithoutALineAndPointsToPings(t *testing.T) {
 
 func TestChatMessagesInAPingFindsItsCampfire(t *testing.T) {
 	f := newPingsFakeWithPeople()
-	f.on("GET", "/99999/circles/500", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+	f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
 	f.on("GET", "/99999/chats/700/lines.json", 200, `[]`)
 
 	_, err := runPings(t, f, NewChatCmd, "messages", "--in", "500")
@@ -583,16 +583,16 @@ func TestChatLineCommandsTakeThePingLineURLsRoomOverRoomAndIn(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"line", []string{"line", url, "--room", "456", "--in", "777"}, "GET /99999/chats/700/lines/111"},
-		{"update", []string{"update", url, "edited", "--room", "456", "--in", "777"}, "PUT /99999/chats/700/lines/111"},
-		{"delete", []string{"delete", url, "--force", "--room", "456", "--in", "777"}, "DELETE /99999/chats/700/lines/111"},
+		{"line", []string{"line", url, "--room", "456", "--in", "777"}, "GET /99999/chats/700/lines/111.json"},
+		{"update", []string{"update", url, "edited", "--room", "456", "--in", "777"}, "PUT /99999/chats/700/lines/111.json"},
+		{"delete", []string{"delete", url, "--force", "--room", "456", "--in", "777"}, "DELETE /99999/chats/700/lines/111.json"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPingsFakeWithPeople()
-			f.on("GET", "/99999/circles/500", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
-			f.on("GET", "/99999/chats/700/lines/111", 200, `{"id":111,"content":"hi","creator":{"name":"Jason Fried"},"created_at":"2026-10-19T15:15:25.688Z"}`)
-			f.on("PUT", "/99999/chats/700/lines/111", 204, ``)
-			f.on("DELETE", "/99999/chats/700/lines/111", 204, ``)
+			f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+			f.on("GET", "/99999/chats/700/lines/111.json", 200, `{"id":111,"content":"hi","creator":{"name":"Jason Fried"},"created_at":"2026-10-19T15:15:25.688Z"}`)
+			f.on("PUT", "/99999/chats/700/lines/111.json", 200, `{"id":111,"content":"edited","creator":{"name":"Jason Fried"},"created_at":"2026-10-19T15:15:25.688Z"}`)
+			f.on("DELETE", "/99999/chats/700/lines/111.json", 204, ``)
 			f.on("GET", "/99999/recordings/111/comments.json", 200, `[]`)
 
 			env, err := runPings(t, f, NewChatCmd, tc.args...)
@@ -610,7 +610,7 @@ func TestChatLineCommandsTakeThePingLineURLsRoomOverRoomAndIn(t *testing.T) {
 
 func TestChatLinePingURLReportsAFailedPingLookup(t *testing.T) {
 	f := newPingsFakeWithPeople()
-	f.on("GET", "/99999/circles/500", 403, `{"error":"Pings have been disabled"}`)
+	f.on("GET", "/99999/circles/500.json", 403, `{"error":"Pings have been disabled"}`)
 
 	_, err := runPings(t, f, NewChatCmd, "line", "https://app.basecamp.com/99999/circles/500@111", "--room", "456")
 	require.Error(t, err)
@@ -620,7 +620,7 @@ func TestChatLinePingURLReportsAFailedPingLookup(t *testing.T) {
 
 func TestChatMessagesInAPingReportsAFailedPingLookup(t *testing.T) {
 	f := newPingsFakeWithPeople()
-	f.on("GET", "/99999/circles/500", 403, `{"error":"Pings have been disabled"}`)
+	f.on("GET", "/99999/circles/500.json", 403, `{"error":"Pings have been disabled"}`)
 
 	_, err := runPings(t, f, NewChatCmd, "messages", "--in", "500")
 	require.Error(t, err)
@@ -654,7 +654,7 @@ func TestPostsAnAttachmentWithoutAMessage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPingsFakeWithPeople()
-			f.on("GET", "/99999/circles/500", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+			f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
 			f.on("POST", "/99999/chats/700/uploads.json", 201, `{"id":888,"content":"","created_at":"2026-10-19T15:15:25.688Z"}`)
 
 			env, err := runPings(t, f, tc.cmd, append(tc.args, "--attach", attachmentFile(t))...)
@@ -697,7 +697,7 @@ func TestPingsHintQuotesThePersonForTheShell(t *testing.T) {
 // people are not asked about, since the Ping is no project.
 func TestChatUpdateOnAPingLineMentionsOnlyThePingsPeople(t *testing.T) {
 	const url = "https://app.basecamp.com/99999/circles/500@111"
-	const put = "PUT /99999/chats/700/lines/111"
+	const put = "PUT /99999/chats/700/lines/111.json"
 	for _, tc := range []struct {
 		name        string
 		message     string
@@ -711,14 +711,14 @@ func TestChatUpdateOnAPingLineMentionsOnlyThePingsPeople(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPingsFakeWithPeople()
-			f.on("GET", "/99999/circles/500", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
-			f.on("PUT", "/99999/chats/700/lines/111", 204, ``)
-			f.on("GET", "/99999/chats/700/lines/111", 200, `{"id":111,"content":"edited","creator":{"name":"Jason Fried"},"created_at":"2026-10-19T15:15:25.688Z"}`)
+			f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+			f.on("PUT", "/99999/chats/700/lines/111.json", 200, `{"id":111,"content":"edited","creator":{"name":"Jason Fried"},"created_at":"2026-10-19T15:15:25.688Z"}`)
 
 			env, err := runPings(t, f, NewChatCmd, "update", url, tc.message)
 			require.NoError(t, err)
 
 			require.True(t, f.asked(put), f.requests)
+			assert.False(t, f.asked("GET /99999/chats/700/lines/111.json"), "the update answers with the line, so nothing reads it back")
 			content, _ := f.body(put)["content"].(string)
 			if tc.wantSGID != "" {
 				assert.Contains(t, content, tc.wantSGID)
@@ -743,7 +743,7 @@ func TestPingsPostRefusesHTMLWithoutAContentType(t *testing.T) {
 	const post = "POST /99999/chats/700/lines.json"
 	newFake := func() *pingsFake {
 		f := newPingsFakeWithPeople()
-		f.on("GET", "/99999/circles/500", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+		f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
 		f.on("POST", "/99999/chats/700/lines.json", 201, `{"id":9,"content":"x","created_at":"2026-10-19T15:15:25.688Z"}`)
 		return f
 	}

@@ -38,6 +38,14 @@ setup_file() {
   assert_json_value '.ok' 'true'
 }
 
+@test "reports schedule --mine returns the caller's own schedule" {
+  run_smoke basecamp reports schedule --mine --json
+  [[ "$status" -eq 7 ]] && mark_unverifiable "Schedule reports not available in this environment"
+  assert_success
+  assert_json_value '.ok' 'true'
+  assert_json_not_null '.data.assignables'
+}
+
 @test "reports assignable returns assignable people" {
   run_smoke basecamp reports assignable --json
   assert_success

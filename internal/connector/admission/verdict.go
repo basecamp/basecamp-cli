@@ -427,7 +427,7 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 		}
 		// The boost names the boosted recording's type, which the pointer
 		// does not: the summary read routes by it.
-		ref.RecordingType = boost.Recording.Type
+		ref.RecordingType = string(boost.Recording.Type)
 	}
 	err = d.retry(ctx, func() error {
 		var err error

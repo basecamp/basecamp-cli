@@ -952,7 +952,7 @@ func listAllTodos(cmd *cobra.Command, app *appctx.App, project, todosetFlag stri
 
 	// Basecamp 5 lets todos live directly under the Todoset without a
 	// Todolist. Those "listless" todos are invisible to the per-todolist
-	// enumeration above, so fetch them via the Recordings API and merge them
+	// enumeration above, so fetch them from the to-do set and merge them
 	// in. Assignee/overdue filters below apply to them too. project is already
 	// resolved to a numeric ID by this point, so a parse failure signals a bug
 	// rather than user input — error out instead of silently dropping them.
@@ -1028,99 +1028,23 @@ func listAllTodos(cmd *cobra.Command, app *appctx.App, project, todosetFlag stri
 	return app.OK(result, respOpts...)
 }
 
-// fetchTodosetLevelTodos returns todos that live directly under the project's
-// Todoset rather than inside a Todolist. Basecamp 5 allows creating such
-// "listless" todos; the /todolists/{id}/todos.json index endpoint the SDK uses
-// to enumerate a todoset's lists cannot see them (it 404s when handed a Todoset
-// ID). They are only reachable via the Recordings API, which returns every Todo
-// in the bucket regardless of parent. We fetch those recordings, keep the ones
-// parented directly to this todoset, and hydrate each into a full Todo — the
-// Recording payload the SDK exposes lacks the completion/assignee/due fields the
-// list output and its filters need.
-//
-// completed mirrors the server-side completion filter applied to todolist todos.
-// The Recordings status is lifecycle-only (active/archived/trashed) and does not
-// distinguish completed from incomplete, so that split is applied client-side.
-//
-// limit mirrors the per-list limit the todolist path uses (0 = SDK default of
-// 100, -1 = all, positive = cap) and governs how many *listless* todos are kept.
-// The cap is applied after filtering by parent — not to the raw recordings,
-// which also include Todolist-parented todos that would otherwise consume the
-// budget and hide listless todos sorted behind them.
-//
-// The recordings endpoint has no parent-type filter, so listless todos can only
-// be found by scanning Todo recordings. To avoid a full-project traversal on
-// ordinary runs, the scan itself is bounded: --all scans everything for an
-// exhaustive result, while limited/default runs scan only a window of the most
-// recent Todo recordings (at least DefaultRecordingLimit, more when --limit asks
-// for more). Listless todos outside that window require --all — the same
-// best-effort tradeoff the aggregate path already documents for per-list limits.
+// fetchTodosetLevelTodos returns the todos that live directly under the
+// project's Todoset rather than inside a Todolist (Basecamp 5's loose
+// todos), which the per-todolist enumeration cannot see. The to-do set's own
+// index serves them with the same status, completed and limit semantics as
+// a todolist's, so the two paths filter alike.
 //
 // Errors are non-fatal: the caller still gets the todolist todos.
 func fetchTodosetLevelTodos(ctx context.Context, app *appctx.App, projectID, todosetID int64, sdkStatus string, completed bool, limit int) []basecamp.Todo {
-	recStatus := sdkStatus
-	if recStatus == "" {
-		recStatus = "active"
-	}
-
-	// Cap on kept listless todos: 0 → SDK default of 100, negative (--all) →
-	// unlimited, positive → explicit cap.
-	maxKept := limit
-	if maxKept == 0 {
-		maxKept = basecamp.DefaultRecordingLimit
-	}
-
-	// Bound how many recordings we scan. --all (limit < 0) scans everything;
-	// otherwise scan a window sized to what we might keep, with a floor so a
-	// small --limit still scans a useful slice rather than stopping at the first
-	// few recordings (which could all be Todolist-parented).
-	recScan := -1 // unlimited
-	if limit >= 0 {
-		recScan = maxKept
-		if recScan < basecamp.DefaultRecordingLimit {
-			recScan = basecamp.DefaultRecordingLimit
-		}
-	}
-
-	// Sort/Direction are set explicitly so the bounded scan window is a stable
-	// "most recently created first" slice rather than relying on SDK defaults.
-	result, err := app.Account().Recordings().List(ctx, basecamp.RecordingTypeTodo, &basecamp.RecordingsListOptions{
-		Bucket:    []int64{projectID},
-		Status:    recStatus,
-		Sort:      "created_at",
-		Direction: "desc",
-		Limit:     recScan,
+	result, err := app.Account().Todos().ListInTodoset(ctx, projectID, todosetID, &basecamp.TodoListOptions{
+		Status:    sdkStatus,
+		Completed: completed,
+		Limit:     limit,
 	})
 	if err != nil {
 		return nil
 	}
-
-	var todos []basecamp.Todo
-	for _, rec := range result.Recordings {
-		if rec.Parent == nil || rec.Parent.Type != "Todoset" || rec.Parent.ID != todosetID {
-			continue
-		}
-		if maxKept >= 0 && len(todos) >= maxKept {
-			break
-		}
-
-		todo, err := app.Account().Todos().Get(ctx, rec.ID)
-		if err != nil {
-			continue // Skip todos we can't hydrate.
-		}
-
-		// Recordings' lifecycle status can't express completed vs incomplete,
-		// so apply that split here to match the todolist path. Only do so for
-		// the active view (sdkStatus == ""); archived/trashed views return all
-		// matching todos regardless of completion, just like the todolist path.
-		if sdkStatus == "" && todo.Completed != completed {
-			continue
-		}
-
-		todos = append(todos, *todo)
-	}
-
-	return todos
+	return result.Todos
 }
 
 func newTodosShowCmd() *cobra.Command {
@@ -2659,7 +2583,7 @@ func todoFiling(app *appctx.App, kind basecamp.FilingType, todo *basecamp.Todo, 
 		includeComments: includeComments,
 		destination:     fmt.Sprintf("to-do list %d (%s)", list.ID, list.Name),
 		showCmd:         "basecamp todos show",
-		lookFor:         copyLookFor(filingSource{id: todo.ID, typ: "Todo", status: todo.Status, title: todo.Title}, filingTarget{id: list.ID, title: list.Name, appURL: list.AppURL, projectID: todolistProjectID(list)}),
+		lookFor:         copyLookFor(filingSource{id: todo.ID, typ: "Todo", status: string(todo.Status), title: todo.Title}, filingTarget{id: list.ID, title: list.Name, appURL: list.AppURL, projectID: todolistProjectID(list)}),
 		read: func(ctx context.Context, id int64) (filedRecording, error) {
 			filed, err := app.Account().Todos().Get(ctx, id)
 			if err != nil {

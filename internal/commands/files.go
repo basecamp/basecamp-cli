@@ -2837,35 +2837,35 @@ var fileKinds = []struct {
 		if err != nil {
 			return nil, filingSource{}, err
 		}
-		return d, filingSource{id: d.ID, typ: d.Type, status: d.Status, title: d.Title, bucket: d.Bucket, parent: d.Parent}, nil
+		return d, filingSource{id: d.ID, typ: d.Type, status: string(d.Status), title: d.Title, bucket: d.Bucket, parent: d.Parent}, nil
 	}},
 	{"Upload", "uploads", func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error) {
 		u, err := app.Account().Uploads().Get(ctx, id)
 		if err != nil {
 			return nil, filingSource{}, err
 		}
-		return u, filingSource{id: u.ID, typ: u.Type, status: u.Status, title: cmp.Or(u.Filename, u.Title), bucket: u.Bucket, parent: u.Parent}, nil
+		return u, filingSource{id: u.ID, typ: u.Type, status: string(u.Status), title: cmp.Or(u.Filename, u.Title), bucket: u.Bucket, parent: u.Parent}, nil
 	}},
 	{"Vault", "vaults", func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error) {
 		v, err := app.Account().Vaults().Get(ctx, id)
 		if err != nil {
 			return nil, filingSource{}, err
 		}
-		return v, filingSource{id: v.ID, typ: v.Type, status: v.Status, title: v.Title, bucket: v.Bucket, parent: v.Parent}, nil
+		return v, filingSource{id: v.ID, typ: v.Type, status: string(v.Status), title: v.Title, bucket: v.Bucket, parent: v.Parent}, nil
 	}},
 	{"CloudFile", "cloud_files", func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error) {
 		c, err := app.Account().CloudFiles().Get(ctx, id)
 		if err != nil {
 			return nil, filingSource{}, err
 		}
-		return c, filingSource{id: c.ID, typ: c.Type, status: c.Status, title: c.Title, bucket: c.Bucket, parent: c.Parent}, nil
+		return c, filingSource{id: c.ID, typ: c.Type, status: string(c.Status), title: c.Title, bucket: c.Bucket, parent: c.Parent}, nil
 	}},
 	{"GoogleDocument", "google_documents", func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error) {
 		g, err := app.Account().GoogleDocuments().Get(ctx, id)
 		if err != nil {
 			return nil, filingSource{}, err
 		}
-		return g, filingSource{id: g.ID, typ: g.Type, status: g.Status, title: g.Title, bucket: g.Bucket, parent: g.Parent}, nil
+		return g, filingSource{id: g.ID, typ: g.Type, status: string(g.Status), title: g.Title, bucket: g.Bucket, parent: g.Parent}, nil
 	}},
 }
 

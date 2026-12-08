@@ -1138,7 +1138,7 @@ func messageFamily() filingFamily {
 			if err != nil {
 				return nil, filingSource{}, err
 			}
-			return m, filingSource{id: m.ID, typ: m.Type, status: m.Status, title: m.Subject, bucket: m.Bucket, parent: m.Parent}, nil
+			return m, filingSource{id: m.ID, typ: m.Type, status: string(m.Status), title: m.Subject, bucket: m.Bucket, parent: m.Parent}, nil
 		},
 		crumbs: func(id, projectID int64) []output.Breadcrumb {
 			return []output.Breadcrumb{{

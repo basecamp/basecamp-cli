@@ -7,14 +7,18 @@ Call {"action": "describe", "params": {"action": "NAME"}} for an action's full p
 ACTIONS (RO = read-only):
 - archive_project: Archive a project, removing it from the active project list (returns 204 No Content)
 - create_project: Create a new project
+- get_home (RO): Get the current user's home screen: the projects on it (pinned first, then recently visited), their folders, and the order of everything at the root
 - get_project (RO): Get a single project by id
 - list_projects (RO, paginated): List projects (active by default; optionally archived/trashed)
+- list_projects_directory (RO, paginated): List the project directory: every project the current user can see in the account, including all-access projects they have not joined, alphabetical by name, 100 per page
 - list_recent_projects (RO): List the projects the current user has most recently visited, most recent visit first
 - record_project_visit: Record that the current user visited a project, moving it to the front of ListRecentProjects (returns 204 No Content)
 - remove_project_logo (destructive): Remove the project's logo (returns 204 even when absent)
 - remove_project_wallpaper (destructive): Remove the project's wallpaper (returns 204 No Content)
+- star_bucket: Star a bucket (a project or a folder) on the current user's home page
 - trash_project (destructive): Trash a project (returns 204 No Content)
 - unarchive_project: Restore a project to active status from trash as well as from the archive (returns 204 No Content)
+- unstar_bucket: Remove the current user's star from a bucket (a project or a folder)
 - update_project: Update an existing project
 
 == basecamp_todos
@@ -44,6 +48,7 @@ ACTIONS (RO = read-only):
 - list_todolist_groups (RO, paginated): List groups in a todolist
 - list_todolists (RO, paginated): List todolists in a todoset
 - list_todos (RO, paginated): List todos in a todolist
+- list_todoset_todos (RO, paginated): List the to-dos directly under a project's to-do set, outside any to-do list (loose to-dos)
 - replace_todo: Replace a todo with a new complete representation
 - reposition_subtask: Move a subtask to a new position among its siblings
 - reposition_todo: Reposition a todo within its todolist, or move it into another list or the to-do set in the same project
@@ -51,6 +56,7 @@ ACTIONS (RO = read-only):
 - reposition_todolist_group: Reposition a todolist group
 - uncomplete_subtask: Mark a subtask as not completed
 - uncomplete_todo: Mark a todo as incomplete
+- ungroup_todolist_group: Ungroup a to-do list group: move its to-dos into the list that holds it and trash the now-empty group (returns 204 No Content)
 - update_hill_chart_settings: Track or untrack todolists on a hill chart
 - update_subtask: Update a subtask
 - update_todolist_or_group: Replace a todolist (or todolist group) with a new complete representation
@@ -130,6 +136,7 @@ ACTIONS (RO = read-only):
 - list_campfire_uploads (RO, paginated): List uploaded files in a campfire
 - list_campfires (RO, paginated): List all campfires across the account
 - list_chatbots (RO, paginated): List all chatbots for a campfire
+- list_ping_autocompletables (RO): List the people, groups and Pings the current user can start a Ping with: the Pings people-picker
 - list_pings (RO): Get Pings: the caller's active Pings that have a line in them, most recently updated first, in one unpaginated response
 - update_campfire_line: Update an existing campfire line; the content is always treated as rich text (HTML)
 - update_chatbot: Update an existing chatbot
@@ -215,6 +222,7 @@ Gateway tool: call with {"action": "...", "params": {...}}.
 Call {"action": "describe", "params": {"action": "NAME"}} for an action's full parameter schema.
 
 ACTIONS (RO = read-only):
+- delete_my_avatar (destructive): Remove the caller's own avatar, leaving their initials (returns 204 No Content)
 - disable_out_of_office: Disable out of office for a person
 - disable_project_clients: Disable clients on a project
 - enable_out_of_office: Enable or replace out of office for a person
@@ -270,6 +278,7 @@ ACTIONS (RO = read-only):
 - get_question (RO): Get a single question by id
 - get_question_reminders (RO, paginated): Get pending check-in reminders for the current user
 - get_questionnaire (RO): Get a questionnaire (automatic check-ins container) by id
+- get_recording (RO): Get any recording by its id, without knowing its type
 - get_search_metadata (RO): Get search metadata (available filter options)
 - get_template (RO): Get a single template by id
 - get_template_library_card_tables (RO): Get the account's card table templates
@@ -313,6 +322,7 @@ Call {"action": "describe", "params": {"action": "NAME"}} for an action's full p
 
 ACTIONS (RO = read-only):
 - get_assigned_todos (RO): Get todos assigned to a specific person
+- get_my_upcoming_schedule (RO): Get the current user's own upcoming schedule: the same report as GetUpcomingSchedule, scoped to what is on the current person's calendar (BC3's `Recording::Scheduled.for_person`) rather than to every active project they are on
 - get_overdue_todos (RO): Get one page of overdue todos grouped by lateness, latest first
 - get_person_progress (RO, paginated): Get a person's activity timeline
 - get_progress_report (RO, paginated): Get account-wide activity feed (progress report)
@@ -388,6 +398,7 @@ Gateway tool: call with {"action": "...", "params": {...}}.
 Call {"action": "describe", "params": {"action": "NAME"}} for an action's full parameter schema.
 
 ACTIONS (RO = read-only):
+- bookmark_readable: Bookmark a readable (a recording or a project) for the current user, by its `readable_sgid`
 - create_bookmark: Bookmark a recording for the current user
 - create_bubble_up: Bubble up a recording for the current user, resurfacing it in the current user's readings (the BC5 successor to "save")
 - create_gauge_needle: Create a gauge needle (progress update) for a project
@@ -409,6 +420,8 @@ ACTIONS (RO = read-only):
 - list_my_bookmarks (RO, paginated): List the current user's bookmarks, most recently bookmarked first (paginated)
 - list_my_drafts (RO, paginated): List the current user's drafts across their active projects, most recently updated first (paginated, capped at 250 like /my/assignments)
 - mark_as_read: Mark specified items as read
+- mark_readable_read: Mark one readable read for the current user, by its `readable_sgid`
+- mark_readable_unread: Mark one readable unread for the current user, by its `readable_sgid`
 - prioritize_assignment: Add a recording to Up Next — the current user's ordered list of prioritized assignments (the priorities returned by GetMyAssignments)
 - remove_account_logo (destructive): Remove the account logo
 - reorder_up_next: Move an already-prioritized recording to a new 1-based position in Up Next (returns 204 No Content)

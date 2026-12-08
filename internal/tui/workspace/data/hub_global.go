@@ -675,7 +675,7 @@ func fetchRecordingsAsActivity(ctx context.Context, client *basecamp.AccountClie
 			entries = append(entries, ActivityEntryInfo{
 				ID:          rec.ID,
 				Title:       rec.Title,
-				Type:        rec.Type,
+				Type:        string(rec.Type),
 				Creator:     creator,
 				Account:     acct.Name,
 				AccountID:   acct.ID,
@@ -791,7 +791,7 @@ func projectsToInfos(projects []basecamp.Project, acct AccountInfo) []ProjectInf
 			ID:          p.ID,
 			Name:        p.Name,
 			Description: p.Description,
-			Purpose:     p.Purpose,
+			Purpose:     string(p.Purpose),
 			Bookmarked:  p.Bookmarked,
 			Starred:     p.Starred,
 			AccountID:   acct.ID,

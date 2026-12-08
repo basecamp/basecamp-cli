@@ -679,7 +679,7 @@ func replyTarget(recordingID int64, accountID string) map[string]any {
 func fetchThreadParent(cmd *cobra.Command, app *appctx.App, parent *basecamp.Parent) (map[string]any, bool, error) {
 	parentIDStr := strconv.FormatInt(parent.ID, 10)
 	parentData := map[string]any{
-		"type": parent.Type,
+		"type": string(parent.Type),
 		"id":   parent.ID,
 		"url":  parent.URL,
 	}
@@ -687,7 +687,7 @@ func fetchThreadParent(cmd *cobra.Command, app *appctx.App, parent *basecamp.Par
 	if endpoint == "" {
 		ref := map[string]any{
 			"id":   parent.ID,
-			"type": parent.Type,
+			"type": string(parent.Type),
 			"url":  parent.URL,
 		}
 		if parent.Title != "" {

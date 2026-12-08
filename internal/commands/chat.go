@@ -1115,14 +1115,11 @@ edit to rich text.`,
 				mentionNotice = notice(result.Unresolved)
 			}
 
-			if err := app.Account().Campfires().UpdateLine(cmd.Context(), chatIDInt, lineIDInt, messageContent); err != nil {
+			// The update answers with the line as it now stands.
+			line, err := app.Account().Campfires().UpdateLine(cmd.Context(), chatIDInt, lineIDInt, messageContent)
+			if err != nil {
 				return convertSDKError(err)
 			}
-
-			// SDK PUT returns 204; re-fetch so the response carries the canonical
-			// post-update line. A failure here doesn't roll back the update — we
-			// surface it as a diagnostic rather than the command's exit code.
-			line, fetchErr := app.Account().Campfires().GetLine(cmd.Context(), chatIDInt, lineIDInt)
 
 			// Resolve the project for breadcrumbs only, best-effort: the edit has
 			// already been sent using just the chat + line IDs, so a stale or
@@ -1159,18 +1156,9 @@ edit to rich text.`,
 					},
 				),
 			}
-			if line != nil {
-				respOpts = append(respOpts, output.WithDisplayData(chatLineDisplayData(line)))
-			}
+			respOpts = append(respOpts, output.WithDisplayData(chatLineDisplayData(line)))
 			if mentionNotice != "" {
 				respOpts = append(respOpts, output.WithDiagnostic(mentionNotice))
-			}
-			if fetchErr != nil {
-				respOpts = append(respOpts, output.WithDiagnostic(fmt.Sprintf("update succeeded; refetch failed: %v", fetchErr)))
-			}
-
-			if line == nil {
-				return app.OK(map[string]any{"updated": true, "id": lineID}, respOpts...)
 			}
 			return app.OK(line, respOpts...)
 		},

@@ -160,7 +160,7 @@ func TestEntryURLAndIDStillReachTheEntry(t *testing.T) {
 		want   []string
 		wantID []string // when the bare ID asks differently from the URL
 	}{
-		{refusedOccurrenceCases[0], []string{"GET /99999/schedule_entries/789", "PUT /99999/schedule_entries/789"}, nil},
+		{refusedOccurrenceCases[0], []string{"GET /99999/schedule_entries/789.json", "PUT /99999/schedule_entries/789.json"}, nil},
 		{refusedOccurrenceCases[1], []string{"PUT /99999/recordings/789/status/trashed.json"}, nil},
 		{refusedOccurrenceCases[2], []string{"PUT /99999/recordings/789/status/archived.json"}, nil},
 		{refusedOccurrenceCases[3], []string{"POST /99999/recordings/789/comments.json"}, nil},
@@ -198,7 +198,7 @@ func TestCommentFragmentOnOccurrenceURLNamesTheComment(t *testing.T) {
 		want []string
 	}{
 		{"comments update", NewCommentsCmd, []string{"update", commentURL, "edited"},
-			[]string{"PUT /99999/comments/555"}},
+			[]string{"PUT /99999/comments/555.json"}},
 		{"attachments list", NewAttachmentsCmd, []string{"list", commentURL},
 			[]string{"GET /99999/comments/555.json"}},
 		{"attachments list --type comment", NewAttachmentsCmd, []string{"list", commentURL, "--type", "comment"},
@@ -316,7 +316,7 @@ func TestScheduleShowOccurrenceURLReadsItsComments(t *testing.T) {
 
 			require.NoError(t, err, "requests: %v", requests)
 			assert.Equal(t, []string{
-				"GET /99999/schedule_entries/789/occurrences/20261022",
+				"GET /99999/schedule_entries/789/occurrences/20261022.json",
 				"GET /99999/recordings/1001/comments.json",
 				"GET /99999/projects/123.json",
 			}, requests)

@@ -39,7 +39,7 @@ func templateCopyProjectRoute() stubRoute {
 func templateCopyTodosetRoute(bucketID int64) stubRoute {
 	return stubRoute{
 		method: http.MethodGet,
-		path:   "/99999/todosets/9",
+		path:   "/99999/todosets/9.json",
 		status: http.StatusOK,
 		body:   fmt.Sprintf(`{"id":9,"bucket":{"id":%d,"name":"Project"}}`, bucketID),
 	}
@@ -157,7 +157,7 @@ func TestTemplatesCopySendsExplicitPeopleConfirmation(t *testing.T) {
 	// A numeric --project is used as given: no /projects.json walk
 	requests := transport.recorded()
 	require.Len(t, requests, 3)
-	assert.Equal(t, "/99999/todosets/9", requests[0].Path)
+	assert.Equal(t, "/99999/todosets/9.json", requests[0].Path)
 	assert.Equal(t, "/99999/projects/123.json", requests[1].Path)
 	assert.JSONEq(t,
 		`{"template_recording_id":3,"destination_parent_id":9,"adding_people_confirmed":true}`,
@@ -348,7 +348,7 @@ func TestTemplatesCopyStatusStates(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			app, transport := setupRecordingTestApp(t, stubRoute{
 				method: http.MethodGet,
-				path:   "/99999/template_library/copies/5",
+				path:   "/99999/template_library/copies/5.json",
 				status: http.StatusOK,
 				body:   test.body,
 			})
@@ -361,7 +361,7 @@ func TestTemplatesCopyStatusStates(t *testing.T) {
 
 			request := transport.last(t)
 			assert.Equal(t, http.MethodGet, request.Method)
-			assert.Equal(t, "/99999/template_library/copies/5", request.Path)
+			assert.Equal(t, "/99999/template_library/copies/5.json", request.Path)
 			envelope := decodeTemplateEnvelope(t, buf)
 			assert.Equal(t, test.summary, envelope.Summary)
 			require.Len(t, envelope.Breadcrumbs, 1)

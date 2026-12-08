@@ -403,7 +403,7 @@ func scheduleEntriesCmd(ctx context.Context, app *appctx.App, entry *basecamp.Sc
 			return list
 		}
 		var err error
-		if schedule, err = seriesSchedule(ctx, app, entry.Bucket, entry.Parent.ID, entry.Status); err != nil || schedule == nil {
+		if schedule, err = seriesSchedule(ctx, app, entry.Bucket, entry.Parent.ID, string(entry.Status)); err != nil || schedule == nil {
 			return list
 		}
 	}
@@ -1071,14 +1071,14 @@ func getScheduleEntryForFiling(ctx context.Context, app *appctx.App, id int64) (
 	if err != nil {
 		return nil, filingSource{}, err
 	}
-	src := filingSource{id: e.ID, typ: e.Type, status: e.Status, title: e.Summary, bucket: e.Bucket, parent: e.Parent}
+	src := filingSource{id: e.ID, typ: e.Type, status: string(e.Status), title: e.Summary, bucket: e.Bucket, parent: e.Parent}
 	if e.Type != occurrenceType || e.Parent == nil {
 		return e, src, nil
 	}
 
 	src.id, src.typ, src.parent = e.Parent.ID, "Schedule::Entry", nil
 	if e.Bucket != nil {
-		if src.parent, err = seriesSchedule(ctx, app, e.Bucket, src.id, e.Status); err != nil {
+		if src.parent, err = seriesSchedule(ctx, app, e.Bucket, src.id, string(e.Status)); err != nil {
 			return nil, filingSource{}, err
 		}
 	}

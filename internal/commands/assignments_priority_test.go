@@ -21,7 +21,7 @@ const (
 )
 
 func assignmentsPriorityPath(id int64) string {
-	return fmt.Sprintf("/99999/my/priorities/%d", id)
+	return fmt.Sprintf("/99999/my/priorities/%d.json", id)
 }
 
 func noContentRoute(method, path string) stubRoute {

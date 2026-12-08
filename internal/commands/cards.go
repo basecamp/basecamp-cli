@@ -730,7 +730,7 @@ func flattenAccountWideCards(groups []basecamp.BucketCardsGroup) []map[string]an
 				"id":      card.ID,
 				"title":   card.Title,
 				"project": group.Bucket.Name,
-				"status":  card.Status,
+				"status":  string(card.Status),
 				"due":     card.DueOn,
 			})
 		}
@@ -748,7 +748,7 @@ func flattenOverdueCards(cards []basecamp.Card) []map[string]any {
 		row := map[string]any{
 			"id":     card.ID,
 			"title":  card.Title,
-			"status": card.Status,
+			"status": string(card.Status),
 			"due":    card.DueOn,
 		}
 		if card.Bucket != nil {
@@ -2005,7 +2005,7 @@ func cardFiling(app *appctx.App, kind basecamp.FilingType, card *basecamp.Card, 
 		includeComments: includeComments,
 		destination:     fmt.Sprintf("card table %d (%s)", table.ID, table.Title),
 		showCmd:         "basecamp cards show",
-		lookFor:         copyLookFor(filingSource{id: card.ID, typ: "Kanban::Card", status: card.Status, title: card.Title}, filingTarget{id: table.ID, title: table.Title, appURL: table.AppURL, projectID: cardTableProjectID(table)}),
+		lookFor:         copyLookFor(filingSource{id: card.ID, typ: "Kanban::Card", status: string(card.Status), title: card.Title}, filingTarget{id: table.ID, title: table.Title, appURL: table.AppURL, projectID: cardTableProjectID(table)}),
 		read: func(ctx context.Context, id int64) (filedRecording, error) {
 			filed, err := app.Account().Cards().Get(ctx, id)
 			if err != nil {
@@ -2755,7 +2755,7 @@ func columnFamily() filingFamily {
 			if err != nil {
 				return nil, filingSource{}, err
 			}
-			return c, filingSource{id: c.ID, typ: c.Type, status: c.Status, title: c.Title, bucket: c.Bucket, parent: c.Parent}, nil
+			return c, filingSource{id: c.ID, typ: c.Type, status: string(c.Status), title: c.Title, bucket: c.Bucket, parent: c.Parent}, nil
 		},
 		check: func(src filingSource) error {
 			if src.typ == standardColumnType {

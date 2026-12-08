@@ -1695,7 +1695,7 @@ func questionFamily() filingFamily {
 			if err != nil {
 				return nil, filingSource{}, err
 			}
-			return q, filingSource{id: q.ID, typ: q.Type, status: q.Status, title: q.Title, bucket: q.Bucket, parent: q.Parent}, nil
+			return q, filingSource{id: q.ID, typ: q.Type, status: string(q.Status), title: q.Title, bucket: q.Bucket, parent: q.Parent}, nil
 		},
 		crumbs: func(id, projectID int64) []output.Breadcrumb {
 			return []output.Breadcrumb{{

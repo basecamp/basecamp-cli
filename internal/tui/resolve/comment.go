@@ -67,7 +67,7 @@ func (r *Resolver) Comment(ctx context.Context, onFlag string, projectID string)
 	for i, rec := range recordings {
 		formatted := format.Recording{
 			ID:        rec.ID,
-			Type:      rec.Type,
+			Type:      string(rec.Type),
 			Title:     rec.Title,
 			CreatedAt: rec.CreatedAt,
 		}
@@ -99,7 +99,7 @@ func (r *Resolver) Comment(ctx context.Context, onFlag string, projectID string)
 	var selectedType string
 	for _, rec := range recordings {
 		if fmt.Sprintf("%d", rec.ID) == selected.ID {
-			selectedType = rec.Type
+			selectedType = string(rec.Type)
 			break
 		}
 	}
