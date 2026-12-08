@@ -3501,7 +3501,7 @@ func newCardsStepUpdateCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step update 789 "new title"
-  basecamp cards step update https://3.basecamp.com/0000123/buckets/456/card_tables/cards/steps/789 "new title"`,
+  basecamp cards step update https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789 "new title"`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no args
 			if len(args) == 0 {
@@ -3576,7 +3576,7 @@ func newCardsStepCompleteCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step complete 789 --in my-project
-  basecamp cards step complete https://3.basecamp.com/0000123/buckets/456/card_tables/cards/steps/789`,
+  basecamp cards step complete https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -3616,7 +3616,7 @@ func newCardsStepUncompleteCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step uncomplete 789 --in my-project
-  basecamp cards step uncomplete https://3.basecamp.com/0000123/buckets/456/card_tables/cards/steps/789`,
+  basecamp cards step uncomplete https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -3659,7 +3659,7 @@ func newCardsStepMoveCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step move 789 --card 456 --position 1 --in my-project
-  basecamp cards step move https://3.basecamp.com/0000123/buckets/456/card_tables/cards/steps/789 --card 456 --position 1`,
+  basecamp cards step move https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789 --card 456 --position 1`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no card flag
@@ -3724,7 +3724,7 @@ func newCardsStepDeleteCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step delete 789 --in my-project
-  basecamp cards step delete https://3.basecamp.com/0000123/buckets/456/card_tables/cards/steps/789`,
+  basecamp cards step delete https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())

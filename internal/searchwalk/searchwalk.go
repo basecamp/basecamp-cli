@@ -20,6 +20,10 @@ const (
 	Capped = "capped"
 )
 
+// basecampPageCap is the last search page Basecamp serves. The page after it
+// answers not-found even when it was advertised after a full page.
+const basecampPageCap = 200
+
 // maxPages bounds a walk whose next links never end. Basecamp serves at most
 // 200 search pages, so a walk this long is already past anything it serves.
 const maxPages = 1000
@@ -41,7 +45,8 @@ type Walk struct {
 // Basecamp's search advertises next pages that it won't serve: once a request
 // is past the last page of results, every page up to its 200-page cap is empty
 // and still carries Link rel="next", and page 201 answers 404. So a not-found
-// that follows an empty page ends the walk with what it has. A not-found after
+// that follows an empty page, or that answers the page past the cap, ends the
+// walk with what it has. A not-found after
 // a page that had results is not that, and fails like any other error, as does
 // a not-found on the first page. A next link that repeats a page already read
 // also ends the walk, as does reaching maxPages.
@@ -67,7 +72,7 @@ func Search(ctx context.Context, svc *basecamp.SearchService, query string, opts
 		seen[page.Next] = true
 		next, err := svc.SearchPage(ctx, query, opts, page.Next)
 		if err != nil {
-			if len(page.Items) == 0 && IsNotFound(err) {
+			if IsNotFound(err) && (len(page.Items) == 0 || pageNumber > basecampPageCap) {
 				walk.StoppedAt, walk.Reason = pageNumber, Refused
 				break
 			}

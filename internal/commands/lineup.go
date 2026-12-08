@@ -160,7 +160,7 @@ You can pass either a marker ID or a Basecamp URL:
 				return err
 			}
 
-			markerIDStr, err := extractID(args[0])
+			markerIDStr, err := extractLineupMarkerID(args[0])
 			if err != nil {
 				return err
 			}
@@ -246,7 +246,7 @@ You can pass either a marker ID or a Basecamp URL:
 				return err
 			}
 
-			markerIDStr, err := extractID(args[0])
+			markerIDStr, err := extractLineupMarkerID(args[0])
 			if err != nil {
 				return err
 			}

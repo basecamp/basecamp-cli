@@ -362,6 +362,30 @@ func TestSearchAllStopsAtRefusedPage(t *testing.T) {
 	assert.Equal(t, "Showing 25 of 30 results: Basecamp advertised page 5 but would not serve it, so the search stopped there", envelope.Notice)
 }
 
+// TestSearchAllStopsPastBasecampsPageCap is a search with results on every
+// one of Basecamp's 200 pages: page 200 is full and still advertises page 201,
+// which answers 404. The walk keeps the 200 pages it read.
+func TestSearchAllStopsPastBasecampsPageCap(t *testing.T) {
+	var requests int
+	app, buf := setupSearchTestApp(t, searchTransport{
+		perPage:      1,
+		pool:         300,
+		requests:     &requests,
+		refuseFrom:   201,
+		refuseStatus: http.StatusNotFound,
+	})
+
+	require.NoError(t, executeSearchCommand(NewSearchCmd(), app, "query", "--all"))
+
+	var envelope output.Response
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
+	results, ok := envelope.Data.([]any)
+	require.True(t, ok, "expected results array, got %T", envelope.Data)
+	assert.Len(t, results, 200)
+	assert.Equal(t, 201, requests)
+	assert.Contains(t, envelope.Notice, "advertised page 201")
+}
+
 // TestSearchLimitStopsAtRefusedPage holds a large --limit to the same end.
 func TestSearchLimitStopsAtRefusedPage(t *testing.T) {
 	app, buf := setupSearchTestApp(t, searchTransport{

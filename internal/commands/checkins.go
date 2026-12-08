@@ -534,7 +534,7 @@ func newCheckinsQuestionShowCmd() *cobra.Command {
 
 You can pass either a question ID or a Basecamp URL:
   basecamp checkins question show 789
-  basecamp checkins question show https://3.basecamp.com/0000123/buckets/456/questionnaires/questions/789`,
+  basecamp checkins question show https://3.basecamp.com/0000123/buckets/456/questions/789`,
 		Args: cobra.ExactArgs(1),
 	}
 

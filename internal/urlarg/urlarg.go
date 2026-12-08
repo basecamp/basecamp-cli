@@ -9,6 +9,7 @@ package urlarg
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -429,6 +430,40 @@ func ExtractID(arg string) (string, error) {
 	default:
 		return "", &RefusalError{URL: arg, Outcome: basecamp.ResolvedUnrecognized}
 	}
+}
+
+// lineupMarkerRe is a Lineup marker's path. Markers are account-level and
+// not recordings, so the SDK's resolver carries no route for them; bc3 serves
+// them under lineup/markers (edit pages included), and the CLI has always
+// taken the my/ form too.
+var lineupMarkerRe = regexp.MustCompile(`^/(\d+)/(?:my/)?lineup/markers/(\d+)(?:/edit)?(?:\.json)?/?$`)
+
+// ExtractLineupMarkerID is ExtractID for a Lineup marker: an ID as it is, or
+// a marker URL on an origin the resolver accepts, with the account slug as
+// bc3 writes it. Any other URL goes to ExtractID and is refused as usual.
+func ExtractLineupMarkerID(arg string) (string, error) {
+	arg = strings.TrimSpace(arg)
+	if !IsURL(arg) {
+		return ExtractID(arg)
+	}
+	u, err := url.Parse(arg)
+	if err != nil {
+		return ExtractID(arg)
+	}
+	m := lineupMarkerRe.FindStringSubmatch(u.EscapedPath())
+	if m == nil {
+		return ExtractID(arg)
+	}
+	// The origin and the slug get the resolver's own checks, on a stand-in
+	// item at the same origin and account.
+	if _, err := Resolve(originOf(arg) + "/" + m[1] + "/buckets/1/todos/1"); err != nil {
+		var refusal *RefusalError
+		if errors.As(err, &refusal) {
+			return "", &RefusalError{URL: arg, Outcome: refusal.Outcome}
+		}
+		return "", err
+	}
+	return m[2], nil
 }
 
 // ExtractProjectID extracts the project (bucket) ID from an argument.

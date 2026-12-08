@@ -579,6 +579,13 @@ func extractID(arg string) (string, error) {
 	return id, occurrenceUsage(err)
 }
 
+// extractLineupMarkerID is extractID for a Lineup marker, whose URL the SDK's
+// resolver has no route for.
+func extractLineupMarkerID(arg string) (string, error) {
+	id, err := urlarg.ExtractLineupMarkerID(arg)
+	return id, occurrenceUsage(err)
+}
+
 // extractWithProject extracts both recording ID and project ID from an argument.
 // If the argument is a Basecamp URL, extracts both; if the URL contains a project,
 // it can be used to auto-populate the --in flag.
