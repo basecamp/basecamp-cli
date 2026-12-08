@@ -257,8 +257,9 @@ func TestOnlyBasecampOriginsResolve(t *testing.T) {
 // Links bc3 gives to one item that the resolver has no route for resolve to
 // that item. Each is a link bc3 writes: journal and journal entry redirects,
 // a wormhole's recording URL, the hill chart "Read the note" permalink
-// (hills/_attribution.html.erb), a Template Library boardset, and an upload's
-// version download on the app host, as a local bc3 serves it.
+// (hills/_attribution.html.erb), a Template Library boardset, an upload's
+// version download on the app host, as a local bc3 serves it, and a
+// recording's subscription, comments and boosts URLs from its JSON.
 func TestItemLinksBeyondTheRouteTable(t *testing.T) {
 	for u, want := range map[string]Parsed{
 		"https://app.basecamp.com/0000099/buckets/42/journal_entries/7":                       {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
@@ -268,6 +269,9 @@ func TestItemLinksBeyondTheRouteTable(t *testing.T) {
 		"https://app.basecamp.com/0000099/buckets/42/journals/7":                              {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
 		"https://app.basecamp.com/0000099/buckets/42/boardsets/7.json":                        {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
 		"https://app.basecamp.com/0000099/buckets/42/uploads/7/versions/3/download/edit":      {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
+		"https://3.basecampapi.com/0000099/buckets/42/recordings/7/subscription.json":         {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://3.basecampapi.com/0000099/buckets/42/recordings/7/comments.json":             {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
+		"https://3.basecampapi.com/0000099/buckets/42/recordings/7/boosts.json":               {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
 		" https://app.basecamp.com/0000099/buckets/42/todos/7\n":                              {AccountID: "0000099", ProjectID: "42", Type: "todos", RecordingID: "7"},
 	} {
 		p, err := Resolve(u)

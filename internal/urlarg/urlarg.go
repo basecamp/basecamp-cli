@@ -39,7 +39,11 @@ type rewrite struct {
 //   - inbox_replies/{id} (a forward's reply, without its forward),
 //     journals/{id}, journal_entries/{id}, boardsets/{id} and card_tables/wormholes/{id}, items bc3 links to
 //     that the resolver has no read for, so each is read as the recording;
-//   - buckets/{id}, a project's bucket, which is the project.
+//   - buckets/{id}, a project's bucket, which is the project;
+//   - a recording's subscription_url, comments_url and boosts_url, which bc3
+//     gives in every recording's JSON (api/recordings/_recording.json.jbuilder)
+//     and which name that recording's subscription, comments and boosts: read
+//     as the recording, so the commands that act on them get its ID.
 var rewrites = []rewrite{
 	{regexp.MustCompile(`(/uploads/\d+)(?:/versions/\d+)?/download/.+$`), "${1}"},
 	{regexp.MustCompile(`(/uploads/\d+)/versions/\d+/representations/[^/]+$`), "${1}"},
@@ -50,6 +54,7 @@ var rewrites = []rewrite{
 	{regexp.MustCompile(`/questionnaires/\d+(/questions/\d+(?:\.json)?)$`), "${1}"},
 	{regexp.MustCompile(`/(?:inbox_replies|journals|journal_entries|boardsets|card_tables/wormholes)(/\d+(?:\.json)?)$`), "/recordings${1}"},
 	{regexp.MustCompile(`^(/\d+)/buckets(/\d+)$`), "${1}/projects${2}"},
+	{regexp.MustCompile(`(/recordings/\d+)/(?:subscription|comments|boosts)\.json$`), "${1}"},
 }
 
 // circlesAtRe is the Ping-line form circles/{ping}@{line}. The SDK resolves it
