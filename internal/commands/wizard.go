@@ -2,7 +2,6 @@ package commands
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -863,14 +862,12 @@ func fetchAccountName(cmd *cobra.Command, app *appctx.App, accountID string) str
 
 // fetchProjectName attempts to get the project name from the API.
 func fetchProjectName(cmd *cobra.Command, app *appctx.App, projectID string) string {
-	resp, err := app.Account().Get(cmd.Context(), fmt.Sprintf("/projects/%s.json", projectID))
+	id, err := strconv.ParseInt(projectID, 10, 64)
 	if err != nil {
 		return ""
 	}
-	var project struct {
-		Name string `json:"name"`
-	}
-	if err := json.Unmarshal(resp.Data, &project); err != nil {
+	project, err := app.Account().Projects().Get(cmd.Context(), id)
+	if err != nil {
 		return ""
 	}
 	return project.Name

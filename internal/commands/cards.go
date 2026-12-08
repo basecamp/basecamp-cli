@@ -3883,26 +3883,13 @@ func requireStandardColumn(cmd *cobra.Command, app *appctx.App, columnID int64, 
 }
 
 func listProjectCardTables(cmd *cobra.Command, app *appctx.App, projectID string) ([]projectCardTable, error) {
-	path := fmt.Sprintf("/projects/%s.json", projectID)
-	resp, err := app.Account().Get(cmd.Context(), path)
+	dock, err := getProjectDock(cmd.Context(), app, projectID)
 	if err != nil {
-		return nil, convertSDKError(err)
-	}
-
-	var project struct {
-		Dock []struct {
-			Name    string `json:"name"`
-			ID      int64  `json:"id"`
-			Title   string `json:"title"`
-			Enabled bool   `json:"enabled"`
-		} `json:"dock"`
-	}
-	if err := resp.UnmarshalData(&project); err != nil {
-		return nil, fmt.Errorf("failed to parse project: %w", err)
+		return nil, err
 	}
 
 	var cardTables []projectCardTable
-	for _, item := range project.Dock {
+	for _, item := range dock {
 		if item.Name == "kanban_board" {
 			cardTables = append(cardTables, projectCardTable{ID: item.ID, Title: item.Title, Enabled: item.Enabled})
 		}

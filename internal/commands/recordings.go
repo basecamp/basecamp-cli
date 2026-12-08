@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 
@@ -508,7 +507,7 @@ func pingWriteRefusal(cmd *cobra.Command, app *appctx.App, scope followUpScope, 
 		HTTPStatus: sdkErr.HTTPStatus,
 		Cause:      sdkErr,
 	}
-	if strings.HasPrefix(recording.Type, "Chat::Lines::") && recording.Parent != nil {
+	if strings.HasPrefix(string(recording.Type), "Chat::Lines::") && recording.Parent != nil {
 		refusal.Message = "Basecamp doesn't change a line in a Ping through this command"
 		refusal.Hint = "A Ping's lines change only through its Campfire. To delete this one: " +
 			deleteLineCmd(cmd, strconv.FormatInt(recordingID, 10), strconv.FormatInt(recording.Parent.ID, 10), strconv.FormatInt(recording.Bucket.ID, 10)) +
@@ -517,27 +516,15 @@ func pingWriteRefusal(cmd *cobra.Command, app *appctx.App, scope followUpScope, 
 	return refusal
 }
 
-// pingRecording is what pingWriteRefusal reads of a recording: its type, its
-// parent (for a line, its Campfire), and its bucket.
-type pingRecording struct {
-	Type   string `json:"type"`
-	Parent *struct {
-		ID int64 `json:"id"`
-	} `json:"parent"`
-	Bucket *struct {
-		ID   int64  `json:"id"`
-		Type string `json:"type"`
-	} `json:"bucket"`
-}
-
 // readPingRecording reads a recording and reports whether it is in a Ping,
-// whose bucket is a Circle. A recording that can't be read is not known to be.
-func readPingRecording(ctx context.Context, app *appctx.App, recordingID int64) (recording pingRecording, inPing bool) {
-	resp, err := app.Account().Get(ctx, fmt.Sprintf("/recordings/%d.json", recordingID))
-	if err == nil && resp.StatusCode != http.StatusNoContent && resp.UnmarshalData(&recording) == nil {
-		inPing = recording.Bucket != nil && recording.Bucket.Type == "Circle"
+// whose bucket is a Circle. A recording that can't be read is not known to be:
+// it comes back nil.
+func readPingRecording(ctx context.Context, app *appctx.App, recordingID int64) (recording *basecamp.Recording, inPing bool) {
+	recording, err := app.Account().Recordings().Get(ctx, recordingID)
+	if err != nil {
+		return nil, false
 	}
-	return recording, inPing
+	return recording, recording.Bucket != nil && recording.Bucket.Type == "Circle"
 }
 
 // newRecordableTrashCmd creates a trash subcommand for a recordable entity.
