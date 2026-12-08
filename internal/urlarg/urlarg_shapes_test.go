@@ -254,7 +254,8 @@ func TestItemLinksBeyondTheRouteTable(t *testing.T) {
 		"https://app.basecamp.com/0000099/buckets/42/journal_entries/7":                            {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
 		"https://app.basecamp.com/0000099/buckets/42/card_tables/wormholes/7":                      {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
 		"https://app.basecamp.com/0000099/buckets/42/card_tables/wormholes/7/edit":                 {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
-		"https://app.basecamp.com/0000099/buckets/42/todosets/7/hills/versions#__recording_8":      {AccountID: "0000099", ProjectID: "42", Type: "versions", RecordingID: "8"},
+		"https://app.basecamp.com/0000099/buckets/42/todosets/7/hills/versions#__recording_8":      {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "8"},
+		"https://app.basecamp.com/0000099/buckets/42/journals/7":                                   {AccountID: "0000099", ProjectID: "42", Type: "recordings", RecordingID: "7"},
 		"https://storage.3.basecamp.com/0000099/buckets/42/uploads/7/download/report.pdf":          {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
 		"https://storage.app.basecamp.com/0000099/buckets/42/uploads/7/download/100%25.pdf":        {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
 		"https://preview.3.basecamp.com/0000099/buckets/42/uploads/7/versions/3/representations/x": {AccountID: "0000099", ProjectID: "42", Type: "uploads", RecordingID: "7"},
@@ -278,11 +279,17 @@ func TestItemLinksBeyondTheRouteTable(t *testing.T) {
 			t.Errorf("Resolve(%q) err = %v, want a foreign refusal", u, err)
 		}
 	}
-	// A URL that does not parse is still a URL, and is refused.
-	u := "https://app.basecamp.com/0000099/buckets/42/schedule_entries/7#%"
-	var refusal *RefusalError
-	if _, err := Resolve(u); !IsURL(u) || !errors.As(err, &refusal) || refusal.Outcome != basecamp.ResolvedInvalid {
-		t.Errorf("Resolve(%q) err = %v, want an invalid refusal", u, err)
+	// A URL that does not parse, or has no host or a port out of range, is
+	// still a URL, and is refused.
+	for _, u := range []string{
+		"https://app.basecamp.com/0000099/buckets/42/schedule_entries/7#%",
+		"https:///0000099/buckets/42/schedule_entries/7",
+		"https://localhost:99999/0000099/buckets/42/todos/7",
+	} {
+		var refusal *RefusalError
+		if _, err := Resolve(u); !IsURL(u) || !errors.As(err, &refusal) || refusal.Outcome != basecamp.ResolvedInvalid {
+			t.Errorf("Resolve(%q) err = %v, want an invalid refusal", u, err)
+		}
 	}
 }
 

@@ -299,7 +299,10 @@ func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurren
 		}
 	}
 
-	entryIDInt, _ := strconv.ParseInt(entryID, 10, 64)
+	entryIDInt, err := strconv.ParseInt(entryID, 10, 64)
+	if err != nil || entryIDInt <= 0 {
+		return output.ErrUsage("Invalid schedule entry ID")
+	}
 
 	// Use SDK method for specific occurrences of recurring entries
 	if occurrenceDate != "" {

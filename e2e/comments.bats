@@ -61,7 +61,7 @@ load test_helper
   run basecamp comments thread "https://3.basecamp.com/0088888/buckets/1/todos/123#__recording_456" --json
   assert_failure
   assert_json_value '.code' 'usage'
-  assert_json_value '.error' 'URL account 88888 does not match the configured account 99999'
+  assert_json_value '.error' 'URL account 0088888 does not match the configured account 99999'
 }
 
 @test "comments thread rejects --all with --window" {
@@ -125,7 +125,7 @@ load test_helper
   run basecamp comments show "https://3.basecamp.com/0088888/buckets/1/todos/123#__recording_456" --json
   assert_failure
   assert_json_value '.code' 'usage'
-  assert_json_value '.error' 'URL account 88888 does not match the configured account 99999'
+  assert_json_value '.error' 'URL account 0088888 does not match the configured account 99999'
 }
 
 @test "comments show rejects a non-positive id" {

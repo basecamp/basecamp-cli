@@ -38,7 +38,7 @@ type rewrite struct {
 //     digits, goes with them);
 //   - card_tables/lists/{id}, bc3's other name for a card table's column;
 //   - inbox_replies/{id} (a forward's reply, without its forward),
-//     journal_entries/{id} and card_tables/wormholes/{id}, items bc3 links to
+//     journals/{id}, journal_entries/{id} and card_tables/wormholes/{id}, items bc3 links to
 //     that the resolver has no read for, so each is read as the recording;
 //   - buckets/{id}, a project's bucket, which is the project.
 var rewrites = []rewrite{
@@ -50,7 +50,7 @@ var rewrites = []rewrite{
 	{regexp.MustCompile(`(/uploads/\d+)(?:/versions/\d+)?/download/.+$`), "${1}"},
 	{regexp.MustCompile(`(/uploads/\d+)/versions/\d+/representations/[^/]+$`), "${1}"},
 	{regexp.MustCompile(`(/card_tables)/lists(/\d+(?:\.json)?)$`), "${1}/columns${2}"},
-	{regexp.MustCompile(`/(?:inbox_replies|journal_entries|card_tables/wormholes)(/\d+(?:\.json)?)$`), "/recordings${1}"},
+	{regexp.MustCompile(`/(?:inbox_replies|journals|journal_entries|card_tables/wormholes)(/\d+(?:\.json)?)$`), "/recordings${1}"},
 	{regexp.MustCompile(`^(/\d+)/buckets(/\d+)$`), "${1}/projects${2}"},
 }
 
@@ -118,10 +118,10 @@ func IsURL(input string) bool {
 	return urlRe.MatchString(input)
 }
 
-// urlRe is an absolute http or https URL: a scheme and the start of a host.
-// It is read before the URL is parsed, so one that does not parse (a stray
-// % in its fragment) is still a URL, and Resolve refuses it.
-var urlRe = regexp.MustCompile(`(?i)^https?://[^/?#\s]`)
+// urlRe is an absolute http or https URL, read by its scheme alone, before
+// the URL is parsed: one that does not parse (a stray % in its fragment, no
+// host) is still a URL, and Resolve refuses it.
+var urlRe = regexp.MustCompile(`(?i)^https?://`)
 
 // Resolve reads a URL through the SDK's resolver. It returns nil and no error
 // for input that is not a URL, and a *RefusalError for a URL that names no single
@@ -169,7 +169,7 @@ func resolve(input string, trustOwnOrigin bool) (*Parsed, error) {
 	if !IsURL(input) {
 		return nil, nil
 	}
-	if _, err := url.Parse(input); err != nil {
+	if u, err := url.Parse(input); err != nil || u.Host == "" || !validPort(u.Port()) {
 		return nil, &RefusalError{URL: input, Outcome: basecamp.ResolvedInvalid}
 	}
 	raw, circlesAt := rewritePath(input)
@@ -250,10 +250,11 @@ func rewritePath(input string) (string, bool) {
 		rewritten = rw.re.ReplaceAllString(rewritten, rw.repl)
 	}
 	// A hill chart's progress updates link to one update as
-	// hills/versions#__recording_{id}; the fragment names the update.
+	// todosets/{id}/hills/versions#__recording_{id}; the fragment names the
+	// update, which is read as the recording, as show read it before.
 	permalink := false
-	if m := recordingFragmentRe.FindStringSubmatch(u.EscapedFragment()); m != nil && strings.HasSuffix(rewritten, "/hills/versions") {
-		rewritten += "/" + m[1]
+	if m := recordingFragmentRe.FindStringSubmatch(u.EscapedFragment()); m != nil && hillVersionsRe.MatchString(rewritten) {
+		rewritten = hillVersionsRe.ReplaceAllString(rewritten, "/recordings/"+m[1])
 		permalink = true
 	}
 	circlesAt := circlesAtRe.MatchString(rewritten)
@@ -275,6 +276,18 @@ func rewritePath(input string) (string, bool) {
 		rest, _, _ = strings.Cut(rest, "#")
 	}
 	return input[:start] + rewritten + rest, circlesAt
+}
+
+// hillVersionsRe is a hill chart's list of progress updates.
+var hillVersionsRe = regexp.MustCompile(`/todosets/\d+/hills/versions$`)
+
+// validPort reports whether a URL's port, if it names one, is a TCP port.
+func validPort(port string) bool {
+	if port == "" {
+		return true
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n > 0 && n <= 65535
 }
 
 // recordingFragmentRe is the fragment bc3 links a recording by.
