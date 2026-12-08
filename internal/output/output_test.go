@@ -24,6 +24,27 @@ import (
 // Exit Codes Tests
 // =============================================================================
 
+// TestExitCodeForMatchesSDK holds every error code the SDK emits to the exit
+// code the SDK itself gives it, so a code the CLI has no arm for cannot fall
+// through to ExitAPI unnoticed. Add a row when the SDK adds a code.
+func TestExitCodeForMatchesSDK(t *testing.T) {
+	for _, code := range []string{
+		basecamp.CodeUsage,
+		basecamp.CodeNotFound,
+		basecamp.CodeAuth,
+		basecamp.CodeForbidden,
+		basecamp.CodeRateLimit,
+		basecamp.CodeNetwork,
+		basecamp.CodeAPI,
+		basecamp.CodeValidation,
+		basecamp.CodeAmbiguous,
+		basecamp.CodeLimitExceeded,
+		basecamp.CodeCacheMiss,
+	} {
+		assert.Equal(t, basecamp.ExitCodeFor(code), ExitCodeFor(code), code)
+	}
+}
+
 func TestExitCodeFor(t *testing.T) {
 	tests := []struct {
 		code     string
