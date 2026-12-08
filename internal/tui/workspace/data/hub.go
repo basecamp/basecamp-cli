@@ -1084,51 +1084,52 @@ func (h *Hub) UpdateTodo(ctx context.Context, accountID string, projectID, todoI
 	return err
 }
 
-// ClearTodoDueOn clears the due date on a todo. Uses a raw Put to bypass
-// the SDK's omitempty on DueOn which prevents sending empty strings.
+// ClearTodoDueOn clears the due date on a todo. A todo's PUT replaces the
+// whole todo, so this goes through the SDK's merge-safe Edit, which reads the
+// todo and sends it back with only the due date cleared.
 func (h *Hub) ClearTodoDueOn(ctx context.Context, accountID string, projectID, todoID int64) error {
 	client := h.multi.ClientFor(accountID)
 	if client == nil {
 		return fmt.Errorf("no client for account %s", accountID)
 	}
-	path := fmt.Sprintf("/buckets/%d/todos/%d.json", projectID, todoID)
-	_, err := client.Put(ctx, path, map[string]any{"due_on": nil})
+	_, err := client.Todos().Edit(ctx, todoID, func(f *basecamp.TodoFields) error {
+		f.DueOn = ""
+		return nil
+	})
 	return err
 }
 
-// ClearTodoAssignees clears all assignees on a todo. Uses a raw Put to bypass
-// the SDK's omitempty on AssigneeIDs which prevents sending empty slices.
+// ClearTodoAssignees clears all assignees on a todo, merge-safely as
+// ClearTodoDueOn does: a non-nil empty AssigneeIDs clears them.
 func (h *Hub) ClearTodoAssignees(ctx context.Context, accountID string, projectID, todoID int64) error {
 	client := h.multi.ClientFor(accountID)
 	if client == nil {
 		return fmt.Errorf("no client for account %s", accountID)
 	}
-	path := fmt.Sprintf("/buckets/%d/todos/%d.json", projectID, todoID)
-	_, err := client.Put(ctx, path, map[string]any{"assignee_ids": []int64{}})
+	_, err := client.Todos().Update(ctx, todoID, &basecamp.UpdateTodoRequest{AssigneeIDs: []int64{}})
 	return err
 }
 
-// ClearCardDueOn clears the due date on a card. Uses a raw Put to bypass
-// the SDK's omitempty on DueOn which prevents sending empty strings.
+// ClearCardDueOn clears the due date on a card: a pointer to "" is the SDK's
+// spelling of a clear.
 func (h *Hub) ClearCardDueOn(ctx context.Context, accountID string, projectID, cardID int64) error {
 	client := h.multi.ClientFor(accountID)
 	if client == nil {
 		return fmt.Errorf("no client for account %s", accountID)
 	}
-	path := fmt.Sprintf("/buckets/%d/card_tables/cards/%d.json", projectID, cardID)
-	_, err := client.Put(ctx, path, map[string]any{"due_on": nil})
+	cleared := ""
+	_, err := client.Cards().Update(ctx, cardID, &basecamp.UpdateCardRequest{DueOn: &cleared})
 	return err
 }
 
-// ClearCardAssignees clears all assignees on a card. Uses a raw Put to bypass
-// the SDK's omitempty on AssigneeIDs which prevents sending empty slices.
+// ClearCardAssignees clears all assignees on a card: a non-nil empty
+// AssigneeIDs clears them.
 func (h *Hub) ClearCardAssignees(ctx context.Context, accountID string, projectID, cardID int64) error {
 	client := h.multi.ClientFor(accountID)
 	if client == nil {
 		return fmt.Errorf("no client for account %s", accountID)
 	}
-	path := fmt.Sprintf("/buckets/%d/card_tables/cards/%d.json", projectID, cardID)
-	_, err := client.Put(ctx, path, map[string]any{"assignee_ids": []int64{}})
+	_, err := client.Cards().Update(ctx, cardID, &basecamp.UpdateCardRequest{AssigneeIDs: []int64{}})
 	return err
 }
 
