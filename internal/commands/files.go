@@ -1796,7 +1796,7 @@ You can pass either an upload ID or a Basecamp URL:
 				// also parses as type "uploads", but its extracted ID is the
 				// PARENT's — the identity predicate needs the recording half
 				// too, or extractID retargets a same-numbered upload.
-				if parsedURL.IsCollection || parsedURL.RecordingID == "" {
+				if parsedURL.RecordingID == "" {
 					return output.ErrUsage("URL identifies an uploads listing, not a single upload")
 				}
 			}
@@ -2425,7 +2425,7 @@ func parseFilesMoveRef(app *appctx.App, arg string, kinds []string) (filesMoveRe
 			return ref, errors.New("not a Basecamp URL")
 		}
 		parsed := urlarg.Parse(arg)
-		if parsed == nil || !slices.Contains(kinds, parsed.Type) || parsed.IsCollection || parsed.RecordingID == "" {
+		if parsed == nil || !slices.Contains(kinds, parsed.Type) || parsed.RecordingID == "" {
 			return ref, errors.New("the URL names something else")
 		}
 		idStr, ref.kind, ref.project, ref.account = parsed.RecordingID, parsed.Type, parsed.ProjectID, parsed.AccountID

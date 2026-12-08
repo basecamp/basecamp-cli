@@ -818,7 +818,7 @@ func askRef(arg string, p connectProfile) (basecamp.RecordingRef, error) {
 		return ref, output.ErrUsage(fmt.Sprintf("URL is for account %s, but this agent is in account %s", parsed.AccountID, p.file.AccountID))
 	case parsed.CommentID != "":
 		id, ref.RecordingType = parsed.CommentID, "Comment"
-	case parsed.IsCollection || parsed.RecordingID == "":
+	case parsed.RecordingID == "":
 		return ref, output.ErrUsage("URL names a listing, not the one post the ask is")
 	default:
 		typ, ok := askRecordingTypes[parsed.Type]

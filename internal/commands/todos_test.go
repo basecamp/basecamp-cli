@@ -191,9 +191,9 @@ func TestTodosPositionRejectsCrossProjectListURL(t *testing.T) {
 	cmd := NewTodosCmd()
 
 	err := executeTodosCommand(cmd, app, "position",
-		"https://3.basecamp.com/99999/buckets/100/todos/789",
+		"https://3.basecamp.com/0099999/buckets/100/todos/789",
 		"--to", "1",
-		"--list", "https://3.basecamp.com/99999/buckets/200/todolists/321",
+		"--list", "https://3.basecamp.com/0099999/buckets/200/todolists/321",
 	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "To-do list 321 is in project 200, not in the to-do's project 100")
@@ -208,9 +208,9 @@ func TestTodosPositionAcceptsSameProjectListURL(t *testing.T) {
 	cmd := NewTodosCmd()
 
 	err := executeTodosCommand(cmd, app, "position",
-		"https://3.basecamp.com/99999/buckets/100/todos/789",
+		"https://3.basecamp.com/0099999/buckets/100/todos/789",
 		"--to", "1",
-		"--list", "https://3.basecamp.com/99999/buckets/100/todolists/321",
+		"--list", "https://3.basecamp.com/0099999/buckets/100/todolists/321",
 	)
 	// Should pass validation and fail at the SDK call (network disabled),
 	// not at the cross-project check.
@@ -242,9 +242,9 @@ func TestTodosPositionRejectsNonTodolistURL(t *testing.T) {
 
 	// A todo URL, not a todolist URL — should not silently use the todo ID
 	err := executeTodosCommand(cmd, app, "position",
-		"https://3.basecamp.com/99999/buckets/100/todos/789",
+		"https://3.basecamp.com/0099999/buckets/100/todos/789",
 		"--to", "1",
-		"--list", "https://3.basecamp.com/99999/buckets/100/todos/555",
+		"--list", "https://3.basecamp.com/0099999/buckets/100/todos/555",
 	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "todolist URL")

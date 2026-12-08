@@ -417,8 +417,8 @@ func TestThreadFetchesParentViaTypeEndpointNotURL(t *testing.T) {
 func TestThreadThreeTriggerFormsResolveSameComment(t *testing.T) {
 	forms := []string{
 		"456",
-		"https://3.basecamp.com/99999/buckets/1/todos/123#__recording_456",
-		"https://3.basecamp.com/99999/buckets/1/comments/456",
+		"https://3.basecamp.com/0099999/buckets/1/todos/123#__recording_456",
+		"https://3.basecamp.com/0099999/buckets/1/comments/456",
 	}
 	for _, form := range forms {
 		t.Run(form, func(t *testing.T) {
@@ -493,7 +493,7 @@ func TestThreadRejectsURLAccountMismatchNoAPICall(t *testing.T) {
 	transport := &showTrackingTransport{responderWithHeaders: fx.responder()}
 
 	// Configured account is 99999 (showTestApp); the URL names 88888.
-	url := "https://3.basecamp.com/88888/buckets/1/todos/123#__recording_456"
+	url := "https://3.basecamp.com/0088888/buckets/1/todos/123#__recording_456"
 	_, _, err := runThreadCmd(t, transport, output.FormatJSON, url)
 	require.Error(t, err)
 	var outErr *output.Error
@@ -869,7 +869,7 @@ func TestThreadParentNullBodyHardErrors(t *testing.T) {
 
 func TestThreadResolverRejectsBeforeAnyRequest(t *testing.T) {
 	cases := []struct{ name, arg string }{
-		{"plain recording URL", "https://3.basecamp.com/99999/buckets/1/todos/123"},
+		{"plain recording URL", "https://3.basecamp.com/0099999/buckets/1/todos/123"},
 		{"non-positive id", "0"},
 	}
 	for _, c := range cases {
@@ -949,7 +949,7 @@ func TestThreadAdoptsURLAccountWhenUnconfigured(t *testing.T) {
 	// not an interactively-selected one.
 	fx := defaultThreadFixture()
 	transport := &showTrackingTransport{responderWithHeaders: fx.responder()}
-	url := "https://3.basecamp.com/77777/buckets/1/comments/456"
+	url := "https://3.basecamp.com/0077777/buckets/1/comments/456"
 	stdout, err := runThreadCmdAccount(t, transport, "", url)
 	require.NoError(t, err)
 

@@ -2316,7 +2316,7 @@ its ID, with --to (1 = top) and --list:
 				// todo, project, or collection URL that would silently extract
 				// the wrong ID.
 				if parsed := urlarg.Parse(list); parsed != nil {
-					if parsed.RecordingID == "" || parsed.Type != "todolists" || parsed.IsCollection {
+					if parsed.RecordingID == "" || parsed.Type != "todolists" {
 						return output.ErrUsage("Expected a todolist URL (.../todolists/<id>), " +
 							"or pass a todolist ID or name.")
 					}

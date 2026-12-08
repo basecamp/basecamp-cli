@@ -9,12 +9,12 @@ func TestIsURL(t *testing.T) {
 		input string
 		want  bool
 	}{
-		{"https://3.basecamp.com/123/buckets/456/todos/789", true},
-		{"https://3.basecamp.com/123/projects/456", true},
-		{"http://localhost:3000/123/buckets/456/todos/789", true},
+		{"https://3.basecamp.com/0000123/buckets/456/todos/789", true},
+		{"https://3.basecamp.com/0000123/projects/456", true},
+		{"http://localhost:3000/0000123/buckets/456/todos/789", true},
 		{"123", false},
 		{"my-project", false},
-		{"https://3.basecamp.com/123/buckets/456/chats/789@111", true},
+		{"https://3.basecamp.com/0000123/buckets/456/chats/789@111", true},
 		{"", false},
 	}
 
@@ -36,7 +36,7 @@ func TestParse(t *testing.T) {
 	}{
 		{
 			name:  "full todo URL",
-			input: "https://3.basecamp.com/123/buckets/456/todos/789",
+			input: "https://3.basecamp.com/0000123/buckets/456/todos/789",
 			want: &Parsed{
 				AccountID:   "123",
 				ProjectID:   "456",
@@ -46,7 +46,7 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name:  "message URL",
-			input: "https://3.basecamp.com/123/buckets/456/messages/789",
+			input: "https://3.basecamp.com/0000123/buckets/456/messages/789",
 			want: &Parsed{
 				AccountID:   "123",
 				ProjectID:   "456",
@@ -56,7 +56,7 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name:  "URL with comment fragment",
-			input: "https://3.basecamp.com/123/buckets/456/todos/789#__recording_999",
+			input: "https://3.basecamp.com/0000123/buckets/456/todos/789#__recording_999",
 			want: &Parsed{
 				AccountID:   "123",
 				ProjectID:   "456",
@@ -67,7 +67,7 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name:  "card URL",
-			input: "https://3.basecamp.com/123/buckets/456/card_tables/cards/789",
+			input: "https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789",
 			want: &Parsed{
 				AccountID:   "123",
 				ProjectID:   "456",
@@ -77,7 +77,7 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name:  "column URL",
-			input: "https://3.basecamp.com/123/buckets/456/card_tables/columns/789",
+			input: "https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789",
 			want: &Parsed{
 				AccountID:   "123",
 				ProjectID:   "456",
@@ -87,7 +87,7 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name:  "chat line URL (slash form)",
-			input: "https://3.basecamp.com/123/buckets/456/chats/789/lines/111",
+			input: "https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111",
 			want: &Parsed{
 				AccountID:   "123",
 				ProjectID:   "456",
@@ -98,7 +98,7 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name:  "chat line URL (@ form)",
-			input: "https://3.basecamp.com/123/buckets/456/chats/789@111",
+			input: "https://3.basecamp.com/0000123/buckets/456/chats/789@111",
 			want: &Parsed{
 				AccountID:   "123",
 				ProjectID:   "456",
@@ -109,7 +109,7 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name:  "chat line URL with query string keeps clean line ID",
-			input: "https://3.basecamp.com/123/buckets/456/chats/789/lines/111?foo=bar",
+			input: "https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111?foo=bar",
 			want: &Parsed{
 				AccountID:   "123",
 				ProjectID:   "456",
@@ -119,24 +119,15 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			// The router captures the whole final segment rather than truncating
-			// at the first non-digit, so "111junk" surfaces verbatim instead of
-			// silently resolving to line 111 — the boundary bug the old chat-line
-			// regex had. The malformed segment also skews Type away from "lines",
-			// so the command's Type=="lines" guard rejects it before any request.
-			name:  "chat line URL with trailing junk on line ID is not truncated",
-			input: "https://3.basecamp.com/123/buckets/456/chats/789/lines/111junk",
-			want: &Parsed{
-				AccountID:   "123",
-				ProjectID:   "456",
-				Type:        "111junk",
-				RecordingID: "111junk",
-				CampfireID:  "789",
-			},
+			// An ID segment must be all digits, so "111junk" names no line rather than
+			// silently resolving to line 111.
+			name:    "chat line URL with trailing junk on line ID is refused",
+			input:   "https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111junk",
+			wantNil: true,
 		},
 		{
 			name:  "inbox forward URL",
-			input: "https://3.basecamp.com/123/buckets/456/inbox_forwards/789",
+			input: "https://3.basecamp.com/0000123/buckets/456/inbox_forwards/789",
 			want: &Parsed{
 				AccountID:   "123",
 				ProjectID:   "456",
@@ -146,7 +137,7 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name:  "schedule entry URL",
-			input: "https://3.basecamp.com/123/buckets/456/schedule_entries/789",
+			input: "https://3.basecamp.com/0000123/buckets/456/schedule_entries/789",
 			want: &Parsed{
 				AccountID:   "123",
 				ProjectID:   "456",
@@ -156,7 +147,7 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name:  "schedule entry occurrence URL extracts entry ID and date",
-			input: "https://3.basecamp.com/123/buckets/456/schedule_entries/789/occurrences/20251229",
+			input: "https://3.basecamp.com/0000123/buckets/456/schedule_entries/789/occurrences/20251229",
 			want: &Parsed{
 				AccountID:      "123",
 				ProjectID:      "456",
@@ -166,53 +157,29 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name:  "collection URL: todosets/todolists",
-			input: "https://3.basecamp.com/123/buckets/456/todosets/777/todolists",
-			want: &Parsed{
-				AccountID:    "123",
-				ProjectID:    "456",
-				Type:         "todolists",
-				RecordingID:  "777",
-				IsCollection: true,
-			},
+			// A list names no single item; the resolver has no route for it.
+			name:    "collection URL is refused: todosets/todolists",
+			input:   "https://3.basecamp.com/0000123/buckets/456/todosets/777/todolists",
+			wantNil: true,
 		},
 		{
-			name:  "collection URL: card_tables/columns",
-			input: "https://3.basecamp.com/123/buckets/456/card_tables/789/columns",
-			want: &Parsed{
-				AccountID:    "123",
-				ProjectID:    "456",
-				Type:         "columns",
-				RecordingID:  "789",
-				IsCollection: true,
-			},
+			name:    "collection URL is refused: card_tables/columns",
+			input:   "https://3.basecamp.com/0000123/buckets/456/card_tables/789/columns",
+			wantNil: true,
 		},
 		{
-			name:  "collection URL: questionnaires/questions",
-			input: "https://3.basecamp.com/123/buckets/456/questionnaires/999/questions",
-			want: &Parsed{
-				AccountID:    "123",
-				ProjectID:    "456",
-				Type:         "questions",
-				RecordingID:  "999",
-				IsCollection: true,
-			},
+			name:    "collection URL is refused: questionnaires/questions",
+			input:   "https://3.basecamp.com/0000123/buckets/456/questionnaires/999/questions",
+			wantNil: true,
 		},
 		{
-			name:  "collection URL: chats/lines",
-			input: "https://3.basecamp.com/123/buckets/456/chats/789/lines",
-			want: &Parsed{
-				AccountID:    "123",
-				ProjectID:    "456",
-				Type:         "lines",
-				RecordingID:  "789",
-				CampfireID:   "789",
-				IsCollection: true,
-			},
+			name:    "collection URL is refused: chats/lines",
+			input:   "https://3.basecamp.com/0000123/buckets/456/chats/789/lines",
+			wantNil: true,
 		},
 		{
 			name:  "individual resource URL is not a collection",
-			input: "https://3.basecamp.com/123/buckets/456/todos/789",
+			input: "https://3.basecamp.com/0000123/buckets/456/todos/789",
 			want: &Parsed{
 				AccountID:   "123",
 				ProjectID:   "456",
@@ -222,7 +189,7 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name:  "project URL",
-			input: "https://3.basecamp.com/123/projects/456",
+			input: "https://3.basecamp.com/0000123/projects/456",
 			want: &Parsed{
 				AccountID: "123",
 				ProjectID: "456",
@@ -230,13 +197,9 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name:  "type list URL (todolists) structural match is not IsCollection",
-			input: "https://3.basecamp.com/123/buckets/456/todolists",
-			want: &Parsed{
-				AccountID: "123",
-				ProjectID: "456",
-				Type:      "todolists",
-			},
+			name:    "type list URL (todolists) is refused",
+			input:   "https://3.basecamp.com/0000123/buckets/456/todolists",
+			wantNil: true,
 		},
 		{
 			name:    "plain ID",
@@ -286,9 +249,6 @@ func TestParse(t *testing.T) {
 			if got.CommentID != tt.want.CommentID {
 				t.Errorf("CommentID = %q, want %q", got.CommentID, tt.want.CommentID)
 			}
-			if got.IsCollection != tt.want.IsCollection {
-				t.Errorf("IsCollection = %v, want %v", got.IsCollection, tt.want.IsCollection)
-			}
 			if got.OccurrenceDate != tt.want.OccurrenceDate {
 				t.Errorf("OccurrenceDate = %q, want %q", got.OccurrenceDate, tt.want.OccurrenceDate)
 			}
@@ -301,9 +261,9 @@ func TestExtractID(t *testing.T) {
 		input string
 		want  string
 	}{
-		{"https://3.basecamp.com/123/buckets/456/todos/789", "789"},
-		{"https://3.basecamp.com/123/projects/456", "456"},
-		{"https://3.basecamp.com/123/buckets/456/card_tables/cards/789", "789"},
+		{"https://3.basecamp.com/0000123/buckets/456/todos/789", "789"},
+		{"https://3.basecamp.com/0000123/projects/456", "456"},
+		{"https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789", "789"},
 		{"789", "789"},
 		{"my-project", "my-project"},
 	}
@@ -322,8 +282,8 @@ func TestExtractProjectID(t *testing.T) {
 		input string
 		want  string
 	}{
-		{"https://3.basecamp.com/123/buckets/456/todos/789", "456"},
-		{"https://3.basecamp.com/123/projects/456", "456"},
+		{"https://3.basecamp.com/0000123/buckets/456/todos/789", "456"},
+		{"https://3.basecamp.com/0000123/projects/456", "456"},
 		{"456", "456"},
 		{"my-project", "my-project"},
 	}
@@ -343,8 +303,8 @@ func TestExtractWithProject(t *testing.T) {
 		wantRecordingID string
 		wantProjectID   string
 	}{
-		{"https://3.basecamp.com/123/buckets/456/todos/789", "789", "456"},
-		{"https://3.basecamp.com/123/projects/456", "", "456"}, // project URL returns empty recordingID
+		{"https://3.basecamp.com/0000123/buckets/456/todos/789", "789", "456"},
+		{"https://3.basecamp.com/0000123/projects/456", "", "456"}, // project URL returns empty recordingID
 		{"789", "789", ""},
 	}
 
@@ -371,13 +331,13 @@ func TestExtractCommentWithProject(t *testing.T) {
 		wantProj string
 	}{
 		// Comment URL with fragment — should extract comment ID, not recording ID
-		{"https://3.basecamp.com/123/buckets/456/todos/111#__recording_789", "789", "456"},
+		{"https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789", "789", "456"},
 		// Regular URL without fragment — should extract recording ID
-		{"https://3.basecamp.com/123/buckets/456/todos/789", "789", "456"},
+		{"https://3.basecamp.com/0000123/buckets/456/todos/789", "789", "456"},
 		// Plain ID
 		{"789", "789", ""},
 		// Numeric fragment
-		{"https://3.basecamp.com/123/buckets/456/messages/111#999", "999", "456"},
+		{"https://3.basecamp.com/0000123/buckets/456/messages/111#999", "111", "456"}, // only #__recording_N names a recording
 	}
 
 	for _, tt := range tests {
@@ -398,9 +358,9 @@ func TestExtractCommentWithProject(t *testing.T) {
 
 func TestExtractIDs(t *testing.T) {
 	args := []string{
-		"https://3.basecamp.com/123/buckets/456/todos/789",
+		"https://3.basecamp.com/0000123/buckets/456/todos/789",
 		"111",
-		"https://3.basecamp.com/123/buckets/456/messages/222",
+		"https://3.basecamp.com/0000123/buckets/456/messages/222",
 	}
 	want := []string{"789", "111", "222"}
 	got, err := ExtractIDs(args)

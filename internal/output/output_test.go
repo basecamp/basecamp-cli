@@ -3073,7 +3073,7 @@ func TestMarkdownTableKeepsTypeColumn(t *testing.T) {
 
 func TestMarkdownTableKeepsBaseURLColumn(t *testing.T) {
 	data := []any{
-		map[string]any{"name": "Work", "base_url": "https://3.basecamp.com/1234"},
+		map[string]any{"name": "Work", "base_url": "https://3.basecamp.com/0001234"},
 	}
 	var buf bytes.Buffer
 	w := New(Options{Format: FormatMarkdown, Writer: &buf})
@@ -3082,7 +3082,7 @@ func TestMarkdownTableKeepsBaseURLColumn(t *testing.T) {
 
 	output := buf.String()
 	assert.Contains(t, output, "Base Url")
-	assert.Contains(t, output, "https://3.basecamp.com/1234")
+	assert.Contains(t, output, "https://3.basecamp.com/0001234")
 }
 
 func TestRenderDataStripsEscapesFromTopLevelStrings(t *testing.T) {

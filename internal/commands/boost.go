@@ -450,7 +450,7 @@ A boost is addressed by its own ID, so no project or item is needed.`,
 				// A recording's boost list (/recordings/{r}/boosts) parses as
 				// boosts too, with the recording's ID: only one boost will do.
 				parsed := urlarg.Parse(args[0])
-				if parsed == nil || parsed.Type != "boosts" || parsed.IsCollection || parsed.RecordingID == "" {
+				if parsed == nil || parsed.Type != "boosts" || parsed.RecordingID == "" {
 					return output.ErrUsage("expected a boost ID or a boost URL of the form /buckets/{p}/boosts/{b}")
 				}
 				boostID, urlProjectID, urlAccountID = parsed.RecordingID, parsed.ProjectID, parsed.AccountID

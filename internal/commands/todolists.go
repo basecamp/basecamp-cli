@@ -548,8 +548,8 @@ Confirm with ` + "`basecamp todolists list`" + `.`,
 					if token == "" {
 						continue
 					}
-					if parsed := urlarg.Parse(token); parsed != nil {
-						if parsed.RecordingID == "" || parsed.Type != "todolists" || parsed.IsCollection {
+					if urlarg.IsURL(token) {
+						if parsed := urlarg.Parse(token); parsed == nil || parsed.RecordingID == "" || parsed.Type != "todolists" {
 							return output.ErrUsage("Expected a todolist URL (.../todolists/<id>), or pass a todolist ID.")
 						}
 					}

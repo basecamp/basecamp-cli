@@ -12,7 +12,7 @@ import (
 )
 
 func TestParseBasecampURL_ProjectOnly(t *testing.T) {
-	target, scope, err := parseBasecampURL("https://3.basecamp.com/12345/buckets/67890")
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0012345/buckets/67890")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDock, target)
 	assert.Equal(t, "12345", scope.AccountID)
@@ -21,7 +21,7 @@ func TestParseBasecampURL_ProjectOnly(t *testing.T) {
 }
 
 func TestParseBasecampURL_WithRecording(t *testing.T) {
-	target, scope, err := parseBasecampURL("https://3.basecamp.com/12345/buckets/67890/todos/11111")
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0012345/buckets/67890/todos/11111")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDetail, target)
 	assert.Equal(t, "12345", scope.AccountID)
@@ -31,7 +31,7 @@ func TestParseBasecampURL_WithRecording(t *testing.T) {
 }
 
 func TestParseBasecampURL_Messages(t *testing.T) {
-	target, scope, err := parseBasecampURL("https://3.basecamp.com/99/buckets/42/messages/7")
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0000099/buckets/42/messages/7")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDetail, target)
 	assert.Equal(t, "99", scope.AccountID)
@@ -41,7 +41,7 @@ func TestParseBasecampURL_Messages(t *testing.T) {
 }
 
 func TestParseBasecampURL_Cards(t *testing.T) {
-	target, scope, err := parseBasecampURL("https://3.basecamp.com/99/buckets/42/card_tables/cards/7")
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0000099/buckets/42/card_tables/cards/7")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDetail, target)
 	assert.Equal(t, "Card", scope.RecordingType, "should canonicalize cards → Card")
@@ -59,8 +59,15 @@ func TestParseBasecampURL_NonBasecampURL(t *testing.T) {
 	assert.Error(t, err)
 }
 
+// basecamp.com itself serves no app pages; the resolver reads only the
+// Basecamp app and API hosts, where the old pattern also took the bare domain.
 func TestParseBasecampURL_WithoutSubdomain(t *testing.T) {
-	target, scope, err := parseBasecampURL("https://basecamp.com/12345/buckets/67890")
+	_, _, err := parseBasecampURL("https://basecamp.com/0012345/buckets/67890")
+	assert.Error(t, err)
+}
+
+func TestParseBasecampURL_BucketsPath(t *testing.T) {
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0012345/buckets/67890/")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDock, target)
 	assert.Equal(t, "12345", scope.AccountID)
@@ -69,7 +76,7 @@ func TestParseBasecampURL_WithoutSubdomain(t *testing.T) {
 
 func TestParseBasecampURL_ProjectsPath(t *testing.T) {
 	// /projects/{id} is the canonical project URL handled by the SDK router.
-	target, scope, err := parseBasecampURL("https://3.basecamp.com/99/projects/42")
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0000099/projects/42")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDock, target)
 	assert.Equal(t, "99", scope.AccountID)
@@ -80,7 +87,7 @@ func TestParseBasecampURL_BucketWithExtraPath_UsesRouter(t *testing.T) {
 	// /buckets/{id}/messages is a recording URL, not a bare bucket URL.
 	// The SDK router should handle it (recording with type "messages").
 	// If the router doesn't match, the bucket-only regex must NOT accept it.
-	target, scope, err := parseBasecampURL("https://3.basecamp.com/99/buckets/42/messages/7")
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0000099/buckets/42/messages/7")
 	require.NoError(t, err)
 	// The SDK router handles this as a recording URL
 	assert.Equal(t, workspace.ViewDetail, target)
@@ -88,14 +95,14 @@ func TestParseBasecampURL_BucketWithExtraPath_UsesRouter(t *testing.T) {
 }
 
 func TestParseBasecampURL_BucketWithTrailingSlash(t *testing.T) {
-	target, scope, err := parseBasecampURL("https://3.basecamp.com/12345/buckets/67890/")
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0012345/buckets/67890/")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDock, target)
 	assert.Equal(t, int64(67890), scope.ProjectID)
 }
 
 func TestParseBasecampURL_BucketWithQueryString(t *testing.T) {
-	target, scope, err := parseBasecampURL("https://3.basecamp.com/12345/buckets/67890?foo=bar")
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0012345/buckets/67890?foo=bar")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDock, target)
 	assert.Equal(t, int64(67890), scope.ProjectID)
@@ -104,19 +111,19 @@ func TestParseBasecampURL_BucketWithQueryString(t *testing.T) {
 func TestParseBasecampURL_BucketWithUnknownSegment_Rejected(t *testing.T) {
 	// A URL with an unknown path segment after /buckets/{id} should be rejected,
 	// not silently treated as a project URL.
-	_, _, err := parseBasecampURL("https://3.basecamp.com/99/buckets/42/foobar")
+	_, _, err := parseBasecampURL("https://3.basecamp.com/0000099/buckets/42/foobar")
 	assert.Error(t, err)
 }
 
 func TestParseBasecampURL_CanonicalizesUpload(t *testing.T) {
-	target, scope, err := parseBasecampURL("https://3.basecamp.com/99/buckets/42/uploads/7")
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0000099/buckets/42/uploads/7")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewDetail, target)
 	assert.Equal(t, "Upload", scope.RecordingType, "should canonicalize uploads → Upload")
 }
 
 func TestParseBasecampURL_ChatURL_ViewChat(t *testing.T) {
-	target, scope, err := parseBasecampURL("https://3.basecamp.com/99/buckets/42/chats/7")
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0000099/buckets/42/chats/7")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewChat, target, "/chats/{id} should route to ViewChat")
 	assert.Equal(t, "chat", scope.ToolType)
@@ -127,7 +134,7 @@ func TestParseBasecampURL_ChatURL_ViewChat(t *testing.T) {
 
 func TestParseBasecampURL_ChatLineURL_ViewChat(t *testing.T) {
 	// Nested /chats/{chatID}/lines/{lineID} should resolve to the parent chat
-	target, scope, err := parseBasecampURL("https://3.basecamp.com/99/buckets/42/chats/7/lines/123")
+	target, scope, err := parseBasecampURL("https://3.basecamp.com/0000099/buckets/42/chats/7/lines/123")
 	require.NoError(t, err)
 	assert.Equal(t, workspace.ViewChat, target, "/chats/{id}/lines/{id} should route to ViewChat")
 	assert.Equal(t, "chat", scope.ToolType)

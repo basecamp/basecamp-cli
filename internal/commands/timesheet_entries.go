@@ -379,7 +379,7 @@ func timesheetRecordingIDArg(arg string) (id int64, urlAccountID string, err err
 			parsed = urlarg.Parse(u.Scheme + "://" + u.Host + u.Path)
 		}
 		switch {
-		case parsed == nil || parsed.IsCollection || parsed.RecordingID == "" ||
+		case parsed == nil || parsed.RecordingID == "" ||
 			!slices.Contains(timesheetKinds, parsed.Type):
 			return 0, "", output.ErrUsageHint(
 				fmt.Sprintf("%q does not name an item to log time against", arg),
@@ -445,7 +445,8 @@ func timesheetURLAccount(app *appctx.App, arg, urlAccountID string) error {
 	switch {
 	case urlAccountID == "":
 	case app.Config.AccountID == "":
-		app.Config.AccountID = urlAccountID
+		// bc3 pads a short account id in its URLs; the id is the number.
+		app.Config.AccountID = strings.TrimLeft(urlAccountID, "0")
 	case !accountIDsEqual(urlAccountID, app.Config.AccountID):
 		return output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", urlAccountID, app.Config.AccountID))
 	}

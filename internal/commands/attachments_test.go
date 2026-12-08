@@ -32,27 +32,27 @@ func TestResolveAttachmentTarget(t *testing.T) {
 	}{
 		{
 			name:     "comment URL prefers CommentID",
-			arg:      "https://3.basecamp.com/123/buckets/456/todos/111#__recording_789",
+			arg:      "https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789",
 			wantID:   "789",
 			wantType: "comment",
 		},
 		{
 			name:     "comment URL with explicit --type comment",
-			arg:      "https://3.basecamp.com/123/buckets/456/todos/111#__recording_789",
+			arg:      "https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789",
 			typeHint: "comment",
 			wantID:   "789",
 			wantType: "comment",
 		},
 		{
 			name:     "comment URL with explicit --type todo uses RecordingID",
-			arg:      "https://3.basecamp.com/123/buckets/456/todos/111#__recording_789",
+			arg:      "https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789",
 			typeHint: "todo",
 			wantID:   "111",
 			wantType: "todo",
 		},
 		{
 			name:     "plain URL without comment fragment",
-			arg:      "https://3.basecamp.com/123/buckets/456/todos/111",
+			arg:      "https://3.basecamp.com/0000123/buckets/456/todos/111",
 			wantID:   "111",
 			wantType: "todos",
 		},

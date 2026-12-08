@@ -150,7 +150,7 @@ func spotlightTarget(cmd *cobra.Command, app *appctx.App, arg string) (int64, er
 			return 0, spotlightUsage(cmd, "not a Basecamp URL", spotlightHint)
 		}
 		parsed := urlarg.Parse(arg)
-		if parsed == nil || parsed.IsCollection || !slices.Contains(spotlightKinds, parsed.Type) {
+		if parsed == nil || !slices.Contains(spotlightKinds, parsed.Type) {
 			return 0, spotlightUsage(cmd, "the URL names something else", spotlightHint)
 		}
 		// The URL's ID is the recurring event's, so acting on it would spotlight

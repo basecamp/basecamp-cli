@@ -13,20 +13,20 @@ func FuzzURLPathParsing(f *testing.F) {
 	// Seed corpus with known URL patterns
 	seeds := []string{
 		// Valid Basecamp URLs
-		"https://3.basecamp.com/123/buckets/456/messages/789",
-		"https://3.basecamp.com/123/buckets/456/todos/789",
-		"https://3.basecamp.com/123/buckets/456/card_tables/cards/789",
-		"https://3.basecamp.com/123/buckets/456/card_tables/columns/789",
-		"https://3.basecamp.com/123/buckets/456/card_tables/lists/789",
-		"https://3.basecamp.com/123/buckets/456/card_tables/steps/789",
-		"https://3.basecamp.com/123/projects/456",
-		"https://3.basecamp.com/123",
+		"https://3.basecamp.com/0000123/buckets/456/messages/789",
+		"https://3.basecamp.com/0000123/buckets/456/todos/789",
+		"https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789",
+		"https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789",
+		"https://3.basecamp.com/0000123/buckets/456/card_tables/lists/789",
+		"https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789",
+		"https://3.basecamp.com/0000123/projects/456",
+		"https://3.basecamp.com/0000123",
 		// With fragments
-		"https://3.basecamp.com/123/buckets/456/messages/789#__recording_111",
-		"https://3.basecamp.com/123/buckets/456/messages/789#111",
+		"https://3.basecamp.com/0000123/buckets/456/messages/789#__recording_111",
+		"https://3.basecamp.com/0000123/buckets/456/messages/789#111",
 		// Type list URLs
-		"https://3.basecamp.com/123/buckets/456/messages/",
-		"https://3.basecamp.com/123/buckets/456/todos",
+		"https://3.basecamp.com/0000123/buckets/456/messages/",
+		"https://3.basecamp.com/0000123/buckets/456/todos",
 		// Edge cases
 		"",
 		"not-a-url",
@@ -35,8 +35,8 @@ func FuzzURLPathParsing(f *testing.F) {
 		"https://3.basecamp.com/abc/buckets/def/messages/ghi",
 		// Potentially malicious patterns
 		"https://3.basecamp.com/../../../etc/passwd",
-		"https://3.basecamp.com/123/buckets/456/messages/789?query=<script>",
-		"https://3.basecamp.com/123#__recording_" + strings.Repeat("9", 1000),
+		"https://3.basecamp.com/0000123/buckets/456/messages/789?query=<script>",
+		"https://3.basecamp.com/0000123#__recording_" + strings.Repeat("9", 1000),
 	}
 
 	for _, s := range seeds {

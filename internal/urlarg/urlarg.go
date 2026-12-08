@@ -1,258 +1,328 @@
-// Package urlarg provides utilities for parsing Basecamp URLs into IDs.
-// This allows users to paste URLs from the browser as command arguments.
+// Package urlarg reads Basecamp URLs pasted as command arguments.
+//
+// The resolving is the SDK's: AccountClient.ResolveURL (basecamp-sdk SPEC §25)
+// matches a URL against the route table generated from the API spec, offline.
+// This package adapts its answer to the Parsed fields the commands branch on,
+// and rewrites the few web forms bc3 links to that the route table does not
+// carry (see rewrites below).
 package urlarg
 
 import (
+	"context"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
+
+	"github.com/basecamp/basecamp-cli/internal/hostutil"
 )
 
-// chatAtRe matches the Basecamp web URL form chats/{chatID}@{lineID}
-// and normalizes it to chats/{chatID}/lines/{lineID} before routing.
-var chatAtRe = regexp.MustCompile(`(/chats/\d+)@(\d+)`)
-
-// pingAtRe matches the Basecamp web URL form circles/{pingID}@{lineID}, a chat
-// line in a Ping. A Ping is its own bucket, so the form is parsed as a line
-// whose bucket is the Ping; the Campfire is not in the URL.
-var pingAtRe = regexp.MustCompile(`/circles/(\d+)@(\d+)`)
-
-// pingSidebarRe matches the sidebar form my/sidebar/circles/{pingID}, which
-// Basecamp links to for the same Ping, and drops the my/sidebar prefix.
-var pingSidebarRe = regexp.MustCompile(`/my/sidebar(/circles/\d+)`)
-
-// slashRunRe matches a run of slashes, which Rails routes as one.
-var slashRunRe = regexp.MustCompile(`/{2,}`)
-
-// jsonSuffixRe matches the .json an API URL's path ends in.
-var jsonSuffixRe = regexp.MustCompile(`^([^?#]*)\.json([?#]|$)`)
-
-// itemPaths are paths whose segments past an item name another item, each
-// rewritten to that item's own path as ${1}${2}: a child nested under its
-// parent, which bc3 also serves at top level, and an upload's download and
-// preview links. bc3 links those to a version even when it is the latest, so
-// they name the upload; a download's filename, which may be all digits, goes
-// with them.
-var itemPaths = []*regexp.Regexp{
-	regexp.MustCompile(`/vaults/\d+(/(?:vaults|documents|google_documents|cloud_files|uploads)/\d+)([/?#]|$)`),
-	regexp.MustCompile(`/todolists/\d+(/todos/\d+)([/?#]|$)`),
-	regexp.MustCompile(`/questionnaires/\d+(/questions/\d+)([/?#]|$)`),
-	regexp.MustCompile(`(/uploads/\d+)(?:/versions/\d+)?/download/[^?#]+([?#]|$)`),
-	regexp.MustCompile(`(/uploads/\d+)/versions/\d+/representations/[^/?#]+([?#]|$)`),
+// rewrite is a web form bc3 links to whose path the SDK's route table does not
+// carry, rewritten to the path of the item it names.
+type rewrite struct {
+	re   *regexp.Regexp
+	repl string
 }
 
-// structuralPath is the whole path of each shape the router's structural
-// fallback recognizes. The fallback matches only a prefix of the path.
-var structuralPath = regexp.MustCompile(`^/\d+(?:/projects/\d+|/buckets/\d+/(?:card_tables/[^/]+/\d+|[^/]+(?:/\d+)?))?$`)
+// rewrites run on the path before resolving, in order:
+//   - an item's edit page, {item}/edit, and the edit pages under an item
+//     ({item}/dates/edit, {item}/compositions/edit), which name the item;
+//   - the sidebar form my/sidebar/circles/{ping}, which Basecamp links to for
+//     the same Ping;
+//   - a child nested under its parent, which bc3 also serves at top level;
+//   - an upload's download and preview links, which bc3 links to a version
+//     even when it is the latest (a download's filename, which may be all
+//     digits, goes with them);
+//   - card_tables/lists/{id}, bc3's other name for a card table's column;
+//   - inbox_replies/{id}, where bc3 shows a forward's reply without naming the
+//     forward; the resolver has no such route, so it is read as the recording;
+//   - buckets/{id}, a project's bucket, which is the project.
+var rewrites = []rewrite{
+	{regexp.MustCompile(`(/\d+)(?:/[a-z_]+)?/edit$`), "${1}"},
+	{regexp.MustCompile(`^(/\d+)/my/sidebar(/circles/\d+(?:@\d+)?)$`), "${1}${2}"},
+	{regexp.MustCompile(`/vaults/\d+(/(?:vaults|documents|google_documents|cloud_files|uploads)/\d+(?:\.json)?)$`), "${1}"},
+	{regexp.MustCompile(`/todolists/\d+(/todos/\d+(?:\.json)?)$`), "${1}"},
+	{regexp.MustCompile(`/questionnaires/\d+(/questions/\d+(?:\.json)?)$`), "${1}"},
+	{regexp.MustCompile(`(/uploads/\d+)(?:/versions/\d+)?/download/.+$`), "${1}"},
+	{regexp.MustCompile(`(/uploads/\d+)/versions/\d+/representations/[^/]+$`), "${1}"},
+	{regexp.MustCompile(`(/card_tables)/lists(/\d+(?:\.json)?)$`), "${1}/columns${2}"},
+	{regexp.MustCompile(`/inbox_replies(/\d+(?:\.json)?)$`), "/recordings${1}"},
+	{regexp.MustCompile(`^(/\d+)/buckets(/\d+)$`), "${1}/projects${2}"},
+}
 
-// trailingWords matches the segments after a path's last ID when each starts
-// with a letter: a page of that item, such as edit or dates/edit. A segment
-// that starts otherwise, such as 222.json or %32%32, may hold an ID.
-var trailingWords = regexp.MustCompile(`(/\d+)(?:/[A-Za-z][^/?#]*)+([?#]|$)`)
+// circlesAtRe is the Ping-line form circles/{ping}@{line}. The SDK resolves it
+// as GetRecording of the line in bucket {ping}, the same answer it gives
+// buckets/{ping}/recordings/{line}; the commands need to know it is a Ping's.
+var circlesAtRe = regexp.MustCompile(`^/\d+/circles/\d+@\d+$`)
+
+// accountRe is the account slug a path starts with.
+var accountRe = regexp.MustCompile(`^/(\d+)(?:/|$)`)
+
+type noToken struct{}
+
+func (noToken) AccessToken(context.Context) (string, error) { return "", nil }
+
+// resolver is an offline client: ResolveURL sends nothing, so it needs no
+// token. Its base URL gives the production origin family (3.basecamp.com,
+// app.basecamp.com, 3.basecampapi.com, api.basecamp.com).
+var resolver = basecamp.NewClient(&basecamp.Config{BaseURL: "https://3.basecampapi.com"}, noToken{})
 
 // Parsed represents components extracted from a Basecamp URL.
 type Parsed struct {
-	AccountID      string
+	AccountID      string // the URL's account, without bc3's zero padding
 	ProjectID      string // BucketID in Basecamp terminology
 	Type           string // e.g., "todos", "messages", "cards"
 	RecordingID    string
 	CampfireID     string // parent campfire ID for chat-line URLs (chats/{campfireId}/lines/{lineId})
 	ForwardID      string // parent forward for nested inbox reply URLs
 	PingID         string // the Ping (a Circle bucket) named by circles/{pingId} and circles/{pingId}@{lineId} URLs
-	CommentID      string
-	IsCollection   bool   // URL points to a list of items, not an individual resource
-	OccurrenceDate string // date from schedule_entries/{id}/occurrences/{date} URLs
+	CommentID      string // the recording a #__recording_{id} fragment names
+	OccurrenceDate string // YYYYMMDD from schedule_entries/{id}/occurrences/{date} URLs
 }
 
-// router is the shared SDK router instance.
-var router = basecamp.DefaultRouter()
+// RefusalError reports a URL that does not name one item: not a Basecamp URL, a
+// malformed one, or a Basecamp page the route table has no read for (a list,
+// a report, an account's home, an edit page).
+type RefusalError struct {
+	URL     string
+	Outcome basecamp.ResolveOutcome
+}
 
-// IsURL checks if the input looks like a Basecamp URL.
-// Returns true if the URL can be matched (either as an API route or structurally).
+func (e *RefusalError) Error() string {
+	switch e.Outcome {
+	case basecamp.ResolvedForeign:
+		return "refusing a URL on an untrusted host: expected a Basecamp URL"
+	case basecamp.ResolvedInvalid:
+		return "not a well-formed Basecamp URL"
+	default:
+		return "this URL points to a list or a page, not an individual item"
+	}
+}
+
+// Hint is what to do instead.
+func (e *RefusalError) Hint() string {
+	if e.Outcome == basecamp.ResolvedUnrecognized {
+		return "Paste the URL of a specific item instead, or pass its ID"
+	}
+	return "Paste a URL from your Basecamp account, or pass the item's ID"
+}
+
+// IsURL reports whether the input is an absolute http or https URL. Whether
+// it names a Basecamp item is Resolve's question; a URL that does not is
+// refused there, not read as an ID or a name.
 func IsURL(input string) bool {
-	normalized, _ := normalize(input)
-	return router.Match(normalized) != nil
+	u, err := url.Parse(input)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
-// normalize rewrites the web @-forms and itemPaths into routable URLs, and
-// drops a .json suffix and the slashes Rails ignores. Chat lines become the
-// slash form; a Ping line loses its @line, which the second result returns.
-func normalize(input string) (normalized, pingLineID string) {
-	normalized = chatAtRe.ReplaceAllString(squeezeSlashes(input), "${1}/lines/${2}")
-	normalized = pingSidebarRe.ReplaceAllString(normalized, "${1}")
-	if m := pingAtRe.FindStringSubmatch(normalized); m != nil {
-		pingLineID = m[2]
-		normalized = pingAtRe.ReplaceAllString(normalized, "/circles/${1}")
-	}
-	normalized = jsonSuffixRe.ReplaceAllString(normalized, "${1}${2}")
-	for _, re := range itemPaths {
-		normalized = re.ReplaceAllString(normalized, "${1}${2}")
-	}
-	return normalized, pingLineID
-}
-
-// squeezeSlashes collapses each run of slashes in a URL's path to one and drops
-// a trailing slash, as Rails does when routing, so that a suffix or ID before
-// them still ends the path.
-func squeezeSlashes(rawURL string) string {
-	end := strings.IndexAny(rawURL, "?#")
-	if end == -1 {
-		end = len(rawURL)
-	}
-	start := 0
-	if i := strings.Index(rawURL[:end], "://"); i != -1 {
-		start = i + len("://")
-	} else if strings.HasPrefix(rawURL, "//") {
-		start = len("//")
-	}
-	path := strings.TrimRight(slashRunRe.ReplaceAllString(rawURL[start:end], "/"), "/")
-	return rawURL[:start] + path + rawURL[end:]
-}
-
-// urlPath returns the path the router matches: the URL without its scheme,
-// host, query, or fragment.
-func urlPath(rawURL string) string {
-	path, _, _ := strings.Cut(rawURL, "#")
-	path, _, _ = strings.Cut(path, "?")
-	if _, afterScheme, ok := strings.Cut(path, "://"); ok {
-		path = afterScheme
-	} else {
-		path = strings.TrimPrefix(path, "//")
-	}
-	if !strings.HasPrefix(path, "/") {
-		slash := strings.Index(path, "/")
-		if slash == -1 {
-			return ""
-		}
-		path = path[slash:]
-	}
-	return path
-}
-
-// match routes a normalized URL, refusing a structural match that leaves an ID
-// unconsumed. Words after the item's ID name the item: the URL is routed again
-// without them, so a page of an API item, such as a chat line's edit page,
-// still names that item.
-func match(normalized string) *basecamp.Match {
-	for _, u := range []string{normalized, trailingWords.ReplaceAllString(normalized, "${1}${2}")} {
-		m := router.Match(u)
-		if m == nil || m.Source == basecamp.MatchedAPI || structuralPath.MatchString(urlPath(u)) {
-			return m
-		}
-	}
-	return nil
-}
-
-// Parse extracts IDs from a Basecamp URL.
-// Returns nil if the input is not a valid Basecamp URL, if its path goes past
-// the item it names to another one Parse does not model, or if the ID it ends
-// in is a person's or an embed's, so that callers refuse it rather than act on
-// the wrong recording.
+// Resolve reads a URL through the SDK's resolver. It returns nil and no error
+// for input that is not a URL, and a *RefusalError for a URL that names no single
+// item the route table knows.
 //
-// Supported URL patterns:
-//   - https://3.basecamp.com/{account}/buckets/{bucket}/{type}/{id}
-//   - https://3.basecamp.com/{account}/buckets/{bucket}/{type}/{id}#__recording_{comment}
-//   - https://3.basecamp.com/{account}/buckets/{bucket}/card_tables/cards/{id}
-//   - https://3.basecamp.com/{account}/buckets/{bucket}/chats/{id}@{lineId}
-//   - https://3.basecamp.com/{account}/circles/{ping}
-//   - https://3.basecamp.com/{account}/circles/{ping}@{lineId}
-//   - https://3.basecamp.com/{account}/my/sidebar/circles/{ping}, with or without @{lineId}
-//   - https://3.basecamp.com/{account}/buckets/{bucket}/schedule_entries/{id}/occurrences/{date}
-//   - https://3.basecamp.com/{account}/buckets/{bucket}/vaults/{folder}/documents/{id}, and the
-//     other children bc3 nests under folders, to-do lists, and questionnaires
-//   - any of these followed by segments with no ID, such as /edit, and an upload
-//     followed by /download/{filename} or a version's /download/{filename} or
-//     /representations/{key}
-//   - https://3.basecamp.com/{account}/projects/{project}
-func Parse(input string) *Parsed {
-	// Normalize the Basecamp web @-forms (chats/789@111, circles/456@111)
-	// into routable URLs before routing.
-	normalized, pingLineID := normalize(input)
-
-	m := match(normalized)
-	if m == nil {
-		return nil
-	}
-	// questions/{id}/answers/by/{person}, people/{person}/out_of_office and the
-	// reports by person end in a person's ID, and embeds/{sgid} in an sgid.
-	if m.Params["sgid"] != "" || (m.Params["personId"] != "" && m.PathType != "people") {
-		return nil
-	}
-
-	if pingLineID != "" {
-		pingID := m.Params["pingId"]
-		if pingID == "" {
-			return nil
-		}
-		return &Parsed{
-			AccountID:   m.AccountID,
-			ProjectID:   pingID,
-			Type:        "lines",
-			RecordingID: pingLineID,
-			PingID:      pingID,
-			CommentID:   m.CommentID,
-		}
-	}
-
-	pathType := m.PathType
-	resourceID := m.ResourceID()
-
-	// Occurrence URLs (.../schedule_entries/{id}/occurrences/{date}) resolve
-	// to the parent schedule entry. The SDK router returns PathType="occurrences"
-	// with the date as ResourceID. We rewrite to the parent entry but preserve
-	// the date so callers (show, schedule show) can use the occurrence endpoint.
-	// The "entryId" param name comes from the SDK's url-routes.json route table
-	// entry for /{accountId}/schedule_entries/{entryId}/occurrences/{date}.
-	var occurrenceDate string
-	if pathType == "occurrences" {
-		if entryID, ok := m.Params["entryId"]; ok && entryID != "" {
-			occurrenceDate = resourceID // resourceID is the date segment
-			pathType = "schedule_entries"
-			resourceID = entryID
-		}
-	}
-
-	// Detect collection URLs (e.g. .../todosets/777/todolists, .../chats/789/lines).
-	// The SDK router matches these with the parent's ID as ResourceID and an
-	// operation like "ListTodolists" or "CreateCardColumn" — never "Get*".
-	// Structural matches for collection URLs already have empty ResourceID.
-	isCollection := false
-	if m.Source == basecamp.MatchedAPI && resourceID != "" {
-		if getOp, hasGet := m.Operations["GET"]; hasGet {
-			isCollection = strings.HasPrefix(getOp, "List")
-		} else {
-			// No GET operation (e.g. POST-only CreateCardColumn) — a collection route.
-			isCollection = true
-		}
-	}
-
-	// Chat-line URLs (.../chats/{campfireId}/lines/{lineId}) carry the parent
-	// campfire ID as a path param. Surface it so callers can target the specific
-	// campfire that owns the line rather than a project-default room. The
-	// "campfireId" param name comes from the SDK's url-routes.json route table
-	// entry for /{accountId}/chats/{campfireId}/lines/{lineId}. Non-chat-line
-	// URLs simply lack this key — the map read then yields "" (a nil Params on
-	// structural matches reads the same way), leaving CampfireID empty.
-	campfireID := m.Params["campfireId"]
-	var forwardID string
-	if pathType == "replies" {
-		forwardID = m.Params["forwardId"]
-	}
-
-	return &Parsed{
-		AccountID:      m.AccountID,
-		ProjectID:      m.ProjectID,
-		Type:           pathType,
-		RecordingID:    resourceID,
-		CampfireID:     campfireID,
-		ForwardID:      forwardID,
-		PingID:         m.Params["pingId"],
-		CommentID:      m.CommentID,
-		IsCollection:   isCollection,
-		OccurrenceDate: occurrenceDate,
-	}
+// The account is the URL's own: Resolve has no client, so a URL from another
+// of the user's accounts resolves here, and the commands that act on the
+// configured account check AccountID themselves. Origins are the production
+// family, localhost for local development, and the configured base URL's
+// origin (TrustBaseURL), the hosts hostutil.IsTrustedBasecampHost trusts.
+func Resolve(input string) (*Parsed, error) {
+	return resolve(input, false)
 }
+
+// ResolveServerURL resolves a URL Basecamp itself returned (a wormhole's
+// destination, an occurrence's url), trusting its own origin whatever it is,
+// since only its path is read. Never pass it a URL a person typed.
+func ResolveServerURL(input string) (*Parsed, error) {
+	return resolve(input, true)
+}
+
+// configuredOrigin is the configured base URL's origin, which TrustBaseURL
+// sets once the configuration is loaded.
+var configuredOrigin atomic.Value // string
+
+// TrustBaseURL makes the configured API base URL's origin resolve as
+// Basecamp, as hostutil.IsTrustedBasecampHost trusts it: a staging or beta
+// API host. An unparsable or empty base URL trusts nothing more.
+func TrustBaseURL(baseURL string) {
+	origin := ""
+	if u, err := url.Parse(baseURL); err == nil && u.Scheme != "" && u.Host != "" {
+		origin = strings.ToLower(u.Scheme + "://" + u.Host)
+	}
+	configuredOrigin.Store(origin)
+}
+
+func resolve(input string, trustOwnOrigin bool) (*Parsed, error) {
+	if !IsURL(input) {
+		return nil, nil
+	}
+	raw, circlesAt := rewritePath(input)
+	account := "0"
+	if u, err := url.Parse(raw); err == nil {
+		if m := accountRe.FindStringSubmatch(u.EscapedPath()); m != nil {
+			account = m[1]
+		}
+	}
+	var opts []basecamp.ResolveOption
+	if u, err := url.Parse(raw); err == nil && (trustOwnOrigin || hostutil.IsLocalhost(strings.ToLower(u.Host))) {
+		opts = append(opts, basecamp.WithOrigins(u.Scheme+"://"+u.Host))
+	}
+	if origin, _ := configuredOrigin.Load().(string); origin != "" {
+		opts = append(opts, basecamp.WithOrigins(origin))
+	}
+	res, err := resolver.ForAccount(account).ResolveURL(raw, opts...)
+	if err != nil {
+		return nil, &RefusalError{URL: input, Outcome: basecamp.ResolvedForeign}
+	}
+	if res.Outcome != basecamp.ResolvedResource || res.Resource == nil {
+		return nil, &RefusalError{URL: input, Outcome: res.Outcome}
+	}
+	p, ok := fromRef(res, circlesAt)
+	if !ok {
+		return nil, &RefusalError{URL: input, Outcome: basecamp.ResolvedUnrecognized}
+	}
+	return p, nil
+}
+
+// Parse is Resolve without the refusal's reason: nil for anything that does
+// not name one item.
+func Parse(input string) *Parsed {
+	p, _ := Resolve(input)
+	return p
+}
+
+// rewritePath applies the rewrites to the URL's path, drops one trailing
+// slash (Rails routes /todos/1/ as /todos/1), and reports whether the path is
+// the Ping-line form.
+func rewritePath(input string) (string, bool) {
+	u, err := url.Parse(input)
+	if err != nil {
+		return input, false
+	}
+	path := u.EscapedPath()
+	rewritten := strings.TrimSuffix(path, "/")
+	for _, rw := range rewrites {
+		rewritten = rw.re.ReplaceAllString(rewritten, rw.repl)
+	}
+	circlesAt := circlesAtRe.MatchString(rewritten)
+	if rewritten == path {
+		return input, circlesAt
+	}
+	// Splice the path back between the authority and the query or fragment.
+	authority := strings.Index(input, "://") + len("://")
+	start := authority + strings.IndexAny(input[authority:], "/?#")
+	if start < authority {
+		return input, circlesAt
+	}
+	end := len(input)
+	if i := strings.IndexAny(input[start:], "?#"); i != -1 {
+		end = start + i
+	}
+	return input[:start] + rewritten + input[end:], circlesAt
+}
+
+// kindTypes maps each resource kind to the Type the commands branch on: the
+// path segment that names it, as the previous parser reported it.
+var kindTypes = map[basecamp.ResourceKind]string{
+	basecamp.ResourceKindBoost:                   "boosts",
+	basecamp.ResourceKindCalendar:                "calendars",
+	basecamp.ResourceKindCampfire:                "chats",
+	basecamp.ResourceKindCampfireLine:            "lines",
+	basecamp.ResourceKindCard:                    "cards",
+	basecamp.ResourceKindCardColumn:              "columns",
+	basecamp.ResourceKindCardStep:                "steps",
+	basecamp.ResourceKindCardTable:               "card_tables",
+	basecamp.ResourceKindChatbot:                 "integrations",
+	basecamp.ResourceKindClientApproval:          "approvals",
+	basecamp.ResourceKindClientCorrespondence:    "correspondences",
+	basecamp.ResourceKindClientReply:             "replies",
+	basecamp.ResourceKindCloudFile:               "cloud_files",
+	basecamp.ResourceKindComment:                 "comments",
+	basecamp.ResourceKindDocument:                "documents",
+	basecamp.ResourceKindDoor:                    "doors",
+	basecamp.ResourceKindFiling:                  "filings",
+	basecamp.ResourceKindFolder:                  "stacks",
+	basecamp.ResourceKindGaugeNeedle:             "needles",
+	basecamp.ResourceKindGoogleDocument:          "google_documents",
+	basecamp.ResourceKindHillChartVersion:        "versions",
+	basecamp.ResourceKindInbox:                   "inboxes",
+	basecamp.ResourceKindInboxForward:            "inbox_forwards",
+	basecamp.ResourceKindInboxForwardReply:       "replies",
+	basecamp.ResourceKindMessage:                 "messages",
+	basecamp.ResourceKindMessageBoard:            "message_boards",
+	basecamp.ResourceKindMessageType:             "categories",
+	basecamp.ResourceKindPerson:                  "people",
+	basecamp.ResourceKindPing:                    "circles",
+	basecamp.ResourceKindProject:                 "project",
+	basecamp.ResourceKindProjectConstruction:     "project_constructions",
+	basecamp.ResourceKindQuestion:                "questions",
+	basecamp.ResourceKindQuestionAnswer:          "question_answers",
+	basecamp.ResourceKindQuestionnaire:           "questionnaires",
+	basecamp.ResourceKindRecording:               "recordings",
+	basecamp.ResourceKindSchedule:                "schedules",
+	basecamp.ResourceKindScheduleEntry:           "schedule_entries",
+	basecamp.ResourceKindScheduleEntryOccurrence: "schedule_entries",
+	basecamp.ResourceKindSubtask:                 "subtasks",
+	basecamp.ResourceKindTemplate:                "templates",
+	basecamp.ResourceKindTemplateLibraryCopy:     "copies",
+	basecamp.ResourceKindTemplatification:        "templatifications",
+	basecamp.ResourceKindTimesheetEntry:          "timesheet_entries",
+	basecamp.ResourceKindTodo:                    "todos",
+	basecamp.ResourceKindTodolistOrGroup:         "todolists",
+	basecamp.ResourceKindTodoset:                 "todosets",
+	basecamp.ResourceKindTool:                    "tools",
+	basecamp.ResourceKindUpload:                  "uploads",
+	basecamp.ResourceKindVault:                   "vaults",
+	basecamp.ResourceKindWebhook:                 "webhooks",
+}
+
+// fromRef adapts a resolved resource to Parsed. A kind with no Type is
+// refused rather than guessed: a new route in the SDK must be mapped here
+// before the commands act on it.
+func fromRef(res basecamp.ResolvedURL, circlesAt bool) (*Parsed, bool) {
+	ref := res.Resource
+	typ, ok := kindTypes[ref.Kind]
+	if !ok {
+		return nil, false
+	}
+	p := &Parsed{AccountID: strings.TrimLeft(res.AccountID, "0"), Type: typ}
+	if ref.BucketID != nil {
+		p.ProjectID = id(*ref.BucketID)
+	}
+	// The item's own id is its last integer label; the date of an occurrence
+	// follows its entry's id.
+	for _, param := range ref.Params {
+		if param.Date == "" {
+			p.RecordingID = id(param.ID)
+		}
+	}
+	if d, ok := ref.Date("date"); ok {
+		p.OccurrenceDate = strings.ReplaceAll(d, "-", "")
+	}
+	if v, ok := ref.ID("campfireId"); ok {
+		p.CampfireID = id(v)
+	}
+	if v, ok := ref.ID("forwardId"); ok && ref.Kind == basecamp.ResourceKindInboxForwardReply {
+		p.ForwardID = id(v)
+	}
+	if ref.Anchor != nil {
+		p.CommentID = id(*ref.Anchor)
+	}
+	switch {
+	case ref.Kind == basecamp.ResourceKindProject:
+		p.ProjectID, p.RecordingID = p.RecordingID, ""
+	case ref.Kind == basecamp.ResourceKindPing:
+		p.PingID = p.RecordingID
+	case circlesAt && ref.Kind == basecamp.ResourceKindRecording:
+		// A Ping is its own bucket, so the line's bucket is the Ping; the
+		// Campfire is not in the URL.
+		p.Type, p.PingID = "lines", p.ProjectID
+	}
+	return p, true
+}
+
+func id(v int64) string { return strconv.FormatInt(v, 10) }
 
 // OccurrenceError reports a URL that names one occurrence of a recurring
 // schedule entry. The occurrence is a recording of its own and the API cannot
@@ -278,22 +348,21 @@ func (p *Parsed) recording(input string) (string, error) {
 	return p.RecordingID, nil
 }
 
-// ExtractID extracts the primary ID from an argument.
-// If the argument is a Basecamp URL, extracts the recording ID.
-// Otherwise, returns the argument as-is (assumed to be an ID).
+// ExtractID extracts the primary ID from an argument: a URL's recording, or a
+// project URL's project. Anything that is not a URL is returned as it is (an
+// ID or a name); a URL that names no single item is refused.
 func ExtractID(arg string) (string, error) {
-	if parsed := Parse(arg); parsed != nil {
-		if parsed.RecordingID != "" {
-			return parsed.recording(arg)
-		}
-		if parsed.ProjectID != "" {
-			return parsed.ProjectID, nil
-		}
-		if parsed.AccountID != "" {
-			return parsed.AccountID, nil
-		}
+	parsed, err := Resolve(arg)
+	switch {
+	case err != nil:
+		return "", err
+	case parsed == nil:
+		return arg, nil
+	case parsed.RecordingID != "":
+		return parsed.recording(arg)
+	default:
+		return parsed.ProjectID, nil
 	}
-	return arg, nil
 }
 
 // ExtractProjectID extracts the project (bucket) ID from an argument.
@@ -309,7 +378,11 @@ func ExtractProjectID(arg string) string {
 // ExtractWithProject extracts both the recording ID and project ID from an argument.
 // Returns (recordingID, projectID). If projectID is empty, it wasn't in the URL.
 func ExtractWithProject(arg string) (recordingID, projectID string, err error) {
-	if parsed := Parse(arg); parsed != nil {
+	parsed, err := Resolve(arg)
+	if err != nil {
+		return "", "", err
+	}
+	if parsed != nil {
 		recordingID, err = parsed.recording(arg)
 		return recordingID, parsed.ProjectID, err
 	}
@@ -321,7 +394,11 @@ func ExtractWithProject(arg string) (recordingID, projectID string, err error) {
 // For URLs without a fragment, returns the recording ID (same as ExtractWithProject).
 // Returns (commentOrRecordingID, projectID).
 func ExtractCommentWithProject(arg string) (id, projectID string, err error) {
-	if parsed := Parse(arg); parsed != nil {
+	parsed, err := Resolve(arg)
+	if err != nil {
+		return "", "", err
+	}
+	if parsed != nil {
 		// Prefer comment ID from fragment when present
 		if parsed.CommentID != "" {
 			return parsed.CommentID, parsed.ProjectID, nil
@@ -333,8 +410,8 @@ func ExtractCommentWithProject(arg string) (id, projectID string, err error) {
 }
 
 // ExtractIDs extracts IDs from multiple arguments, handling URLs and
-// comma-separated values (e.g. "123,456,789"). One occurrence URL refuses
-// them all, before the caller acts on any.
+// comma-separated values (e.g. "123,456,789"). One occurrence URL or refused
+// URL refuses them all, before the caller acts on any.
 func ExtractIDs(args []string) ([]string, error) {
 	var result []string
 	for _, arg := range args {

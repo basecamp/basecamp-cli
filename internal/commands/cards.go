@@ -1760,11 +1760,12 @@ func findWormholeByDestinationColumn(wormholes []basecamp.Wormhole, columnID int
 		if wormhole.DestinationURL == nil {
 			continue
 		}
-		id, err := extractID(*wormhole.DestinationURL)
-		if err != nil {
+		// The destination is the server's own URL: only its path is read.
+		dest, _ := urlarg.ResolveServerURL(*wormhole.DestinationURL)
+		if dest == nil {
 			continue
 		}
-		if parsed, err := strconv.ParseInt(id, 10, 64); err == nil && parsed == columnID {
+		if parsed, err := strconv.ParseInt(dest.RecordingID, 10, 64); err == nil && parsed == columnID {
 			return wormhole
 		}
 	}
@@ -1799,7 +1800,7 @@ func parseColumnID(ref string) (int64, error) {
 	idStr := ref
 	if urlarg.IsURL(ref) {
 		parsed := urlarg.Parse(ref)
-		if parsed == nil || parsed.Type != "columns" || parsed.IsCollection {
+		if parsed == nil || parsed.Type != "columns" {
 			return invalid()
 		}
 		idStr = parsed.RecordingID

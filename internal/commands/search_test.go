@@ -138,7 +138,7 @@ func (s searchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			"inherits_status":    false,
 			"type":               "Todo",
 			"url":                fmt.Sprintf("https://3.basecampapi.com/1/buckets/1/todos/%d.json", i+1),
-			"app_url":            fmt.Sprintf("https://3.basecamp.com/1/buckets/1/todos/%d", i+1),
+			"app_url":            fmt.Sprintf("https://3.basecamp.com/0000001/buckets/1/todos/%d", i+1),
 			"bookmark_url":       "",
 			"parent":             map[string]any{"id": 0, "title": "", "type": "", "url": "", "app_url": ""},
 			"bucket":             map[string]any{"id": 100, "name": "Test Project", "type": "Project"},

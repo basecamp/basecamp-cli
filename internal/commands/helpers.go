@@ -606,6 +606,10 @@ func extractIDs(args []string) ([]string, error) {
 // which has its own comments and subscribers, and the entry's, which acts on
 // the series. bc3 refuses a boost on an occurrence with a 403.
 func occurrenceUsage(err error) error {
+	var refusal *urlarg.RefusalError
+	if errors.As(err, &refusal) {
+		return output.ErrUsageHint(refusal.Error(), refusal.Hint())
+	}
 	var occ *urlarg.OccurrenceError
 	if errors.As(err, &occ) {
 		return output.ErrUsageHint("That URL names one occurrence of a recurring event",

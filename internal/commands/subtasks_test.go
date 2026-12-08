@@ -80,7 +80,7 @@ func TestSubtasksListAcceptsAParentURL(t *testing.T) {
 		subtaskRoute(http.MethodGet, subtasksListPath(123), http.StatusOK, "[]"))
 
 	require.NoError(t, executeRecordingCommand(NewSubtasksCmd(), app, "list",
-		"https://3.basecamp.com/99999/buckets/89/card_tables/cards/123"))
+		"https://3.basecamp.com/0099999/buckets/89/card_tables/cards/123"))
 
 	assert.Equal(t, subtasksListPath(123), transport.last(t).Path)
 }
@@ -138,7 +138,7 @@ func TestSubtasksShowAcceptsTheSubtaskURL(t *testing.T) {
 		subtaskRoute(http.MethodGet, subtaskPath(456), http.StatusOK, subtaskFixture))
 
 	require.NoError(t, executeRecordingCommand(NewSubtasksCmd(), app, "show",
-		"https://3.basecamp.com/99999/buckets/89/todos/123#__recording_456"))
+		"https://3.basecamp.com/0099999/buckets/89/todos/123#__recording_456"))
 
 	assert.Equal(t, subtaskPath(456), transport.last(t).Path)
 }
@@ -324,7 +324,7 @@ func TestSubtasksDeleteNeedsForceWhenNothingCanConfirm(t *testing.T) {
 // A to-do or card URL without a #__recording_ fragment names the parent, not a
 // subtask, so it must not be read as a subtask id — least of all by delete.
 func TestSubtasksPerSubtaskVerbsRefuseAParentURL(t *testing.T) {
-	parentURL := "https://3.basecamp.com/99999/buckets/89/todos/123"
+	parentURL := "https://3.basecamp.com/0099999/buckets/89/todos/123"
 	for _, args := range [][]string{
 		{"show", parentURL},
 		{"complete", parentURL},
@@ -334,8 +334,8 @@ func TestSubtasksPerSubtaskVerbsRefuseAParentURL(t *testing.T) {
 		{"delete", "https://3.basecampapi.com/99999/recordings/123/subtasks.json", "--force"},
 		{"delete", "https://3.basecampapi.com/99999/buckets/89/card_tables/cards/123/steps.json", "--force"},
 		// A fragment names a subtask only on a to-do or card, and only as #__recording_<id>.
-		{"show", "https://3.basecamp.com/99999/buckets/89/messages/123#__recording_456"},
-		{"show", "https://3.basecamp.com/99999/buckets/89/todos/123#456"},
+		{"show", "https://3.basecamp.com/0099999/buckets/89/messages/123#__recording_456"},
+		{"show", "https://3.basecamp.com/0099999/buckets/89/todos/123#456"},
 		{"show", "https://3.basecampapi.com/99999/subtasks/789#__recording_456"},
 	} {
 		app, transport, _ := setupPersonalFeedApp(t)
@@ -352,7 +352,7 @@ func TestSubtasksShowAcceptsTheSubtaskAPIURL(t *testing.T) {
 		subtaskRoute(http.MethodGet, subtaskPath(456), http.StatusOK, subtaskFixture))
 
 	require.NoError(t, executeRecordingCommand(NewSubtasksCmd(), app, "show",
-		"https://3.basecampapi.com/99999/buckets/89/subtasks/456.json"))
+		"https://3.basecampapi.com/0099999/buckets/89/subtasks/456.json"))
 
 	assert.Equal(t, subtaskPath(456), transport.last(t).Path)
 }
@@ -363,7 +363,7 @@ func TestSubtasksShowAcceptsACardSubtaskURL(t *testing.T) {
 		subtaskRoute(http.MethodGet, subtaskPath(456), http.StatusOK, subtaskFixture))
 
 	require.NoError(t, executeRecordingCommand(NewSubtasksCmd(), app, "show",
-		"https://3.basecamp.com/99999/buckets/89/card_tables/cards/123#__recording_456"))
+		"https://3.basecamp.com/0099999/buckets/89/card_tables/cards/123#__recording_456"))
 
 	assert.Equal(t, subtaskPath(456), transport.last(t).Path)
 }

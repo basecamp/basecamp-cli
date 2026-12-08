@@ -603,7 +603,7 @@ func subtaskIDArg(arg string) (int64, error) {
 		switch {
 		case parentType && parsed.CommentID != "" && strings.HasSuffix(arg, "#__recording_"+parsed.CommentID):
 			raw = parsed.CommentID
-		case subtaskType && parsed.CommentID == "" && !parsed.IsCollection:
+		case subtaskType && parsed.CommentID == "":
 			raw = parsed.RecordingID
 		default:
 			return 0, output.ErrUsageHint(

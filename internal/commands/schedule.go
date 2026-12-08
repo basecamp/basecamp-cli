@@ -285,8 +285,9 @@ You can pass either an entry ID or a Basecamp URL:
 func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurrenceDate string, cf *commentFlags) error {
 	// Extract ID and occurrence date from URL if provided. The entry is read
 	// by its account-wide ID, so no project is needed.
-	if parsed := urlarg.Parse(entryID); parsed != nil {
-		if parsed.RecordingID == "" {
+	if urlarg.IsURL(entryID) {
+		parsed := urlarg.Parse(entryID)
+		if parsed == nil || parsed.RecordingID == "" {
 			return output.ErrUsageHint(
 				"This URL does not point to a schedule entry",
 				"Paste a schedule entry URL or pass an entry ID",

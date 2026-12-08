@@ -595,15 +595,18 @@ func runCommentsThread(cmd *cobra.Command, arg string, all bool, window int) err
 // plain-URL extractor would silently collapse it to a recording ID, which is
 // exactly the mistake this command must not make.
 func commentTriggerID(arg string) (id, accountID string, err error) {
-	parsed := urlarg.Parse(arg)
-	if parsed == nil {
+	if !urlarg.IsURL(arg) {
 		// Not a URL — treat as a bare comment ID (validated by ParseInt later).
 		return arg, "", nil
+	}
+	parsed, err := urlarg.Resolve(arg)
+	if err != nil {
+		return "", "", occurrenceUsage(err)
 	}
 	if parsed.CommentID != "" {
 		return parsed.CommentID, parsed.AccountID, nil
 	}
-	if parsed.Type == "comments" && parsed.RecordingID != "" && !parsed.IsCollection {
+	if parsed.Type == "comments" && parsed.RecordingID != "" {
 		return parsed.RecordingID, parsed.AccountID, nil
 	}
 	return "", "", output.ErrUsageHint(

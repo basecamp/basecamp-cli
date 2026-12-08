@@ -978,10 +978,9 @@ edit to rich text.`,
 				}
 				parsed := urlarg.Parse(args[0])
 				// Require an individual chat-line URL. A room's line-collection URL
-				// (/chats/{c}/lines) also parses as Type "lines" but with
-				// IsCollection set and RecordingID holding the campfire ID, not a
-				// line ID — accepting it would edit PUT /chats/{c}/lines/{c}.
-				if parsed == nil || parsed.Type != "lines" || parsed.IsCollection {
+				// (/chats/{c}/lines) names no line, so it does not parse; read as
+				// a line, its campfire ID would edit PUT /chats/{c}/lines/{c}.
+				if parsed == nil || parsed.Type != "lines" {
 					return output.ErrUsage("expected a chat-line ID or URL of the form /chats/{c}/lines/{l} or /chats/{c}@{l}")
 				}
 				lineID = parsed.RecordingID
@@ -1330,7 +1329,7 @@ func chatLineRef(ctx context.Context, app *appctx.App, arg string) (lineID, proj
 		return "", "", "", false, output.ErrUsageHint("a ping URL names a ping, not a message",
 			fmt.Sprintf("Show the ping with: basecamp pings show %s; a message URL ends in @<line>", parsed.PingID))
 	}
-	if parsed == nil || parsed.Type != "lines" || parsed.IsCollection {
+	if parsed == nil || parsed.Type != "lines" {
 		return "", "", "", false, output.ErrUsage("expected a chat-line ID or URL of the form /chats/{c}/lines/{l} or /chats/{c}@{l}")
 	}
 	if parsed.AccountID != "" && app.Config.AccountID != "" && parsed.AccountID != app.Config.AccountID {

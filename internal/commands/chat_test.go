@@ -1302,7 +1302,7 @@ func TestChatUpdateExtractsChatIDFromURL(t *testing.T) {
 	cmd := NewChatCmd()
 	err := executeChatCommand(cmd, app,
 		"update",
-		"https://3.basecamp.com/99999/buckets/123/chats/456@111",
+		"https://3.basecamp.com/0099999/buckets/123/chats/456@111",
 		"Edited via URL")
 	require.NoError(t, err)
 
@@ -1324,7 +1324,7 @@ func TestChatUpdateRejectsAccountMismatch(t *testing.T) {
 	cmd := NewChatCmd()
 	err := executeChatCommand(cmd, app,
 		"update",
-		"https://3.basecamp.com/88888/buckets/123/chats/456@111",
+		"https://3.basecamp.com/0088888/buckets/123/chats/456@111",
 		"Edited via URL")
 	require.Error(t, err)
 
@@ -1335,9 +1335,7 @@ func TestChatUpdateRejectsAccountMismatch(t *testing.T) {
 }
 
 // TestChatUpdateRejectsCollectionURL verifies a room's line-collection URL
-// (/chats/{c}/lines, no line ID) is refused rather than misread as line {c} —
-// it parses as Type "lines" with IsCollection set and the campfire ID in
-// RecordingID.
+// (/chats/{c}/lines, no line ID) is refused rather than misread as line {c}.
 func TestChatUpdateRejectsCollectionURL(t *testing.T) {
 	t.Setenv("BASECAMP_NO_KEYRING", "1")
 
@@ -1347,7 +1345,7 @@ func TestChatUpdateRejectsCollectionURL(t *testing.T) {
 	cmd := NewChatCmd()
 	err := executeChatCommand(cmd, app,
 		"update",
-		"https://3.basecamp.com/99999/buckets/123/chats/789/lines",
+		"https://3.basecamp.com/0099999/buckets/123/chats/789/lines",
 		"Edited via URL")
 	require.Error(t, err)
 
@@ -1606,27 +1604,27 @@ func TestChatLineURLTargetsItsRoom(t *testing.T) {
 	}{
 		{
 			name: "line with a slash URL",
-			args: []string{"line", "https://3.basecamp.com/99999/buckets/123/chats/789/lines/111"},
+			args: []string{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines/111"},
 			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "line with an @ URL",
-			args: []string{"line", "https://3.basecamp.com/99999/buckets/123/chats/789@111"},
+			args: []string{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789@111"},
 			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "line URL wins over --room",
-			args: []string{"line", "https://3.basecamp.com/99999/buckets/123/chats/789/lines/111", "--room", "456"},
+			args: []string{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines/111", "--room", "456"},
 			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "line with a URL from app.basecamp.com",
-			args: []string{"line", "https://app.basecamp.com/99999/buckets/123/chats/789/lines/111"},
+			args: []string{"line", "https://app.basecamp.com/0099999/buckets/123/chats/789/lines/111"},
 			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "delete with a URL",
-			args: []string{"delete", "https://3.basecamp.com/99999/buckets/123/chats/789/lines/111", "--force"},
+			args: []string{"delete", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines/111", "--force"},
 			want: "DELETE /99999/chats/789/lines/111.json",
 		},
 	} {
@@ -1648,8 +1646,8 @@ func TestChatLineURLTargetsItsRoom(t *testing.T) {
 // any request rather than read as line {c} (Copilot on #807).
 func TestChatLineRefusesARoomsLinesURL(t *testing.T) {
 	for _, args := range [][]string{
-		{"line", "https://3.basecamp.com/99999/buckets/123/chats/789/lines"},
-		{"delete", "https://3.basecamp.com/99999/buckets/123/chats/789/lines", "--force"},
+		{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines"},
+		{"delete", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines", "--force"},
 	} {
 		t.Run(args[0], func(t *testing.T) {
 			t.Setenv("BASECAMP_NO_KEYRING", "1")
@@ -1676,8 +1674,8 @@ func TestChatLineHoldsAURLToChatUpdatesChecks(t *testing.T) {
 	}{
 		{"line from an untrusted host", []string{"line", "https://evil.example.com/99999/buckets/123/chats/789/lines/111"}, "untrusted host"},
 		{"delete from an untrusted host", []string{"delete", "https://evil.example.com/99999/buckets/123/chats/789/lines/111", "--force"}, "untrusted host"},
-		{"line from another account", []string{"line", "https://3.basecamp.com/88888/buckets/123/chats/789/lines/111"}, "does not match the configured account 99999"},
-		{"delete from another account", []string{"delete", "https://3.basecamp.com/88888/buckets/123/chats/789/lines/111", "--force"}, "does not match the configured account 99999"},
+		{"line from another account", []string{"line", "https://3.basecamp.com/0088888/buckets/123/chats/789/lines/111"}, "does not match the configured account 99999"},
+		{"delete from another account", []string{"delete", "https://3.basecamp.com/0088888/buckets/123/chats/789/lines/111", "--force"}, "does not match the configured account 99999"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("BASECAMP_NO_KEYRING", "1")
@@ -2478,7 +2476,7 @@ func TestChatLineKeepsTheCreatorsClientFlag(t *testing.T) {
 			t.Setenv("BASECAMP_NO_KEYRING", "1")
 
 			app, buf := newChatDeleteTestApp(&mockChatCreatorTransport{creatorJSON: tc.creator})
-			err := executeChatCommand(NewChatCmd(), app, "line", "https://3.basecamp.com/99999/buckets/123/chats/456/lines/111")
+			err := executeChatCommand(NewChatCmd(), app, "line", "https://3.basecamp.com/0099999/buckets/123/chats/456/lines/111")
 			require.NoError(t, err)
 
 			var out struct {

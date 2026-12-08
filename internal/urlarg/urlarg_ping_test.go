@@ -15,47 +15,47 @@ func TestParsePingURLs(t *testing.T) {
 	}{
 		{
 			name:  "app host ping",
-			input: "https://app.basecamp.com/123/circles/456",
+			input: "https://app.basecamp.com/0000123/circles/456",
 			want:  Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"},
 		},
 		{
 			name:  "web host ping",
-			input: "https://3.basecamp.com/123/circles/456",
+			input: "https://3.basecamp.com/0000123/circles/456",
 			want:  Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"},
 		},
 		{
 			name:  "api host ping json",
-			input: "https://3.basecampapi.com/123/circles/456.json",
+			input: "https://3.basecampapi.com/0000123/circles/456.json",
 			want:  Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"},
 		},
 		{
 			name:  "app host ping line",
-			input: "https://app.basecamp.com/123/circles/456@789",
+			input: "https://app.basecamp.com/0000123/circles/456@789",
 			want:  Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
 		},
 		{
 			name:  "local dev ping line",
-			input: "http://3.basecamp.localhost:3001/123/circles/456@789",
+			input: "http://3.basecamp.localhost:3001/0000123/circles/456@789",
 			want:  Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
 		},
 		{
 			name:  "app host sidebar ping",
-			input: "https://app.basecamp.com/123/my/sidebar/circles/456",
+			input: "https://app.basecamp.com/0000123/my/sidebar/circles/456",
 			want:  Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"},
 		},
 		{
 			name:  "web host sidebar ping",
-			input: "https://3.basecamp.com/123/my/sidebar/circles/456",
+			input: "https://3.basecamp.com/0000123/my/sidebar/circles/456",
 			want:  Parsed{AccountID: "123", Type: "circles", RecordingID: "456", PingID: "456"},
 		},
 		{
 			name:  "app host sidebar ping line",
-			input: "https://app.basecamp.com/123/my/sidebar/circles/456@789",
+			input: "https://app.basecamp.com/0000123/my/sidebar/circles/456@789",
 			want:  Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
 		},
 		{
 			name:  "web host sidebar ping line",
-			input: "https://3.basecamp.com/123/my/sidebar/circles/456@789",
+			input: "https://3.basecamp.com/0000123/my/sidebar/circles/456@789",
 			want:  Parsed{AccountID: "123", ProjectID: "456", Type: "lines", RecordingID: "789", PingID: "456"},
 		},
 	}
@@ -70,18 +70,16 @@ func TestParsePingURLs(t *testing.T) {
 }
 
 func TestParsePingLineURLNamesNoCampfire(t *testing.T) {
-	got := Parse("https://3.basecamp.com/123/circles/456@789")
+	got := Parse("https://3.basecamp.com/0000123/circles/456@789")
 	require.NotNil(t, got)
 	assert.Empty(t, got.CampfireID, "the Campfire is not in a Ping URL; it comes from the Ping")
 }
 
-func TestParseCircleCollectionsCarryNoPing(t *testing.T) {
+func TestParseCircleCollectionsAreRefused(t *testing.T) {
 	for _, u := range []string{
-		"https://3.basecamp.com/123/circles",
-		"https://3.basecamp.com/123/circles/people",
+		"https://3.basecamp.com/0000123/circles",
+		"https://3.basecamp.com/0000123/circles/people",
 	} {
-		got := Parse(u)
-		require.NotNil(t, got, u)
-		assert.Empty(t, got.PingID, u)
+		assert.Nil(t, Parse(u), u)
 	}
 }

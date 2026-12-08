@@ -292,7 +292,7 @@ func TestCommentsShowSharedResolverSafety(t *testing.T) {
 
 	t.Run("plain recording URL rejected, zero requests", func(t *testing.T) {
 		transport := &showTrackingTransport{responderWithHeaders: showCommentResponder(comment)}
-		_, _, err := runCommentsShow(t, transport, output.FormatJSON, "https://3.basecamp.com/99999/buckets/1/todos/123")
+		_, _, err := runCommentsShow(t, transport, output.FormatJSON, "https://3.basecamp.com/0099999/buckets/1/todos/123")
 		require.Error(t, err)
 		var outErr *output.Error
 		require.True(t, errors.As(err, &outErr))
@@ -302,7 +302,7 @@ func TestCommentsShowSharedResolverSafety(t *testing.T) {
 
 	t.Run("account mismatch rejected, zero requests", func(t *testing.T) {
 		transport := &showTrackingTransport{responderWithHeaders: showCommentResponder(comment)}
-		url := "https://3.basecamp.com/88888/buckets/1/todos/123#__recording_456"
+		url := "https://3.basecamp.com/0088888/buckets/1/todos/123#__recording_456"
 		_, _, err := runCommentsShow(t, transport, output.FormatJSON, url)
 		require.Error(t, err)
 		var outErr *output.Error
@@ -325,8 +325,8 @@ func TestCommentsShowSharedResolverSafety(t *testing.T) {
 	t.Run("three valid forms resolve the same comment", func(t *testing.T) {
 		forms := []string{
 			"456",
-			"https://3.basecamp.com/99999/buckets/1/todos/123#__recording_456",
-			"https://3.basecamp.com/99999/buckets/1/comments/456",
+			"https://3.basecamp.com/0099999/buckets/1/todos/123#__recording_456",
+			"https://3.basecamp.com/0099999/buckets/1/comments/456",
 		}
 		for _, form := range forms {
 			transport := &showTrackingTransport{responderWithHeaders: showCommentResponder(comment)}
@@ -397,7 +397,7 @@ func TestCommentsShowInvalidIDBeforeAccountResolution(t *testing.T) {
 func TestCommentsShowAdoptsURLAccountWhenUnconfigured(t *testing.T) {
 	comment := `{"id":456,"type":"Comment","parent":{"id":123,"type":"Todo"},"creator":{"id":7,"name":"Jane"}}`
 	transport := &showTrackingTransport{responderWithHeaders: showCommentResponder(comment)}
-	url := "https://3.basecamp.com/77777/buckets/1/comments/456"
+	url := "https://3.basecamp.com/0077777/buckets/1/comments/456"
 	stdout, err := runCommentsShowAccount(t, transport, "", url)
 	require.NoError(t, err)
 

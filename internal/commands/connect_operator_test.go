@@ -72,7 +72,7 @@ func (f operatorFixture) ledger(t *testing.T, shadow bool) *connector.Ledger {
 		EventID: 1, EventType: "comment.created", BucketID: setupProject, RecordingID: 77, RequesterID: setupOperatorPerson,
 		State: admission.StateAdmitted, Trigger: admission.TriggerMentioned, Acknowledge: true, ConversationKey: "recording:70",
 		Reply: &admission.ReplyDestination{Kind: admission.ReplyComment, RecordingID: 70}, Served: true,
-		RecordingURL: "https://app.basecamp.com/999/buckets/1/recordings/77",
+		RecordingURL: "https://app.basecamp.com/0000999/buckets/1/recordings/77",
 		Snapshot:     &admission.Snapshot{Type: "Comment", Content: operatorSecretContent, UpdatedAt: time.Now()},
 	})
 	require.NoError(t, err)
@@ -179,7 +179,7 @@ func (f operatorFixture) askComment(id, creator int64, content string) {
 	}
 	f.s.bodies[fmt.Sprintf("/999/comments/%d.json", id)] = map[string]any{
 		"id": id, "status": "active", "type": "Comment", "title": "Re: a card",
-		"app_url": fmt.Sprintf("https://3.basecamp.com/999/buckets/456/todos/789#__recording_%d", id),
+		"app_url": fmt.Sprintf("https://3.basecamp.com/0000999/buckets/456/todos/789#__recording_%d", id),
 		"bucket":  map[string]any{"id": 456, "name": "Connector", "type": "Project"},
 		"parent":  map[string]any{"id": 789, "title": "a card", "type": "Todo"},
 		"creator": map[string]any{"id": creator, "name": "Marie Chef"},
@@ -230,7 +230,7 @@ func TestConnectAskRecordsTheBoostsAlreadyOnThePost(t *testing.T) {
 	}
 	f.s.mu.Unlock()
 
-	out, err := f.run(t, output.FormatJSON, "ask", "https://3.basecamp.com/999/buckets/456/todos/789#__recording_1011")
+	out, err := f.run(t, output.FormatJSON, "ask", "https://3.basecamp.com/0000999/buckets/456/todos/789#__recording_1011")
 	require.NoError(t, err, out)
 	assert.Equal(t, int64(42), askFloorIn(t, f, 1011))
 }
@@ -248,7 +248,7 @@ func TestConnectAskFingerprintsTheCommentTheURLNames(t *testing.T) {
 	require.NoError(t, f.ledger(t, false).Close())
 	const content = "<div>Shall I push abc123 to fix-date-picker?</div>"
 	f.askComment(1011, setupAgentPerson, content)
-	url := "https://3.basecamp.com/999/buckets/456/todos/789#__recording_1011"
+	url := "https://3.basecamp.com/0000999/buckets/456/todos/789#__recording_1011"
 
 	out, err := f.run(t, output.FormatJSON, "ask", url)
 	require.NoError(t, err, out)
@@ -268,7 +268,7 @@ func TestConnectAskFingerprintsTheCommentTheURLNames(t *testing.T) {
 	assert.False(t, again.Data.Edited)
 
 	// The same account spelled with a leading zero is the same account.
-	out, err = f.run(t, output.FormatJSON, "ask", "https://3.basecamp.com/0999/buckets/456/todos/789#__recording_1011")
+	out, err = f.run(t, output.FormatJSON, "ask", "https://3.basecamp.com/0000999/buckets/456/todos/789#__recording_1011")
 	require.NoError(t, err, out)
 
 	f.askComment(1011, setupAgentPerson, "<div>Shall I push abc123 and deploy production?</div>")
@@ -287,7 +287,7 @@ func TestConnectAskRefusesWhatIsNotTheAgentsOnePost(t *testing.T) {
 		f := newOperatorFixture(t)
 		require.NoError(t, f.ledger(t, false).Close())
 		f.askComment(1011, setupOperatorPerson, "<div>the operator's comment</div>")
-		out, err := f.run(t, output.FormatJSON, "ask", "https://3.basecamp.com/999/buckets/456/todos/789#__recording_1011")
+		out, err := f.run(t, output.FormatJSON, "ask", "https://3.basecamp.com/0000999/buckets/456/todos/789#__recording_1011")
 		require.Error(t, err, out)
 		assert.Equal(t, output.CodeUsage, usageError(t, err).Code)
 		assert.Empty(t, askHashIn(t, f, 1011), "nothing was declared")
@@ -302,10 +302,10 @@ func TestConnectAskRefusesWhatIsNotTheAgentsOnePost(t *testing.T) {
 	}
 	for name, arg := range map[string]string{
 		"a bare id":         "1011",
-		"another account":   "https://3.basecamp.com/1000/buckets/456/todos/789#__recording_1011",
+		"another account":   "https://3.basecamp.com/0001000/buckets/456/todos/789#__recording_1011",
 		"an untrusted host": "https://3.basecamp.example.com/999/buckets/456/todos/789#__recording_1011",
-		"a listing":         "https://3.basecamp.com/999/buckets/456/chats/789/lines",
-		"not a post":        "https://3.basecamp.com/999/buckets/456/vaults/789",
+		"a listing":         "https://3.basecamp.com/0000999/buckets/456/chats/789/lines",
+		"not a post":        "https://3.basecamp.com/0000999/buckets/456/vaults/789",
 	} {
 		t.Run(name, func(t *testing.T) {
 			out, err := f.run(t, output.FormatJSON, "ask", arg)

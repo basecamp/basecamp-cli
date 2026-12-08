@@ -283,7 +283,7 @@ func TestScheduleShowOccurrenceURLExtractsDate(t *testing.T) {
 
 	cmd := NewScheduleCmd()
 	err := executeMessagesCommand(cmd, app, "show",
-		"https://3.basecamp.com/99999/buckets/456/schedule_entries/789/occurrences/20251229")
+		"https://3.basecamp.com/0099999/buckets/456/schedule_entries/789/occurrences/20251229")
 	require.NoError(t, err)
 
 	// Verify the occurrence endpoint was called, not the plain entry endpoint
@@ -304,7 +304,7 @@ func TestScheduleShowOccurrenceURLDateFlagTakesPrecedence(t *testing.T) {
 	cmd := NewScheduleCmd()
 	// --date flag should override the date from the URL
 	err := executeMessagesCommand(cmd, app, "show",
-		"https://3.basecamp.com/99999/buckets/456/schedule_entries/789/occurrences/20251229",
+		"https://3.basecamp.com/0099999/buckets/456/schedule_entries/789/occurrences/20251229",
 		"--date", "20260101")
 	require.NoError(t, err)
 
@@ -324,7 +324,7 @@ func TestScheduleShowPlainEntryURLNoOccurrence(t *testing.T) {
 
 	cmd := NewScheduleCmd()
 	err := executeMessagesCommand(cmd, app, "show",
-		"https://3.basecamp.com/99999/buckets/456/schedule_entries/789")
+		"https://3.basecamp.com/0099999/buckets/456/schedule_entries/789")
 	require.NoError(t, err)
 
 	var hitPlainEntry bool

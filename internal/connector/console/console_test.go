@@ -39,14 +39,14 @@ func running() *Snapshot {
 			Rules: []Rule{{When: []string{"asked in Launch"}, Worker: runner.Spec{Adapter: "pi"}}}},
 		Now: []runner.WorkerActivity{{
 			WorkerView: runner.WorkerView{ID: "w2", EventID: 7, State: "running", Adapter: "claude", Model: "opus", Doing: "Bash", StartedAt: before(72 * time.Second), Requests: 1},
-			Request:    &runner.RequestSummary{Project: 456, ProjectName: "Launch", Type: "Kanban::Card", Title: "Ship it", URL: "https://app.basecamp.com/1/buckets/456/card_tables/cards/789", Trigger: "mentioned", Requester: "Ann"},
+			Request:    &runner.RequestSummary{Project: 456, ProjectName: "Launch", Type: "Kanban::Card", Title: "Ship it", URL: "https://app.basecamp.com/0000001/buckets/456/card_tables/cards/789", Trigger: "mentioned", Requester: "Ann"},
 		}},
 		Done: []runner.WorkerActivity{{
 			WorkerView: runner.WorkerView{ID: "w1", EventID: 6, State: "done", Adapter: "codex", Report: "Posted the answer.", EndedAt: before(5 * time.Minute), Requests: 2},
 			Request:    &runner.RequestSummary{Ping: true, Type: "Chat::Lines::Text", Title: "how many open cards", Trigger: "pinged", Requester: "Ann"},
 		}},
 		Requests: []Request{{EventID: 7, Trigger: "mentioned", EventType: "comment.created", ProjectID: 456, ProjectName: "Launch",
-			URL: "https://app.basecamp.com/1/buckets/456/card_tables/cards/789", State: "discarded", Reason: connector.ReasonHandedOff, At: testNow.Add(-2 * time.Minute)}},
+			URL: "https://app.basecamp.com/0000001/buckets/456/card_tables/cards/789", State: "discarded", Reason: connector.ReasonHandedOff, At: testNow.Add(-2 * time.Minute)}},
 		Held: []connector.HeldStatus{},
 	}
 }
@@ -615,7 +615,7 @@ func TestARowOpensInTheBrowserOnlyAtAnAddressOfBasecamps(t *testing.T) {
 	m, cmd := press(t, m, "o")
 	require.NotNil(t, cmd)
 	m = step(t, m, cmd())
-	assert.Equal(t, []string{"https://app.basecamp.com/1/buckets/456/card_tables/cards/789"}, opened)
+	assert.Equal(t, []string{"https://app.basecamp.com/0000001/buckets/456/card_tables/cards/789"}, opened)
 
 	snap.Now[0].Request.URL = "javascript:alert(1)"
 	m = step(t, m, snapshotMsg{snap})
