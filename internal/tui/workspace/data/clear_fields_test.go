@@ -72,6 +72,8 @@ func TestClearTodoDueOnKeepsTheRestOfTheTodo(t *testing.T) {
 	require.NotNil(t, put, "the clear writes the todo")
 	_, sent := put["due_on"]
 	assert.False(t, sent, "the due date is cleared: the PUT replaces the todo, so the SDK clears by leaving it out")
+	_, sent = put["starts_on"]
+	assert.False(t, sent, "the start date is cleared with it, or Basecamp would make it the due date")
 	assert.Equal(t, "Ship it", put["content"], "the title survives")
 	assert.Equal(t, "<div>notes</div>", put["description"], "the notes survive")
 	assert.Equal(t, []any{float64(7)}, put["assignee_ids"], "the assignees survive")

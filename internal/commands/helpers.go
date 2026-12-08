@@ -225,7 +225,9 @@ func getProjectDock(ctx context.Context, app *appctx.App, projectID string) ([]b
 	project, err := app.Account().Projects().Get(ctx, id)
 	if err != nil {
 		if isSDKNotFound(err) {
-			return nil, output.ErrNotFound("Project", projectID)
+			notFound := output.ErrNotFound("Project", projectID)
+			notFound.Cause = err
+			return nil, notFound
 		}
 		return nil, convertSDKError(err)
 	}

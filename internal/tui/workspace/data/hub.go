@@ -1093,7 +1093,9 @@ func (h *Hub) ClearTodoDueOn(ctx context.Context, accountID string, projectID, t
 		return fmt.Errorf("no client for account %s", accountID)
 	}
 	_, err := client.Todos().Edit(ctx, todoID, func(f *basecamp.TodoFields) error {
-		f.DueOn = ""
+		// Clearing due also clears starts, as todos update does: Basecamp
+		// takes a lone start date as the due date.
+		f.DueOn, f.StartsOn = "", ""
 		return nil
 	})
 	return err
