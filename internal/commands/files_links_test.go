@@ -19,7 +19,7 @@ const cloudFileJSON = `{"id":456,"status":"active","visible_to_clients":false,` 
 	`"created_at":"2026-11-01T10:00:00Z","updated_at":"2026-11-01T10:00:00Z",` +
 	`"title":"Plan","inherits_status":true,"type":"CloudFile",` +
 	`"url":"https://www.dropbox.com/s/abc/plan.pdf",` +
-	`"app_url":"https://3.basecamp.com/99999/buckets/123/cloud_files/456",` +
+	`"app_url":"https://3.basecamp.com/0099999/buckets/123/cloud_files/456",` +
 	`"bucket":{"id":123,"name":"Test Project","type":"Project"},` +
 	`"creator":{"id":1,"name":"Test Person"},"description":"<div>Kept</div>",` +
 	`"description_attachments":[],"service":{"name":"Dropbox","code":"dropbox"}}`
@@ -28,7 +28,7 @@ const googleDocJSON = `{"id":789,"status":"drafted","visible_to_clients":false,`
 	`"created_at":"2026-11-01T10:00:00Z","updated_at":"2026-11-01T10:00:00Z",` +
 	`"title":"Spec","inherits_status":true,"type":"GoogleDocument",` +
 	`"url":"https://docs.google.com/document/d/abc/edit",` +
-	`"app_url":"https://3.basecamp.com/99999/buckets/123/google_documents/789",` +
+	`"app_url":"https://3.basecamp.com/0099999/buckets/123/google_documents/789",` +
 	`"bucket":{"id":123,"name":"Test Project","type":"Project"},` +
 	`"creator":{"id":1,"name":"Test Person"},"description":"<div>Kept</div>",` +
 	`"description_attachments":[],"document_type":"doc"}`
@@ -145,8 +145,8 @@ func TestCloudFilesCreateRefusesBeforeAnyRequest(t *testing.T) {
 // names go back as they were read.
 func TestCloudFilesUpdateSendsBackWhatItDoesNotChange(t *testing.T) {
 	app, transport := setupRecordingTestApp(t,
-		stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
-		stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
+		stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
+		stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
 	)
 
 	err := executeRecordingCommand(NewFilesCmd(), app, "cloud-files", "update", "456", "--title", "Plan (final)")
@@ -182,8 +182,8 @@ func TestLinkUpdatesSendAnUnchangedDescriptionsMentionsBackBare(t *testing.T) {
 		path, record string
 		args         []string
 	}{
-		"cloud file":      {"/99999/cloud_files/456", cloudFileJSON, []string{"cloud-files", "update", "456", "--title", "Plan (final)"}},
-		"google document": {"/99999/google_documents/789", googleDocJSON, []string{"google-docs", "update", "789", "--title", "Spec (final)"}},
+		"cloud file":      {"/99999/cloud_files/456.json", cloudFileJSON, []string{"cloud-files", "update", "456", "--title", "Plan (final)"}},
+		"google document": {"/99999/google_documents/789.json", googleDocJSON, []string{"google-docs", "update", "789", "--title", "Spec (final)"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			record := withDescription(c.record)
@@ -208,8 +208,8 @@ func TestCloudFilesUpdateURLInfersAKnownServiceOnly(t *testing.T) {
 		"https://example.com/elsewhere":      "dropbox",
 	} {
 		app, transport := setupRecordingTestApp(t,
-			stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
-			stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
+			stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
+			stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
 		)
 
 		err := executeRecordingCommand(NewFilesCmd(), app, "cloud-files", "update", "456", "--url", url)
@@ -224,8 +224,8 @@ func TestCloudFilesUpdateURLInfersAKnownServiceOnly(t *testing.T) {
 
 func TestCloudFilesUpdateEmptyDescriptionClearsIt(t *testing.T) {
 	app, transport := setupRecordingTestApp(t,
-		stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
-		stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
+		stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
+		stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
 	)
 
 	err := executeRecordingCommand(NewFilesCmd(), app, "cloud-files", "update", "456", "--description", "")
@@ -309,8 +309,8 @@ func TestGoogleDocsCreateRefusesAnUnknownType(t *testing.T) {
 
 func TestGoogleDocsUpdateSendsBackWhatItDoesNotChange(t *testing.T) {
 	app, transport := setupRecordingTestApp(t,
-		stubRoute{method: http.MethodGet, path: "/99999/google_documents/789", status: http.StatusOK, body: googleDocJSON},
-		stubRoute{method: http.MethodPut, path: "/99999/google_documents/789", status: http.StatusOK, body: googleDocJSON},
+		stubRoute{method: http.MethodGet, path: "/99999/google_documents/789.json", status: http.StatusOK, body: googleDocJSON},
+		stubRoute{method: http.MethodPut, path: "/99999/google_documents/789.json", status: http.StatusOK, body: googleDocJSON},
 	)
 
 	err := executeRecordingCommand(NewFilesCmd(), app, "google-docs", "update", "789", "--title", "Spec (final)")
@@ -328,8 +328,8 @@ func TestGoogleDocsUpdateSendsBackWhatItDoesNotChange(t *testing.T) {
 
 func TestGoogleDocsUpdatePublishesWithSubscribers(t *testing.T) {
 	app, transport := setupRecordingTestApp(t, peopleRoute(),
-		stubRoute{method: http.MethodGet, path: "/99999/google_documents/789", status: http.StatusOK, body: googleDocJSON},
-		stubRoute{method: http.MethodPut, path: "/99999/google_documents/789", status: http.StatusOK, body: googleDocJSON},
+		stubRoute{method: http.MethodGet, path: "/99999/google_documents/789.json", status: http.StatusOK, body: googleDocJSON},
+		stubRoute{method: http.MethodPut, path: "/99999/google_documents/789.json", status: http.StatusOK, body: googleDocJSON},
 	)
 
 	err := executeRecordingCommand(NewFilesCmd(), app, "google-docs", "update", "789",
@@ -345,8 +345,8 @@ func TestGoogleDocsUpdatePublishesWithSubscribers(t *testing.T) {
 
 func TestGoogleDocsUpdateExplicitTypeWinsOverTheURL(t *testing.T) {
 	app, transport := setupRecordingTestApp(t,
-		stubRoute{method: http.MethodGet, path: "/99999/google_documents/789", status: http.StatusOK, body: googleDocJSON},
-		stubRoute{method: http.MethodPut, path: "/99999/google_documents/789", status: http.StatusOK, body: googleDocJSON},
+		stubRoute{method: http.MethodGet, path: "/99999/google_documents/789.json", status: http.StatusOK, body: googleDocJSON},
+		stubRoute{method: http.MethodPut, path: "/99999/google_documents/789.json", status: http.StatusOK, body: googleDocJSON},
 	)
 
 	err := executeRecordingCommand(NewFilesCmd(), app, "google-docs", "update", "789",
@@ -393,17 +393,17 @@ func TestLinkUpdatesTakeTheirOwnBasecampURL(t *testing.T) {
 		path string
 	}{
 		"cloud file": {
-			args: []string{"cloud-files", "update", "https://3.basecamp.com/99999/buckets/123/cloud_files/456", "--title", "Plan (final)"},
-			path: "/99999/cloud_files/456",
+			args: []string{"cloud-files", "update", "https://3.basecamp.com/0099999/buckets/123/cloud_files/456", "--title", "Plan (final)"},
+			path: "/99999/cloud_files/456.json",
 		},
 		"Google document": {
-			args: []string{"google-docs", "update", "https://3.basecamp.com/99999/buckets/123/vaults/777/google_documents/789", "--title", "Spec (final)"},
-			path: "/99999/google_documents/789",
+			args: []string{"google-docs", "update", "https://3.basecamp.com/0099999/buckets/123/vaults/777/google_documents/789", "--title", "Spec (final)"},
+			path: "/99999/google_documents/789.json",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			body := cloudFileJSON
-			if tc.path == "/99999/google_documents/789" {
+			if tc.path == "/99999/google_documents/789.json" {
 				body = googleDocJSON
 			}
 			app, transport := setupRecordingTestApp(t,
@@ -420,13 +420,13 @@ func TestLinkUpdatesTakeTheirOwnBasecampURL(t *testing.T) {
 
 func TestLinkUpdatesRefuseAnotherURLBeforeAnyRequest(t *testing.T) {
 	for name, args := range map[string][]string{
-		"a Google document's URL to cloud-files": {"cloud-files", "update", "https://3.basecamp.com/99999/buckets/123/google_documents/789", "--title", "X"},
-		"a cloud file's URL to google-docs":      {"google-docs", "update", "https://3.basecamp.com/99999/buckets/123/cloud_files/456", "--title", "X"},
+		"a Google document's URL to cloud-files": {"cloud-files", "update", "https://3.basecamp.com/0099999/buckets/123/google_documents/789", "--title", "X"},
+		"a cloud file's URL to google-docs":      {"google-docs", "update", "https://3.basecamp.com/0099999/buckets/123/cloud_files/456", "--title", "X"},
 		"a look-alike host":                      {"cloud-files", "update", "https://evil.example/99999/buckets/123/cloud_files/456", "--title", "X"},
-		"another account":                        {"cloud-files", "update", "https://3.basecamp.com/11111/buckets/123/cloud_files/456", "--title", "X"},
-		"a collection":                           {"google-docs", "update", "https://3.basecamp.com/99999/buckets/123/vaults/777", "--title", "X"},
-		"a comment on a cloud file":              {"cloud-files", "update", "https://3.basecamp.com/99999/buckets/123/cloud_files/456#__recording_901", "--title", "X"},
-		"a comment on a Google document":         {"google-docs", "update", "https://3.basecamp.com/99999/buckets/123/vaults/777/google_documents/789#__recording_901", "--title", "X"},
+		"another account":                        {"cloud-files", "update", "https://3.basecamp.com/0011111/buckets/123/cloud_files/456", "--title", "X"},
+		"a collection":                           {"google-docs", "update", "https://3.basecamp.com/0099999/buckets/123/vaults/777", "--title", "X"},
+		"a comment on a cloud file":              {"cloud-files", "update", "https://3.basecamp.com/0099999/buckets/123/cloud_files/456#__recording_901", "--title", "X"},
+		"a comment on a Google document":         {"google-docs", "update", "https://3.basecamp.com/0099999/buckets/123/vaults/777/google_documents/789#__recording_901", "--title", "X"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			app, transport := setupRecordingTestApp(t)
@@ -443,8 +443,8 @@ func TestLinkUpdatesRefuseAnotherURLBeforeAnyRequest(t *testing.T) {
 
 func TestCloudFilesUpdateResolvesLocalImagesInTheDescription(t *testing.T) {
 	app, transport := setupRecordingTestApp(t,
-		stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
-		stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
+		stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
+		stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
 	)
 
 	// A local image that isn't there is refused rather than sent as a path.
@@ -489,7 +489,7 @@ func TestGoogleDocsCreateUploadsALocalImageInTheDescription(t *testing.T) {
 // A follow-up copied into a fresh shell must act where this command did, so
 // it names the active profile and an account that came from the URL.
 func TestLinkUpdateFollowUpsCarryTheProfileAndAccount(t *testing.T) {
-	const cloudFileURL = "https://3.basecamp.com/99999/buckets/123/cloud_files/456"
+	const cloudFileURL = "https://3.basecamp.com/0099999/buckets/123/cloud_files/456"
 	cases := map[string]struct {
 		arg      string
 		profile  string
@@ -498,13 +498,15 @@ func TestLinkUpdateFollowUpsCarryTheProfileAndAccount(t *testing.T) {
 	}{
 		"account from config":       {arg: "456", inherit: true, followUp: "basecamp files show 456 --type cloud_file"},
 		"profile, config account":   {arg: "456", profile: "staging", inherit: true, followUp: "basecamp files show 456 --type cloud_file --profile staging"},
-		"profile, account from URL": {arg: cloudFileURL, profile: "staging", followUp: "basecamp files show 456 --type cloud_file --profile staging --account 99999"},
+		"profile, account from URL": {arg: cloudFileURL, profile: "staging", followUp: "basecamp files show 456 --type cloud_file --profile staging --account 0099999"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			app, _ := setupRecordingTestApp(t,
-				stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
-				stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON})
+				stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
+				stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
+				stubRoute{method: http.MethodGet, path: "/0099999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
+				stubRoute{method: http.MethodPut, path: "/0099999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON})
 			app.Config.ActiveProfile = c.profile
 			app.Config.Sources = map[string]string{}
 			if !c.inherit {
@@ -528,8 +530,8 @@ func TestCloudFilesUpdateOfADraftNeedsPublish(t *testing.T) {
 
 	t.Run("refused without --publish", func(t *testing.T) {
 		app, transport := setupRecordingTestApp(t,
-			stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456", status: http.StatusOK, body: drafted},
-			stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
+			stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: drafted},
+			stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
 		)
 
 		err := executeRecordingCommand(NewFilesCmd(), app, "cloud-files", "update", "456", "--title", "Plan (final)")
@@ -545,8 +547,8 @@ func TestCloudFilesUpdateOfADraftNeedsPublish(t *testing.T) {
 
 	t.Run("updated with --publish", func(t *testing.T) {
 		app, transport := setupRecordingTestApp(t,
-			stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456", status: http.StatusOK, body: drafted},
-			stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
+			stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: drafted},
+			stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
 		)
 
 		err := executeRecordingCommand(NewFilesCmd(), app, "cloud-files", "update", "456", "--title", "Plan (final)", "--publish")
@@ -558,8 +560,8 @@ func TestCloudFilesUpdateOfADraftNeedsPublish(t *testing.T) {
 
 	t.Run("--publish alone publishes it", func(t *testing.T) {
 		app, transport := setupRecordingTestApp(t,
-			stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456", status: http.StatusOK, body: drafted},
-			stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456", status: http.StatusOK, body: cloudFileJSON},
+			stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: drafted},
+			stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
 		)
 
 		err := executeRecordingCommand(NewFilesCmd(), app, "cloud-files", "update", "456", "--publish")
@@ -578,8 +580,8 @@ func TestLinkUpdatesRefuseAMovedIDOfAnotherKind(t *testing.T) {
 		path string
 		args []string
 	}{
-		"cloud file":      {"/99999/cloud_files/456", []string{"cloud-files", "update", "456"}},
-		"Google document": {"/99999/google_documents/456", []string{"google-docs", "update", "456"}},
+		"cloud file":      {"/99999/cloud_files/456.json", []string{"cloud-files", "update", "456"}},
+		"Google document": {"/99999/google_documents/456.json", []string{"google-docs", "update", "456"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

@@ -113,7 +113,7 @@ func linkIDArg(app *appctx.App, arg, urlType, what, hint string) (int64, error) 
 			return 0, output.ErrUsage("refusing untrusted host in URL — expected a Basecamp URL")
 		}
 		parsed := urlarg.Parse(arg)
-		if parsed == nil || parsed.IsCollection || parsed.Type != urlType || parsed.RecordingID == "" || parsed.CommentID != "" {
+		if parsed == nil || parsed.Type != urlType || parsed.RecordingID == "" || parsed.CommentID != "" {
 			return 0, output.ErrUsageHint("The URL does not name one "+what, hint)
 		}
 		if parsed.AccountID != "" {
@@ -528,7 +528,7 @@ converted to rich text (- reads stdin).
 
 			doc, err := app.Account().GoogleDocuments().Create(cmd.Context(), bucketID, vaultIDNum, &basecamp.CreateGoogleDocumentRequest{
 				URL:              linkURL,
-				DocumentType:     documentType,
+				DocumentType:     basecamp.GoogleDocumentType(documentType),
 				Title:            title,
 				Description:      desc,
 				Status:           status,
@@ -643,15 +643,17 @@ subscribers alone.
 				Description:   richtext.CollapseAttachments(current.Description),
 				Subscriptions: subs,
 			}
+			documentType := string(current.DocumentType)
 			if cmd.Flags().Changed("url") {
 				req.URL = linkURL
 				if inferred := inferGoogleDocumentType(linkURL); inferred != "" {
-					req.DocumentType = inferred
+					documentType = inferred
 				}
 			}
-			if req.DocumentType, err = googleDocumentType(cmd, docType, "", req.DocumentType); err != nil {
+			if documentType, err = googleDocumentType(cmd, docType, "", documentType); err != nil {
 				return err
 			}
+			req.DocumentType = basecamp.GoogleDocumentType(documentType)
 			if cmd.Flags().Changed("title") {
 				req.Title = title
 			}
