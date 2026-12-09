@@ -31,6 +31,6 @@ func TestReplaceScheduleEntryExplainsARecurringEvent(t *testing.T) {
 	})
 
 	assert.True(t, isError)
-	assert.Contains(t, text, "the schedule entry is a recurring event, which Basecamp's API can't update; nothing was changed")
+	assert.Contains(t, text, "Nothing was changed. Basecamp redirects the update of a recurring event")
 	assert.Len(t, seen.seen(), 1)
 }

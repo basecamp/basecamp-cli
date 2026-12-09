@@ -60,18 +60,19 @@ func TestScheduleUpdateRefusesAnEntryItCannotWriteBack(t *testing.T) {
 	for _, read := range []struct{ name, json, message, hint string }{
 		{
 			"recurring", recurringOccurrenceJSON,
-			"Schedule entry #789 is a recurring event, which Basecamp's API can't update",
+			"Schedule entry #789 is a recurring event, which this command can't update",
 			"Edit it in Basecamp: https://3.basecamp.com/99999/buckets/123/schedule_entries/789",
 		},
 		{
 			"moved", movedEntryJSON,
 			"Schedule entry #789 has moved and is now #790",
-			"Update it by its new ID: basecamp schedule update 790",
+			"Update it by its new ID: basecamp schedule update 790 --project 123",
 		},
 	} {
 		for name, args := range map[string][]string{
-			"fields":      {"--summary", "X"},
-			"attachments": {"--attach", attachment},
+			"fields":                      {"--summary", "X"},
+			"attachments":                 {"--attach", attachment},
+			"description and attachments": {"--description", "Agenda", "--attach", attachment},
 		} {
 			t.Run(read.name+" "+name, func(t *testing.T) {
 				api := &entryReadAPI{read: read.json}
