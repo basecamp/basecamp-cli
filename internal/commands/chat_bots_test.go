@@ -201,7 +201,7 @@ func TestChatBotsShow(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Len(t, transport.requests, 1)
-	assert.Equal(t, "/99999/buckets/123/chats/789/integrations/42", transport.requests[0].path)
+	assert.Equal(t, "/99999/buckets/123/chats/789/integrations/42.json", transport.requests[0].path)
 	assert.Equal(t, "Chatbot #42: deploys", envelope["summary"])
 	assert.Contains(t, envelopeBreadcrumbCmds(envelope), "basecamp chat bots update 42 --name <name> --room 789 --in 123")
 }
@@ -261,7 +261,7 @@ func TestChatBotsUpdateKeepsWhatIsLeftOut(t *testing.T) {
 			assert.Equal(t, http.MethodGet, transport.requests[0].method)
 			put := transport.requests[1]
 			assert.Equal(t, http.MethodPut, put.method)
-			assert.Equal(t, "/99999/buckets/123/chats/789/integrations/42", put.path)
+			assert.Equal(t, "/99999/buckets/123/chats/789/integrations/42.json", put.path)
 			assert.Equal(t, tc.want, put.body)
 			assert.Equal(t, "Updated chatbot #42: deploys", envelope["summary"])
 		})
@@ -306,7 +306,7 @@ func TestChatBotsDeleteWithForce(t *testing.T) {
 
 	require.Len(t, transport.requests, 1)
 	assert.Equal(t, http.MethodDelete, transport.requests[0].method)
-	assert.Equal(t, "/99999/buckets/123/chats/789/integrations/42", transport.requests[0].path)
+	assert.Equal(t, "/99999/buckets/123/chats/789/integrations/42.json", transport.requests[0].path)
 	assert.Equal(t, "Deleted chatbot #42", envelope["summary"])
 	assert.Equal(t, true, envelope["data"].(map[string]any)["deleted"])
 }
