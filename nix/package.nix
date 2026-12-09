@@ -8,7 +8,7 @@ buildGoModule.override { go = go_1_26; } (finalAttrs: {
   src = lib.cleanSource ./..;
 
   # To update: set to lib.fakeHash, run `nix build`, use the hash from the error.
-  vendorHash = "sha256-xox3ZLhQDlhiGaP6OIrNMLI6njLZpKtUvRivlqz4YI4=";
+  vendorHash = "sha256-JyQbISf8Y0XSmXBKH1ywkawQ1faJzvAAYOdFGkA0Wvg=";
 
   subPackages = [ "cmd/basecamp" ];
 

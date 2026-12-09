@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -111,6 +112,12 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 
 	resp, err := d.call(ctx, full.Method, path, body)
 	if err != nil {
+		if apiErr, ok := errors.AsType[*basecamp.Error](err); ok &&
+			full.ID == "ReplaceScheduleEntry" && apiErr.HTTPStatus >= 300 && apiErr.HTTPStatus < 400 {
+			// Basecamp redirects a recurring event's update to one of its
+			// occurrences, and the SDK follows no redirect of a write.
+			return gateway.ErrorResult("%v. Nothing was changed. If the event recurs, that is why: this action can't update a recurring event, so edit it in Basecamp", err), nil
+		}
 		return gateway.ErrorResult("%v", err), nil
 	}
 	if data := bytes.TrimSpace(resp.Data); len(data) == 0 || bytes.Equal(data, []byte("null")) {
