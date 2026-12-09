@@ -8,7 +8,6 @@ package names
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -459,18 +458,13 @@ func (r *Resolver) ProjectName(ctx context.Context, id int64) (string, error) {
 		}
 	}
 
-	resp, err := r.forAccount().Get(ctx, "/projects/"+strconv.FormatInt(id, 10)+".json")
+	project, err := r.forAccount().Projects().Get(ctx, id)
 	if err != nil {
 		var sdkErr *basecamp.Error
 		if errors.As(err, &sdkErr) && (sdkErr.Code == basecamp.CodeNotFound || sdkErr.Code == basecamp.CodeForbidden) {
 			return "", nil
 		}
 		return "", convertSDKError(err)
-	}
-
-	var project Project
-	if err := json.Unmarshal(resp.Data, &project); err != nil {
-		return "", err
 	}
 	return project.Name, nil
 }
@@ -492,18 +486,14 @@ func (r *Resolver) getProjects(ctx context.Context) ([]Project, error) {
 	}
 
 	// Fetch all pages from API
-	pages, err := r.forAccount().GetAll(ctx, "/projects.json")
+	result, err := r.forAccount().Projects().List(ctx, nil)
 	if err != nil {
 		return nil, convertSDKError(err)
 	}
 
-	projects := make([]Project, 0, len(pages))
-	for _, page := range pages {
-		var p Project
-		if err := json.Unmarshal(page, &p); err != nil {
-			return nil, err
-		}
-		projects = append(projects, p)
+	projects := make([]Project, 0, len(result.Projects))
+	for _, p := range result.Projects {
+		projects = append(projects, Project{ID: p.ID, Name: p.Name})
 	}
 
 	r.projects = projects
@@ -527,18 +517,20 @@ func (r *Resolver) getPeople(ctx context.Context) ([]Person, error) {
 	}
 
 	// Fetch all pages from API
-	pages, err := r.forAccount().GetAll(ctx, "/people.json")
+	result, err := r.forAccount().People().List(ctx, nil)
 	if err != nil {
 		return nil, convertSDKError(err)
 	}
 
-	people := make([]Person, 0, len(pages))
-	for _, page := range pages {
-		var p Person
-		if err := json.Unmarshal(page, &p); err != nil {
-			return nil, err
-		}
-		people = append(people, p)
+	people := make([]Person, 0, len(result.People))
+	for _, p := range result.People {
+		people = append(people, Person{
+			ID:             p.ID,
+			AttachableSGID: p.AttachableSGID,
+			Name:           p.Name,
+			Email:          p.EmailAddress,
+			PersonableType: p.PersonableType,
+		})
 	}
 
 	r.people = people
@@ -597,24 +589,18 @@ func (r *Resolver) getTodolists(ctx context.Context, projectID string) ([]Todoli
 	}
 
 	// First get the project to find the todoset ID
-	projectResp, err := r.forAccount().Get(ctx, "/projects/"+projectID+".json")
+	id, err := strconv.ParseInt(projectID, 10, 64)
+	if err != nil {
+		return nil, output.ErrNotFound("project", projectID)
+	}
+	project, err := r.forAccount().Projects().Get(ctx, id)
 	if err != nil {
 		return nil, convertSDKError(err)
 	}
 
-	var projectData struct {
-		Dock []struct {
-			Name string `json:"name"`
-			ID   int64  `json:"id"`
-		} `json:"dock"`
-	}
-	if err := json.Unmarshal(projectResp.Data, &projectData); err != nil {
-		return nil, err
-	}
-
 	// Find all todosets in dock
 	var todosetIDs []int64
-	for _, dock := range projectData.Dock {
+	for _, dock := range project.Dock {
 		if dock.Name == "todoset" {
 			todosetIDs = append(todosetIDs, dock.ID)
 		}
@@ -629,8 +615,7 @@ func (r *Resolver) getTodolists(ctx context.Context, projectID string) ([]Todoli
 	// Fetch todolists from all todosets and merge results
 	var todolists []Todolist
 	for _, tsID := range todosetIDs {
-		todolistsPath := fmt.Sprintf("/todosets/%d/todolists.json", tsID)
-		pages, err := r.forAccount().GetAll(ctx, todolistsPath)
+		result, err := r.forAccount().Todolists().List(ctx, tsID, nil)
 		if err != nil {
 			sdkErr := convertSDKError(err)
 			if oe := output.AsError(sdkErr); oe != nil {
@@ -639,12 +624,8 @@ func (r *Resolver) getTodolists(ctx context.Context, projectID string) ([]Todoli
 			}
 			return nil, fmt.Errorf("failed to fetch todolists from todoset %d: %w", tsID, sdkErr)
 		}
-		for _, page := range pages {
-			var tl Todolist
-			if err := json.Unmarshal(page, &tl); err != nil {
-				return nil, fmt.Errorf("failed to parse todolist from todoset %d: %w", tsID, err)
-			}
-			todolists = append(todolists, tl)
+		for _, tl := range result.Todolists {
+			todolists = append(todolists, Todolist{ID: tl.ID, Name: tl.Name})
 		}
 	}
 

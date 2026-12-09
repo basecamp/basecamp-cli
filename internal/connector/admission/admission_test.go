@@ -140,7 +140,7 @@ func TestPublishedDraft(t *testing.T) {
 		t.Run(tc.status, func(t *testing.T) {
 			f := newFakeReads()
 			s := summaryWith(recordingID, servedProj, "Message", operatorID, mentionOf(t, agentID))
-			s.Status = tc.status
+			s.Status = basecamp.RecordingStatus(tc.status)
 			f.summaries[recordingID] = s
 
 			v := decide(t, newAdmitter(t, basePolicy(), f), Event{

@@ -39,7 +39,7 @@ func (tr *scheduleDraftTransport) RoundTrip(req *http.Request) (*http.Response, 
 		status = "active"
 	}
 	resp.Body.Close()
-	resp.Body = io.NopCloser(strings.NewReader(fmt.Sprintf(`{"id":999,"status":%q,"summary":"Event","app_url":"https://3.basecamp.com/99999/buckets/123/schedule_entries/999","starts_at":"2026-03-04T09:00:00Z","ends_at":"2026-03-04T09:30:00Z"}`, status)))
+	resp.Body = io.NopCloser(strings.NewReader(fmt.Sprintf(`{"id":999,"status":%q,"summary":"Event","app_url":"https://3.basecamp.com/0099999/buckets/123/schedule_entries/999","starts_at":"2026-03-04T09:00:00Z","ends_at":"2026-03-04T09:30:00Z"}`, status)))
 	return resp, nil
 }
 
@@ -80,7 +80,7 @@ func TestScheduleCreatePublicationState(t *testing.T) {
 			require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 			assert.Equal(t, int64(999), out.Data.ID)
 			assert.Equal(t, tc.status, out.Data.Status)
-			assert.Equal(t, "https://3.basecamp.com/99999/buckets/123/schedule_entries/999", out.Data.AppURL)
+			assert.Equal(t, "https://3.basecamp.com/0099999/buckets/123/schedule_entries/999", out.Data.AppURL)
 			require.NotEmpty(t, out.Breadcrumbs)
 			assert.Contains(t, out.Breadcrumbs[0].Cmd, "schedule show 999")
 			assert.Contains(t, out.Breadcrumbs[0].Cmd, "--profile alternate --account 99999")

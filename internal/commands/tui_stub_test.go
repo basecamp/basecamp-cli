@@ -23,7 +23,7 @@ func TestStubTUICmd_ReturnsError(t *testing.T) {
 
 func TestStubTUICmd_AcceptsURLArg(t *testing.T) {
 	cmd := NewTUICmd()
-	cmd.SetArgs([]string{"https://3.basecamp.com/99/buckets/42"})
+	cmd.SetArgs([]string{"https://3.basecamp.com/0000099/buckets/42"})
 	err := cmd.Execute()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "only available in development builds")

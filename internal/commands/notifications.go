@@ -41,6 +41,7 @@ all current and scheduled Bubble Ups.`,
 	cmd.AddCommand(
 		newNotificationsListCmd(),
 		newNotificationsReadCmd(),
+		newNotificationsUnreadCmd(),
 		newNotificationsBubbleupsCmd(),
 	)
 
@@ -213,54 +214,9 @@ match the page you listed (defaults to first page).
 				return err
 			}
 
-			// Parse the requested notification IDs
-			for _, arg := range args {
-				if _, err := strconv.ParseInt(arg, 10, 64); err != nil {
-					return output.ErrUsage(fmt.Sprintf("Invalid notification ID: %s", arg))
-				}
-			}
-
-			// Fetch the same page the user was looking at
-			result, err := app.Account().MyNotifications().Get(cmd.Context(), page)
+			sgids, err := resolveNotificationSGIDs(cmd, app, args, page)
 			if err != nil {
-				return convertSDKError(err)
-			}
-
-			// Build ID → SGID map from all notification sections
-			sgidMap := make(map[int64]string)
-			sections := [][]basecamp.Notification{
-				result.Unreads, result.Reads, result.Memories,
-				result.BubbleUps, result.ScheduledBubbleUps,
-			}
-			for _, section := range sections {
-				for _, n := range section {
-					if n.ReadableSGID != "" {
-						sgidMap[n.ID] = n.ReadableSGID
-					}
-				}
-			}
-
-			// Resolve each requested ID to its SGID
-			var sgids []string
-			var unresolved []string
-			for _, arg := range args {
-				id, _ := strconv.ParseInt(arg, 10, 64)
-				if sgid, ok := sgidMap[id]; ok {
-					sgids = append(sgids, sgid)
-				} else {
-					unresolved = append(unresolved, arg)
-				}
-			}
-
-			if len(unresolved) > 0 {
-				pageHint := ""
-				if page > 0 {
-					pageHint = fmt.Sprintf(" (page %d)", page)
-				}
-				return output.ErrUsageHint(
-					fmt.Sprintf("Notification(s) not found%s: %s", pageHint, strings.Join(unresolved, ", ")),
-					"Run 'basecamp notifications list' to see available notification IDs, then use --page to match",
-				)
+				return err
 			}
 
 			err = app.Account().MyNotifications().MarkAsRead(cmd.Context(), sgids)
@@ -275,6 +231,128 @@ match the page you listed (defaults to first page).
 						Action:      "list",
 						Cmd:         "basecamp notifications",
 						Description: "View notifications",
+					},
+				),
+			)
+		},
+	}
+
+	cmd.Flags().Int32Var(&page, "page", 0, "Page to resolve IDs from (match the page you listed)")
+
+	return cmd
+}
+
+// resolveNotificationSGIDs maps notification IDs, as listed on a page of
+// notifications, to the readable sgids the read and unread writes take.
+func resolveNotificationSGIDs(cmd *cobra.Command, app *appctx.App, args []string, page int32) ([]string, error) {
+	// Parse the requested notification IDs
+	for _, arg := range args {
+		if _, err := strconv.ParseInt(arg, 10, 64); err != nil {
+			return nil, output.ErrUsage(fmt.Sprintf("Invalid notification ID: %s", arg))
+		}
+	}
+
+	// Fetch the same page the user was looking at
+	result, err := app.Account().MyNotifications().Get(cmd.Context(), page)
+	if err != nil {
+		return nil, convertSDKError(err)
+	}
+
+	// Build ID → SGID map from all notification sections
+	sgidMap := make(map[int64]string)
+	sections := [][]basecamp.Notification{
+		result.Unreads, result.Reads, result.Memories,
+		result.BubbleUps, result.ScheduledBubbleUps,
+	}
+	for _, section := range sections {
+		for _, n := range section {
+			if n.ReadableSGID != "" {
+				sgidMap[n.ID] = n.ReadableSGID
+			}
+		}
+	}
+
+	// Resolve each requested ID to its SGID
+	var sgids []string
+	var unresolved []string
+	for _, arg := range args {
+		id, _ := strconv.ParseInt(arg, 10, 64)
+		if sgid, ok := sgidMap[id]; ok {
+			sgids = append(sgids, sgid)
+		} else {
+			unresolved = append(unresolved, arg)
+		}
+	}
+
+	if len(unresolved) > 0 {
+		pageHint := ""
+		if page > 0 {
+			pageHint = fmt.Sprintf(" (page %d)", page)
+		}
+		return nil, output.ErrUsageHint(
+			fmt.Sprintf("Notification(s) not found%s: %s", pageHint, strings.Join(unresolved, ", ")),
+			"Run 'basecamp notifications list' to see available notification IDs, then use --page to match",
+		)
+	}
+
+	return sgids, nil
+}
+
+func newNotificationsUnreadCmd() *cobra.Command {
+	var page int32
+
+	cmd := &cobra.Command{
+		Use:   "unread <id>...",
+		Short: "Mark notifications as unread",
+		Long: `Mark one or more notifications as unread again, so they come back to your
+unreads.
+
+Accepts notification IDs from the page you were viewing. Use --page to
+match the page you listed (defaults to first page).
+
+  basecamp notifications unread 12345
+  basecamp notifications unread 12345 67890 --page 2`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			app := appctx.FromContext(cmd.Context())
+
+			scope := newFollowUpScope(app)
+			if err := ensureAccount(cmd, app); err != nil {
+				return err
+			}
+
+			sgids, err := resolveNotificationSGIDs(cmd, app, args, page)
+			if err != nil {
+				return err
+			}
+
+			// One call per notification: a failure part-way names what was
+			// already marked.
+			for i, sgid := range sgids {
+				if err := app.Account().MyNotifications().MarkReadableUnread(cmd.Context(), sgid); err != nil {
+					failure := output.AsError(convertSDKError(err))
+					if i > 0 {
+						// The message is what the caller sees, in JSON too,
+						// so it carries what was already marked.
+						partial := *failure
+						partial.Message = fmt.Sprintf("marked %s unread, then %s failed: %s", strings.Join(args[:i], ", "), args[i], failure.Message)
+						failure = &partial
+					}
+					return failure
+				}
+			}
+
+			readAgain := "basecamp notifications read " + strings.Join(args, " ")
+			if page != 0 {
+				readAgain += fmt.Sprintf(" --page %d", page)
+			}
+			return app.OK(map[string]any{"marked_unread": len(sgids)},
+				output.WithSummary(fmt.Sprintf("Marked %d notification(s) as unread", len(sgids))),
+				output.WithBreadcrumbs(
+					output.Breadcrumb{
+						Action:      "read",
+						Cmd:         readAgain + scope.args(app.Config.AccountID),
+						Description: "Mark them read again",
 					},
 				),
 			)

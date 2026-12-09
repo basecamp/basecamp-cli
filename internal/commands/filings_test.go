@@ -74,9 +74,9 @@ func TestFilingsShowCompletedNamesTheRecordItMade(t *testing.T) {
 	for _, tc := range []struct {
 		name, dest, want string
 	}{
-		{"a moved message", `{"id":4560,"type":"Message","app_url":"https://3.basecamp.com/99999/buckets/999/messages/4560"}`, "basecamp messages show 4560"},
-		{"a moved column", `{"id":4560,"type":"Kanban::Column","app_url":"https://3.basecamp.com/99999/buckets/999/card_tables/columns/4560"}`, "basecamp cards column show 4560"},
-		{"a moved dock tool", `{"id":4560,"type":"Message::Board","app_url":"https://3.basecamp.com/99999/buckets/999/message_boards/4560"}`, "basecamp show https://3.basecamp.com/99999/buckets/999/message_boards/4560"},
+		{"a moved message", `{"id":4560,"type":"Message","app_url":"https://3.basecamp.com/0099999/buckets/999/messages/4560"}`, "basecamp messages show 4560"},
+		{"a moved column", `{"id":4560,"type":"Kanban::Column","app_url":"https://3.basecamp.com/0099999/buckets/999/card_tables/columns/4560"}`, "basecamp cards column show 4560"},
+		{"a moved dock tool", `{"id":4560,"type":"Message::Board","app_url":"https://3.basecamp.com/0099999/buckets/999/message_boards/4560"}`, "basecamp show https://3.basecamp.com/0099999/buckets/999/message_boards/4560"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			shown, err := showFiling(t, 200, `{"id":4,"status":"completed","type":"Move","source_recording_id":456,"destination_recording":`+tc.dest+`}`)

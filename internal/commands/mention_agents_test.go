@@ -60,7 +60,7 @@ func (t *agentMentionTransport) RoundTrip(req *http.Request) (*http.Response, er
 			return respond(200, "["+jane+"]")
 		case strings.HasSuffix(path, "/projects/123/people.json"):
 			return respond(200, "["+jane+","+quincy+"]")
-		case strings.HasSuffix(path, "/people/7"), strings.HasSuffix(path, "/people/7.json"):
+		case strings.HasSuffix(path, "/people/7.json"), strings.HasSuffix(path, "/people/7.json"):
 			return respond(200, quincy)
 		case strings.HasSuffix(path, "/projects.json"):
 			return respond(200, `[{"id": 123, "name": "Test Project"}]`)
@@ -96,7 +96,7 @@ func noticeOf(tb testing.TB, buf *bytes.Buffer) string {
 	return notice
 }
 
-const agentCardURL = "https://3.basecamp.com/99999/buckets/123/card_tables/cards/789"
+const agentCardURL = "https://3.basecamp.com/0099999/buckets/123/card_tables/cards/789"
 
 func TestCommentsCreateMentionsAgentFromURLProject(t *testing.T) {
 	transport := &agentMentionTransport{}
@@ -190,9 +190,9 @@ func batchScopeOf(t *testing.T, targets string, flags ...string) int64 {
 }
 
 func TestBatchMentionScope(t *testing.T) {
-	a := "https://3.basecamp.com/99999/buckets/123/todos/1"
-	b := "https://3.basecamp.com/99999/buckets/123/todos/2"
-	c := "https://3.basecamp.com/99999/buckets/456/todos/3"
+	a := "https://3.basecamp.com/0099999/buckets/123/todos/1"
+	b := "https://3.basecamp.com/0099999/buckets/123/todos/2"
+	c := "https://3.basecamp.com/0099999/buckets/456/todos/3"
 
 	assert.Equal(t, int64(123), batchScopeOf(t, a))
 	assert.Equal(t, int64(123), batchScopeOf(t, a+","+b))
@@ -221,7 +221,7 @@ func TestCommentsCreateNamedInIsResolvedOnlyWhenAnAgentNeedsIt(t *testing.T) {
 }
 
 func TestCommentsCreateConflictingInStillPosts(t *testing.T) {
-	c := "https://3.basecamp.com/99999/buckets/456/todos/3"
+	c := "https://3.basecamp.com/0099999/buckets/456/todos/3"
 	transport := &agentMentionTransport{}
 	app, buf := newTestAppWithTransport(t, transport)
 

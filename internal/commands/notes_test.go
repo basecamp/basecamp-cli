@@ -37,7 +37,7 @@ func notesUpdateRoute() stubRoute {
 			"content": "<div>hello</div>",
 			"content_attachments": [],
 			"url": "https://3.basecampapi.com/99999/my/notes.json",
-			"app_url": "https://3.basecamp.com/99999/my/notes"
+			"app_url": "https://3.basecamp.com/0099999/my/notes"
 		}`,
 	}
 }

@@ -278,7 +278,7 @@ func TestFilingTargetInAProjectWithoutOneNamesTheProject(t *testing.T) {
 
 func TestFilingTargetURLMustAgreeWithToProject(t *testing.T) {
 	transport := dockTransport(`{"name":"message_board","id":900,"title":"Board","enabled":true}`)
-	_, err := resolveTestTarget(t, transport, "Dest", "https://3.basecamp.com/99999/buckets/123/message_boards/900")
+	_, err := resolveTestTarget(t, transport, "Dest", "https://3.basecamp.com/0099999/buckets/123/message_boards/900")
 	e := output.AsError(err)
 	assert.Equal(t, output.CodeUsage, e.Code)
 	assert.Contains(t, e.Message, "--to-project points at project 999")
@@ -286,14 +286,14 @@ func TestFilingTargetURLMustAgreeWithToProject(t *testing.T) {
 
 func TestFilingTargetURLFromAnotherAccountIsRefused(t *testing.T) {
 	transport := dockTransport(``)
-	_, err := resolveTestTarget(t, transport, "", "https://3.basecamp.com/11111/buckets/999/message_boards/900")
+	_, err := resolveTestTarget(t, transport, "", "https://3.basecamp.com/0011111/buckets/999/message_boards/900")
 	e := output.AsError(err)
-	assert.Contains(t, e.Message, "URL is for account 11111")
+	assert.Contains(t, e.Message, "URL is for account 0011111")
 }
 
 func TestFilingTargetByIDAloneReadsTheContainer(t *testing.T) {
 	transport := dockTransport(``)
-	target, err := resolveTestTarget(t, transport, "", "https://3.basecamp.com/99999/buckets/999/message_boards/900")
+	target, err := resolveTestTarget(t, transport, "", "https://3.basecamp.com/0099999/buckets/999/message_boards/900")
 	require.NoError(t, err)
 	assert.Equal(t, int64(900), target.id)
 	assert.Empty(t, transport.posts)
@@ -400,12 +400,12 @@ func TestCopyRecoveryListsWhereTheCopyShows(t *testing.T) {
 		"an archived event":             {scheduleFilingTransport, NewScheduleCmd, "/schedule_entries/456", "archived", "basecamp recordings list Schedule::Entry --in 999 --status archived --all"},
 		"a check-in question":           {checkinsFilingTransport, NewCheckinsCmd, "/questions/456", "", "basecamp checkins questions --in 999 --questionnaire 900 --all"},
 		"an archived check-in question": {checkinsFilingTransport, NewCheckinsCmd, "/questions/456", "archived", "basecamp timeline --in 999 --all"},
-		"a trashed check-in question":   {checkinsFilingTransport, NewCheckinsCmd, "/questions/456", "trashed", "open the destination in Basecamp: https://3.basecamp.com/99999/buckets/999/questionnaires/900"},
+		"a trashed check-in question":   {checkinsFilingTransport, NewCheckinsCmd, "/questions/456", "trashed", "open the destination in Basecamp: https://3.basecamp.com/0099999/buckets/999/questionnaires/900"},
 		"an email forward":              {forwardsFilingTransport, NewForwardsCmd, "/inbox_forwards/456", "", "basecamp forwards list --in 999 --inbox 900 --all"},
-		"an archived email forward":     {forwardsFilingTransport, NewForwardsCmd, "/inbox_forwards/456", "archived", "open the destination in Basecamp: https://3.basecamp.com/99999/buckets/999/inboxes/900"},
-		"a trashed email forward":       {forwardsFilingTransport, NewForwardsCmd, "/inbox_forwards/456", "trashed", "open the destination in Basecamp: https://3.basecamp.com/99999/buckets/999/inboxes/900"},
+		"an archived email forward":     {forwardsFilingTransport, NewForwardsCmd, "/inbox_forwards/456", "archived", "open the destination in Basecamp: https://3.basecamp.com/0099999/buckets/999/inboxes/900"},
+		"a trashed email forward":       {forwardsFilingTransport, NewForwardsCmd, "/inbox_forwards/456", "trashed", "open the destination in Basecamp: https://3.basecamp.com/0099999/buckets/999/inboxes/900"},
 		"a card table column":           {columnsTransport, NewCardsCmd, "/card_tables/columns/456", "", "basecamp cards columns --in 999 --card-table 900"},
-		"an archived card table column": {columnsTransport, NewCardsCmd, "/card_tables/columns/456", "archived", "open the destination in Basecamp: https://3.basecamp.com/99999/buckets/999/card_tables/900"},
+		"an archived card table column": {columnsTransport, NewCardsCmd, "/card_tables/columns/456", "archived", "open the destination in Basecamp: https://3.basecamp.com/0099999/buckets/999/card_tables/900"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			transport := tc.transport()
@@ -435,7 +435,7 @@ func TestCopyRecoveryListsWhereTheCopyShows(t *testing.T) {
 // account the copy went to; the destination's page needs neither.
 func TestEveryCopyRecoveryCanShowTheCopy(t *testing.T) {
 	const scope = " --profile work --account 99999"
-	dest := filingTarget{id: 7, title: "Dest tool", appURL: "https://3.basecamp.com/99999/buckets/42/vaults/7", projectID: 42}
+	dest := filingTarget{id: 7, title: "Dest tool", appURL: "https://3.basecamp.com/0099999/buckets/42/vaults/7", projectID: 42}
 	listedStatuses := []string{"active", "archived", "trashed"}
 	// bc3 doc/api/sections/recordings.md: the types GET /projects/recordings.json takes.
 	recordingsTypes := []string{"Comment", "Document", "Door", "Kanban::Card", "Kanban::Step", "Message", "Question::Answer", "Schedule::Entry", "Todo", "Todolist", "Upload", "Vault"}

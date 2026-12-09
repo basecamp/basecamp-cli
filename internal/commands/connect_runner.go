@@ -282,7 +282,7 @@ func connectRecordingsAbove(summaries admission.SummaryReader, onHold connectOnH
 				}
 				break
 			}
-			ref = basecamp.RecordingRef{BucketID: project, RecordingID: summary.Parent.ID, RecordingType: summary.Parent.Type}
+			ref = basecamp.RecordingRef{BucketID: project, RecordingID: summary.Parent.ID, RecordingType: string(summary.Parent.Type)}
 		}
 		return ids
 	}

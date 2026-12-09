@@ -952,7 +952,7 @@ func listAllTodos(cmd *cobra.Command, app *appctx.App, project, todosetFlag stri
 
 	// Basecamp 5 lets todos live directly under the Todoset without a
 	// Todolist. Those "listless" todos are invisible to the per-todolist
-	// enumeration above, so fetch them via the Recordings API and merge them
+	// enumeration above, so fetch them from the to-do set and merge them
 	// in. Assignee/overdue filters below apply to them too. project is already
 	// resolved to a numeric ID by this point, so a parse failure signals a bug
 	// rather than user input — error out instead of silently dropping them.
@@ -1028,99 +1028,23 @@ func listAllTodos(cmd *cobra.Command, app *appctx.App, project, todosetFlag stri
 	return app.OK(result, respOpts...)
 }
 
-// fetchTodosetLevelTodos returns todos that live directly under the project's
-// Todoset rather than inside a Todolist. Basecamp 5 allows creating such
-// "listless" todos; the /todolists/{id}/todos.json index endpoint the SDK uses
-// to enumerate a todoset's lists cannot see them (it 404s when handed a Todoset
-// ID). They are only reachable via the Recordings API, which returns every Todo
-// in the bucket regardless of parent. We fetch those recordings, keep the ones
-// parented directly to this todoset, and hydrate each into a full Todo — the
-// Recording payload the SDK exposes lacks the completion/assignee/due fields the
-// list output and its filters need.
-//
-// completed mirrors the server-side completion filter applied to todolist todos.
-// The Recordings status is lifecycle-only (active/archived/trashed) and does not
-// distinguish completed from incomplete, so that split is applied client-side.
-//
-// limit mirrors the per-list limit the todolist path uses (0 = SDK default of
-// 100, -1 = all, positive = cap) and governs how many *listless* todos are kept.
-// The cap is applied after filtering by parent — not to the raw recordings,
-// which also include Todolist-parented todos that would otherwise consume the
-// budget and hide listless todos sorted behind them.
-//
-// The recordings endpoint has no parent-type filter, so listless todos can only
-// be found by scanning Todo recordings. To avoid a full-project traversal on
-// ordinary runs, the scan itself is bounded: --all scans everything for an
-// exhaustive result, while limited/default runs scan only a window of the most
-// recent Todo recordings (at least DefaultRecordingLimit, more when --limit asks
-// for more). Listless todos outside that window require --all — the same
-// best-effort tradeoff the aggregate path already documents for per-list limits.
+// fetchTodosetLevelTodos returns the todos that live directly under the
+// project's Todoset rather than inside a Todolist (Basecamp 5's loose
+// todos), which the per-todolist enumeration cannot see. The to-do set's own
+// index serves them with the same status, completed and limit semantics as
+// a todolist's, so the two paths filter alike.
 //
 // Errors are non-fatal: the caller still gets the todolist todos.
 func fetchTodosetLevelTodos(ctx context.Context, app *appctx.App, projectID, todosetID int64, sdkStatus string, completed bool, limit int) []basecamp.Todo {
-	recStatus := sdkStatus
-	if recStatus == "" {
-		recStatus = "active"
-	}
-
-	// Cap on kept listless todos: 0 → SDK default of 100, negative (--all) →
-	// unlimited, positive → explicit cap.
-	maxKept := limit
-	if maxKept == 0 {
-		maxKept = basecamp.DefaultRecordingLimit
-	}
-
-	// Bound how many recordings we scan. --all (limit < 0) scans everything;
-	// otherwise scan a window sized to what we might keep, with a floor so a
-	// small --limit still scans a useful slice rather than stopping at the first
-	// few recordings (which could all be Todolist-parented).
-	recScan := -1 // unlimited
-	if limit >= 0 {
-		recScan = maxKept
-		if recScan < basecamp.DefaultRecordingLimit {
-			recScan = basecamp.DefaultRecordingLimit
-		}
-	}
-
-	// Sort/Direction are set explicitly so the bounded scan window is a stable
-	// "most recently created first" slice rather than relying on SDK defaults.
-	result, err := app.Account().Recordings().List(ctx, basecamp.RecordingTypeTodo, &basecamp.RecordingsListOptions{
-		Bucket:    []int64{projectID},
-		Status:    recStatus,
-		Sort:      "created_at",
-		Direction: "desc",
-		Limit:     recScan,
+	result, err := app.Account().Todos().ListInTodoset(ctx, projectID, todosetID, &basecamp.TodoListOptions{
+		Status:    sdkStatus,
+		Completed: completed,
+		Limit:     limit,
 	})
 	if err != nil {
 		return nil
 	}
-
-	var todos []basecamp.Todo
-	for _, rec := range result.Recordings {
-		if rec.Parent == nil || rec.Parent.Type != "Todoset" || rec.Parent.ID != todosetID {
-			continue
-		}
-		if maxKept >= 0 && len(todos) >= maxKept {
-			break
-		}
-
-		todo, err := app.Account().Todos().Get(ctx, rec.ID)
-		if err != nil {
-			continue // Skip todos we can't hydrate.
-		}
-
-		// Recordings' lifecycle status can't express completed vs incomplete,
-		// so apply that split here to match the todolist path. Only do so for
-		// the active view (sdkStatus == ""); archived/trashed views return all
-		// matching todos regardless of completion, just like the todolist path.
-		if sdkStatus == "" && todo.Completed != completed {
-			continue
-		}
-
-		todos = append(todos, *todo)
-	}
-
-	return todos
+	return result.Todos
 }
 
 func newTodosShowCmd() *cobra.Command {
@@ -1131,7 +1055,7 @@ func newTodosShowCmd() *cobra.Command {
 
 You can pass either a todo ID or a Basecamp URL:
   basecamp todos show 789
-  basecamp todos show https://3.basecamp.com/123/buckets/456/todos/789`,
+  basecamp todos show https://3.basecamp.com/0000123/buckets/456/todos/789`,
 		Args: cobra.ExactArgs(1),
 	}
 
@@ -1539,7 +1463,7 @@ You can pass either a todo ID or a Basecamp URL:
   basecamp todos update 789 "New title"
   basecamp todos update 789 --title "New title"
   basecamp todos update 789 --due "next friday"
-  basecamp todos update https://3.basecamp.com/123/buckets/456/todos/789 --description "Details"
+  basecamp todos update https://3.basecamp.com/0000123/buckets/456/todos/789 --description "Details"
 
 Clear a field by passing its --no- flag or an empty value:
   basecamp todos update 789 --no-due
@@ -1783,7 +1707,7 @@ You can pass todo IDs, Basecamp URLs, or comma-separated IDs:
   basecamp todos complete 789
   basecamp todos complete 789 012 345
   basecamp todos complete 789,012,345
-  basecamp todos complete https://3.basecamp.com/123/buckets/456/todos/789`,
+  basecamp todos complete https://3.basecamp.com/0000123/buckets/456/todos/789`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>...")
@@ -1899,7 +1823,7 @@ You can pass todo IDs, Basecamp URLs, or comma-separated IDs:
   basecamp todos uncomplete 789
   basecamp todos uncomplete 789 012 345
   basecamp todos uncomplete 789,012,345
-  basecamp todos uncomplete https://3.basecamp.com/123/buckets/456/todos/789`,
+  basecamp todos uncomplete https://3.basecamp.com/0000123/buckets/456/todos/789`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>...")
@@ -2320,7 +2244,7 @@ Move to another project with --to-project and --to-list. Each to-do gets a
 new ID there; the command waits for Basecamp and prints the moved to-dos:
   basecamp todos move 789 --to-project "Marketing" --to-list "Launch"
   basecamp todos move 789 790 791 --to-project "Marketing" --to-list "Launch"
-  basecamp todos move 789 --to-list https://3.basecamp.com/123/buckets/456/todolists/321
+  basecamp todos move 789 --to-list https://3.basecamp.com/0000123/buckets/456/todolists/321
 
 Reorder within its list, or move to another list in the same project and keep
 its ID, with --to (1 = top) and --list:
@@ -2392,7 +2316,7 @@ its ID, with --to (1 = top) and --list:
 				// todo, project, or collection URL that would silently extract
 				// the wrong ID.
 				if parsed := urlarg.Parse(list); parsed != nil {
-					if parsed.RecordingID == "" || parsed.Type != "todolists" || parsed.IsCollection {
+					if parsed.RecordingID == "" || parsed.Type != "todolists" {
 						return output.ErrUsage("Expected a todolist URL (.../todolists/<id>), " +
 							"or pass a todolist ID or name.")
 					}
@@ -2498,7 +2422,7 @@ With no destination, each copy goes into the list its to-do is in:
   basecamp todos copy 789
   basecamp todos copy 789 --to-project "Marketing" --to-list "Launch"
   basecamp todos copy 789 790 791 --to-list 1069479999 --include-comments
-  basecamp todos copy 789 --to-list https://3.basecamp.com/123/buckets/456/todolists/321
+  basecamp todos copy 789 --to-list https://3.basecamp.com/0000123/buckets/456/todolists/321
 
 Basecamp makes each copy in the background; the command waits for it and
 shows the new to-dos.`,
@@ -2659,7 +2583,7 @@ func todoFiling(app *appctx.App, kind basecamp.FilingType, todo *basecamp.Todo, 
 		includeComments: includeComments,
 		destination:     fmt.Sprintf("to-do list %d (%s)", list.ID, list.Name),
 		showCmd:         "basecamp todos show",
-		lookFor:         copyLookFor(filingSource{id: todo.ID, typ: "Todo", status: todo.Status, title: todo.Title}, filingTarget{id: list.ID, title: list.Name, appURL: list.AppURL, projectID: todolistProjectID(list)}),
+		lookFor:         copyLookFor(filingSource{id: todo.ID, typ: "Todo", status: string(todo.Status), title: todo.Title}, filingTarget{id: list.ID, title: list.Name, appURL: list.AppURL, projectID: todolistProjectID(list)}),
 		read: func(ctx context.Context, id int64) (filedRecording, error) {
 			filed, err := app.Account().Todos().Get(ctx, id)
 			if err != nil {

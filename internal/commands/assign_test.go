@@ -745,7 +745,7 @@ func (m *mockStepAssignTransport) RoundTrip(req *http.Request) (*http.Response, 
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: header}, nil
 	case "PUT":
-		if !strings.HasSuffix(req.URL.Path, "/card_tables/steps/456") {
+		if !strings.HasSuffix(req.URL.Path, "/card_tables/steps/456.json") {
 			return nil, fmt.Errorf("unexpected PUT path: %s", req.URL.Path)
 		}
 		body, err := io.ReadAll(req.Body)

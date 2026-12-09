@@ -196,8 +196,8 @@
     {
       "request": {
         "method": "GET",
-        "url": "http://3.basecampapi.localhost:4001/181900405/vaults/1069478872",
-        "canonical_key": "GET /181900405/vaults/1069478872"
+        "url": "http://3.basecampapi.localhost:4001/181900405/vaults/1069478872.json",
+        "canonical_key": "GET /181900405/vaults/1069478872.json"
       },
       "response": {
         "status": 200,

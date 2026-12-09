@@ -1434,7 +1434,7 @@ document.
 
 You can pass either an item ID or a Basecamp URL:
   basecamp files show 789
-  basecamp files show https://3.basecamp.com/123/buckets/456/documents/789`,
+  basecamp files show https://3.basecamp.com/0000123/buckets/456/documents/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -1623,7 +1623,7 @@ upload, so the upload ID stays stable while its contents change.
 
 You can pass either an upload ID or a Basecamp URL:
   basecamp files versions 789 --in my-project
-  basecamp files versions https://3.basecamp.com/123/buckets/456/uploads/789`,
+  basecamp files versions https://3.basecamp.com/0000123/buckets/456/uploads/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -1755,7 +1755,7 @@ is given.
 
 You can pass either an upload ID or a Basecamp URL:
   basecamp files replace 789 ./build-v2.exe
-  basecamp files replace https://3.basecamp.com/123/buckets/456/uploads/789 ./build-v2.exe`,
+  basecamp files replace https://3.basecamp.com/0000123/buckets/456/uploads/789 ./build-v2.exe`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -1796,7 +1796,7 @@ You can pass either an upload ID or a Basecamp URL:
 				// also parses as type "uploads", but its extracted ID is the
 				// PARENT's — the identity predicate needs the recording half
 				// too, or extractID retargets a same-numbered upload.
-				if parsedURL.IsCollection || parsedURL.RecordingID == "" {
+				if parsedURL.RecordingID == "" {
 					return output.ErrUsage("URL identifies an uploads listing, not a single upload")
 				}
 			}
@@ -1820,7 +1820,7 @@ You can pass either an upload ID or a Basecamp URL:
 			// numeric ID, which would silently retarget the configured
 			// account's same-numbered upload on a mutating request. Host and
 			// shape were settled before the read; only this needed the account.
-			if parsedURL != nil && parsedURL.AccountID != "" && parsedURL.AccountID != app.Config.AccountID {
+			if parsedURL != nil && parsedURL.AccountID != "" && !accountIDsEqual(parsedURL.AccountID, app.Config.AccountID) {
 				return output.ErrUsage(fmt.Sprintf("URL is for account %s, but this session uses account %s", parsedURL.AccountID, app.Config.AccountID))
 			}
 
@@ -2277,14 +2277,14 @@ is already in changes only its position. You can pass IDs or Basecamp URLs for
 both the item and the folder:
   basecamp files move 789 --to 456
   basecamp files move 789 --to 456 --position 1
-  basecamp files move https://3.basecamp.com/123/buckets/1/documents/789 --to https://3.basecamp.com/123/buckets/1/vaults/456
+  basecamp files move https://3.basecamp.com/0000123/buckets/1/documents/789 --to https://3.basecamp.com/0000123/buckets/1/vaults/456
 
 --to-project and --to-folder move documents, uploads, cloud files, Google
 documents and folders into another project, as the web's Move… does. Each one
 lands under a new ID; several IDs move one by one, as the web's bulk Move… does:
   basecamp files move 789 --to-project "Marketing"
   basecamp files move 789 --to-project "Marketing" --to-folder "Contracts"
-  basecamp files move 789 790 --to-folder https://3.basecamp.com/123/buckets/999/vaults/555
+  basecamp files move 789 790 --to-folder https://3.basecamp.com/0000123/buckets/999/vaults/555
 --to-folder takes a folder ID or URL anywhere, or with --to-project the title of
 a folder at the top of that project's Docs & Files. The command waits for
 Basecamp to finish and shows each item where it landed.`,
@@ -2425,7 +2425,7 @@ func parseFilesMoveRef(app *appctx.App, arg string, kinds []string) (filesMoveRe
 			return ref, errors.New("not a Basecamp URL")
 		}
 		parsed := urlarg.Parse(arg)
-		if parsed == nil || !slices.Contains(kinds, parsed.Type) || parsed.IsCollection || parsed.RecordingID == "" {
+		if parsed == nil || !slices.Contains(kinds, parsed.Type) || parsed.RecordingID == "" {
 			return ref, errors.New("the URL names something else")
 		}
 		idStr, ref.kind, ref.project, ref.account = parsed.RecordingID, parsed.Type, parsed.ProjectID, parsed.AccountID
@@ -2521,7 +2521,7 @@ func newFilesDownloadCmd(project *string) *cobra.Command {
 
 You can pass either an upload ID, a Basecamp URL, or a storage URL:
   basecamp files download 789 --in my-project
-  basecamp files download https://3.basecamp.com/123/buckets/456/uploads/789
+  basecamp files download https://3.basecamp.com/0000123/buckets/456/uploads/789
   basecamp files download "https://storage.3.basecamp.com/123/blobs/abc/download/report.pdf"
   basecamp files download 789 --out ./downloads --in my-project
   basecamp files download 789 --out - --in my-project  # stream to stdout
@@ -2797,7 +2797,7 @@ With no destination, each copy goes into the folder its original is in:
   basecamp files copy 789
   basecamp files copy 789 --to-project "Marketing"
   basecamp files copy 789 --to-project "Marketing" --to-folder "Contracts"
-  basecamp files copy 789 --to-folder https://3.basecamp.com/123/buckets/456/vaults/999
+  basecamp files copy 789 --to-folder https://3.basecamp.com/0000123/buckets/456/vaults/999
   basecamp files copy 789 790 791 --to-project "Marketing" --include-comments
 
 --to-folder takes a folder ID or URL anywhere, or with --to-project the title of
@@ -2837,35 +2837,35 @@ var fileKinds = []struct {
 		if err != nil {
 			return nil, filingSource{}, err
 		}
-		return d, filingSource{id: d.ID, typ: d.Type, status: d.Status, title: d.Title, bucket: d.Bucket, parent: d.Parent}, nil
+		return d, filingSource{id: d.ID, typ: d.Type, status: string(d.Status), title: d.Title, bucket: d.Bucket, parent: d.Parent}, nil
 	}},
 	{"Upload", "uploads", func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error) {
 		u, err := app.Account().Uploads().Get(ctx, id)
 		if err != nil {
 			return nil, filingSource{}, err
 		}
-		return u, filingSource{id: u.ID, typ: u.Type, status: u.Status, title: cmp.Or(u.Filename, u.Title), bucket: u.Bucket, parent: u.Parent}, nil
+		return u, filingSource{id: u.ID, typ: u.Type, status: string(u.Status), title: cmp.Or(u.Filename, u.Title), bucket: u.Bucket, parent: u.Parent}, nil
 	}},
 	{"Vault", "vaults", func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error) {
 		v, err := app.Account().Vaults().Get(ctx, id)
 		if err != nil {
 			return nil, filingSource{}, err
 		}
-		return v, filingSource{id: v.ID, typ: v.Type, status: v.Status, title: v.Title, bucket: v.Bucket, parent: v.Parent}, nil
+		return v, filingSource{id: v.ID, typ: v.Type, status: string(v.Status), title: v.Title, bucket: v.Bucket, parent: v.Parent}, nil
 	}},
 	{"CloudFile", "cloud_files", func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error) {
 		c, err := app.Account().CloudFiles().Get(ctx, id)
 		if err != nil {
 			return nil, filingSource{}, err
 		}
-		return c, filingSource{id: c.ID, typ: c.Type, status: c.Status, title: c.Title, bucket: c.Bucket, parent: c.Parent}, nil
+		return c, filingSource{id: c.ID, typ: c.Type, status: string(c.Status), title: c.Title, bucket: c.Bucket, parent: c.Parent}, nil
 	}},
 	{"GoogleDocument", "google_documents", func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error) {
 		g, err := app.Account().GoogleDocuments().Get(ctx, id)
 		if err != nil {
 			return nil, filingSource{}, err
 		}
-		return g, filingSource{id: g.ID, typ: g.Type, status: g.Status, title: g.Title, bucket: g.Bucket, parent: g.Parent}, nil
+		return g, filingSource{id: g.ID, typ: g.Type, status: string(g.Status), title: g.Title, bucket: g.Bucket, parent: g.Parent}, nil
 	}},
 }
 

@@ -24,6 +24,27 @@ import (
 // Exit Codes Tests
 // =============================================================================
 
+// TestExitCodeForMatchesSDK holds every error code the SDK emits to the exit
+// code the SDK itself gives it, so a code the CLI has no arm for cannot fall
+// through to ExitAPI unnoticed. Add a row when the SDK adds a code.
+func TestExitCodeForMatchesSDK(t *testing.T) {
+	for _, code := range []string{
+		basecamp.CodeUsage,
+		basecamp.CodeNotFound,
+		basecamp.CodeAuth,
+		basecamp.CodeForbidden,
+		basecamp.CodeRateLimit,
+		basecamp.CodeNetwork,
+		basecamp.CodeAPI,
+		basecamp.CodeValidation,
+		basecamp.CodeAmbiguous,
+		basecamp.CodeLimitExceeded,
+		basecamp.CodeCacheMiss,
+	} {
+		assert.Equal(t, basecamp.ExitCodeFor(code), ExitCodeFor(code), code)
+	}
+}
+
 func TestExitCodeFor(t *testing.T) {
 	tests := []struct {
 		code     string
@@ -3052,7 +3073,7 @@ func TestMarkdownTableKeepsTypeColumn(t *testing.T) {
 
 func TestMarkdownTableKeepsBaseURLColumn(t *testing.T) {
 	data := []any{
-		map[string]any{"name": "Work", "base_url": "https://3.basecamp.com/1234"},
+		map[string]any{"name": "Work", "base_url": "https://3.basecamp.com/0001234"},
 	}
 	var buf bytes.Buffer
 	w := New(Options{Format: FormatMarkdown, Writer: &buf})
@@ -3061,7 +3082,7 @@ func TestMarkdownTableKeepsBaseURLColumn(t *testing.T) {
 
 	output := buf.String()
 	assert.Contains(t, output, "Base Url")
-	assert.Contains(t, output, "https://3.basecamp.com/1234")
+	assert.Contains(t, output, "https://3.basecamp.com/0001234")
 }
 
 func TestRenderDataStripsEscapesFromTopLevelStrings(t *testing.T) {

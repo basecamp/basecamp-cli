@@ -524,22 +524,22 @@ func (t *mockToolTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	switch {
 	case strings.Contains(req.URL.Path, "/projects.json"):
 		body = `[{"id": 123, "name": "Test Project"}]`
-	case strings.HasSuffix(req.URL.Path, "/tools/556"):
+	case strings.HasSuffix(req.URL.Path, "/tools/556.json"):
 		// The SDK v0.15.0 Get projection: no "name" key at all.
 		body = `{"id": 556, "title": "Chat", "enabled": true, "position": 2,` +
 			`"status": "active", "url": "https://example.com", "app_url": "https://example.com",` +
 			`"created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z"}`
-	case strings.HasSuffix(req.URL.Path, "/tools/558"):
+	case strings.HasSuffix(req.URL.Path, "/tools/558.json"):
 		// A tool DELETE took down: status deleted, no position.
 		body = `{"id": 558, "title": "Chat", "name": "chat", "enabled": false, "position": null,` +
 			`"status": "deleted", "url": "https://example.com", "app_url": "https://example.com",` +
 			`"created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z"}`
-	case strings.HasSuffix(req.URL.Path, "/tools/559"):
+	case strings.HasSuffix(req.URL.Path, "/tools/559.json"):
 		// A tool DELETE disabled: still active, no position.
 		body = `{"id": 559, "title": "Chat", "name": "chat", "enabled": false, "position": null,` +
 			`"status": "active", "url": "https://example.com", "app_url": "https://example.com",` +
 			`"created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z"}`
-	case strings.HasSuffix(req.URL.Path, "/tools/555"):
+	case strings.HasSuffix(req.URL.Path, "/tools/555.json"):
 		body = `{"id": 555, "title": "Chat", "name": "chat", "enabled": true, "position": 2,` +
 			`"status": "active", "url": "https://example.com", "app_url": "https://example.com",` +
 			`"created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z"}`

@@ -27,6 +27,18 @@
         ]
       }
     },
+    "BookmarkReadable": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "CompleteSubtask": {
       "idempotent": true,
       "retry": {
@@ -648,6 +660,18 @@
       "idempotent": true,
       "retry": {
         "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "DeleteMyAvatar": {
+      "idempotent": true,
+      "retry": {
+        "max": 2,
         "base_delay_ms": 1000,
         "backoff": "exponential",
         "retry_on": [
@@ -1474,6 +1498,18 @@
         ]
       }
     },
+    "GetHome": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "GetInbox": {
       "readonly": true,
       "retry": {
@@ -1595,6 +1631,18 @@
       }
     },
     "GetMyProfile": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "GetMyUpcomingSchedule": {
       "readonly": true,
       "retry": {
         "max": 3,
@@ -1771,6 +1819,18 @@
       }
     },
     "GetQuestionnaire": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "GetRecording": {
       "readonly": true,
       "retry": {
         "max": 3,
@@ -2466,6 +2526,18 @@
         ]
       }
     },
+    "ListPingAutocompletables": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "ListPingablePeople": {
       "readonly": true,
       "pagination": {
@@ -2515,6 +2587,22 @@
       "pagination": {
         "style": "link",
         "maxPageSize": 50
+      },
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListProjectsDirectory": {
+      "readonly": true,
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 100
       },
       "retry": {
         "max": 3,
@@ -2698,6 +2786,22 @@
         ]
       }
     },
+    "ListTodosetTodos": {
+      "readonly": true,
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 50
+      },
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "ListUploadVersions": {
       "readonly": true,
       "pagination": {
@@ -2766,6 +2870,30 @@
       "idempotent": true,
       "retry": {
         "max": 2,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "MarkReadableRead": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "MarkReadableUnread": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
         "base_delay_ms": 1000,
         "backoff": "exponential",
         "retry_on": [
@@ -2985,7 +3113,10 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true
+        "clearsOmitted": true,
+        "preservedOnOmission": [
+          "repetition_schedule_attributes"
+        ]
       },
       "retry": {
         "max": 3,
@@ -3144,6 +3275,18 @@
         ]
       }
     },
+    "StarBucket": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "Subscribe": {
       "idempotent": true,
       "retry": {
@@ -3252,6 +3395,18 @@
         ]
       }
     },
+    "UngroupTodolistGroup": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "UnpinMessage": {
       "idempotent": true,
       "retry": {
@@ -3265,6 +3420,18 @@
       }
     },
     "UnspotlightRecording": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "UnstarBucket": {
       "idempotent": true,
       "retry": {
         "max": 3,
@@ -3789,6 +3956,15 @@
       "$.name",
       "$.avatar_url"
     ],
+    "NavigationPingRecent": [
+      "$.avatar_url"
+    ],
+    "NavigationPingUnread": [
+      "$.avatar_url"
+    ],
+    "Notification": [
+      "$.avatar_url"
+    ],
     "OutOfOfficePerson": [
       "$.name",
       "$.avatar_url"
@@ -3807,6 +3983,15 @@
     ],
     "Ping": [
       "$.avatar_url"
+    ],
+    "PingAutocompletable": [
+      "$.name",
+      "$.avatar_url",
+      "$.company_name",
+      "$.description"
+    ],
+    "PingAutocompletableMentionable": [
+      "$.name"
     ],
     "TemplateLibraryConfirmationPerson": [
       "$.name",

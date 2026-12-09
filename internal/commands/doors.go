@@ -153,7 +153,7 @@ func doorIDArg(app *appctx.App, arg, project string) (int64, string, error) {
 			return 0, "", output.ErrUsage("refusing untrusted host in URL — expected a Basecamp URL")
 		}
 		parsed := urlarg.Parse(arg)
-		if parsed == nil || parsed.IsCollection || parsed.Type != "doors" || parsed.RecordingID == "" {
+		if parsed == nil || parsed.Type != "doors" || parsed.RecordingID == "" {
 			return 0, "", output.ErrUsageHint("The URL does not name one external link",
 				"Pass the door's ID, or its URL (…/buckets/<project>/dock/doors/<id>); basecamp doors list --in <project> lists them")
 		}

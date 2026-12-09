@@ -130,7 +130,7 @@ load test_helper
   create_credentials
   create_global_config '{"account_id": 99999}'
 
-  run basecamp hillcharts updates show "https://3.basecamp.com/99999/buckets/1/todolists/2"
+  run basecamp hillcharts updates show "https://3.basecamp.com/0099999/buckets/1/todolists/2"
   assert_failure
   assert_output_contains "does not name a hill chart progress update"
 }

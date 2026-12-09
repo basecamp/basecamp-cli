@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -274,6 +275,7 @@ func resolveReportsScheduleWindow(startDate, endDate string, now time.Time) (str
 func newReportsScheduleCmd() *cobra.Command {
 	var startDate string
 	var endDate string
+	var mine bool
 
 	cmd := &cobra.Command{
 		Use:   "schedule",
@@ -282,7 +284,13 @@ func newReportsScheduleCmd() *cobra.Command {
 
 Defaults to a 30-day window starting today. Use --start and --end to specify a
 different range. Dates can be natural language (e.g., "today", "next week", "+7")
-or YYYY-MM-DD format.`,
+or YYYY-MM-DD format.
+
+--mine narrows it to your own calendar: the entries you take part in and the
+dated to-dos, cards and steps assigned to you.`,
+		Annotations: map[string]string{
+			"agent_notes": "Without --mine the report covers every active project you are on; --mine is what is on your own calendar. Both answer the same three arrays: schedule_entries, recurring_schedule_entry_occurrences, assignables",
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 
@@ -297,7 +305,7 @@ or YYYY-MM-DD format.`,
 			// resolved start date rather than 30 days after today.
 			parsedStart, parsedEnd := resolveReportsScheduleWindow(startDate, endDate, time.Now())
 
-			result, err := app.Account().Reports().UpcomingSchedule(cmd.Context(), parsedStart, parsedEnd)
+			result, err := upcomingSchedule(cmd.Context(), app, parsedStart, parsedEnd, mine)
 			if err != nil {
 				return convertSDKError(err)
 			}
@@ -353,6 +361,22 @@ or YYYY-MM-DD format.`,
 
 	cmd.Flags().StringVar(&startDate, "start", "", `Start of window (default: today; e.g., "next week", "2024-01-15")`)
 	cmd.Flags().StringVar(&endDate, "end", "", `End of window (default: +30; e.g., "+30", "eom", "2024-02-15")`)
+	cmd.Flags().BoolVar(&mine, "mine", false, "Only what is on your own calendar")
 
 	return cmd
+}
+
+// upcomingSchedule reads the account's upcoming schedule, or with mine the
+// caller's own. The two reports answer the same three arrays.
+func upcomingSchedule(ctx context.Context, app *appctx.App, start, end string, mine bool) (*basecamp.UpcomingScheduleResponse, error) {
+	reports := app.Account().Reports()
+	if !mine {
+		return reports.UpcomingSchedule(ctx, start, end)
+	}
+	result, err := reports.MyUpcomingSchedule(ctx, start, end)
+	if err != nil {
+		return nil, err
+	}
+	converted := basecamp.UpcomingScheduleResponse(*result)
+	return &converted, nil
 }

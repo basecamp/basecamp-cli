@@ -32,6 +32,13 @@
 # opening the stream needs a WebSocket, which a JSON tool call is not — so the
 # mint stays a CLI affair (basecamp events ticket --show-secret).
 #
+# CreateDirectUpload is excluded by policy too: it stages an attachment whose
+# bytes only UploadDirectUpload can send, which is excluded above, and it
+# answers with the upload's URL and headers. Uploads stay a CLI affair.
+# GetNavigationAssignments and GetNavigationPings are the SDK's Internal
+# operations, for Basecamp's own apps: no stability promise, and a 404 for
+# any other client. The surface serves the stable reads of the same things.
+#
 # Usage: scripts/sync-mcp-model.sh [path-to-basecamp-sdk-checkout]
 set -eu
 
@@ -63,6 +70,8 @@ EXCLUDED_OPERATIONS = {
     "UpdateAccountLogo",
     "UpdateProjectWallpaper",
     "UpdateProjectLogo",
+    "UpdateMyAvatar",
+    "UploadDirectUpload",
 }
 
 # Excluded by policy rather than by body shape, so these are not held to the
@@ -70,6 +79,9 @@ EXCLUDED_OPERATIONS = {
 # serve them.
 POLICY_EXCLUDED_OPERATIONS = {
     "CreateStreamTicket",
+    "CreateDirectUpload",
+    "GetNavigationAssignments",
+    "GetNavigationPings",
 }
 
 PATCHED_TAGS: dict[str, str] = {
@@ -144,7 +156,7 @@ cat > "$dest/PROVENANCE.json" <<JSON
   "ref": "$ref",
   "files": ["behavior-model.json", "openapi.json"],
   "synced_by": "scripts/sync-mcp-model.sh",
-  "patches": "binary-upload operations dropped because the toolkit refuses their non-JSON bodies (EXCLUDED_OPERATIONS) and the stream-ticket mint dropped by policy (POLICY_EXCLUDED_OPERATIONS); no tag patches applied (PATCHED_TAGS is empty — the export tags every operation) — see the sync script"
+  "patches": "binary-upload operations dropped because the toolkit refuses their non-JSON bodies (EXCLUDED_OPERATIONS) and, by policy (POLICY_EXCLUDED_OPERATIONS), the stream-ticket mint, the direct-upload staging call and the two Internal navigation reads; no tag patches applied (PATCHED_TAGS is empty — the export tags every operation) — see the sync script"
 }
 JSON
 

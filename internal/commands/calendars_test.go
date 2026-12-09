@@ -11,7 +11,7 @@ import (
 )
 
 func calendarPath(id int64) string {
-	return fmt.Sprintf("/99999/calendars/%d", id)
+	return fmt.Sprintf("/99999/calendars/%d.json", id)
 }
 
 func calendarRoute(method string, id int64, color string) stubRoute {
