@@ -792,20 +792,22 @@ This command can't update a recurring event: edit it in Basecamp.`,
 				hasChanges = true
 			}
 			var mentionNotice string
+			html := ""
+			if description != "" {
+				html = richTextToHTML(cmd, description)
+			}
 			// Attachments and a description's local images upload before the
 			// update is sent, so an entry that can't be updated is refused first.
-			var existing *basecamp.ScheduleEntry
-			if description != "" || len(attachFiles) > 0 {
-				existing, err = app.Account().Schedules().GetEntry(cmd.Context(), entryIDInt)
-				if err != nil {
-					return convertSDKError(err)
+			if len(attachFiles) > 0 || hasImgTag(html) {
+				read, readErr := app.Account().Schedules().GetEntry(cmd.Context(), entryIDInt)
+				if readErr != nil {
+					return convertSDKError(readErr)
 				}
-				if refusal := scheduleUpdateRefusal(entryIDInt, existing); refusal != nil {
+				if refusal := scheduleUpdateRefusal(entryIDInt, read); refusal != nil {
 					return refusal
 				}
 			}
 			if description != "" {
-				html := richTextToHTML(cmd, description)
 				html, err = resolveLocalImages(cmd, app, html)
 				if err != nil {
 					return err
@@ -852,11 +854,16 @@ This command can't update a recurring event: edit it in Basecamp.`,
 			}
 
 			// Handle attachments when no description text provided —
-			// append to the current description rather than replace it
+			// fetch the current description so we append rather than replace,
+			// once the uploads are done so an edit made meanwhile is kept
 			if description == "" && len(attachFiles) > 0 {
 				refs, attachErr := uploadAttachments(cmd, app, attachFiles)
 				if attachErr != nil {
 					return attachErr
+				}
+				existing, fetchErr := app.Account().Schedules().GetEntry(cmd.Context(), entryIDInt)
+				if fetchErr != nil {
+					return convertSDKError(fetchErr)
 				}
 				req.Description = basecamp.Ptr(richtext.EmbedAttachments(existing.Description, refs))
 				hasChanges = true

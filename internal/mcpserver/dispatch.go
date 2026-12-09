@@ -116,7 +116,7 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 			full.ID == "ReplaceScheduleEntry" && apiErr.HTTPStatus >= 300 && apiErr.HTTPStatus < 400 {
 			// Basecamp redirects a recurring event's update to one of its
 			// occurrences, and the SDK follows no redirect of a write.
-			return gateway.ErrorResult("%v. Nothing was changed. Basecamp redirects the update of a recurring event, which this action can't update: edit it in Basecamp", err), nil
+			return gateway.ErrorResult("%v. Nothing was changed. If the event recurs, that is why: this action can't update a recurring event, so edit it in Basecamp", err), nil
 		}
 		return gateway.ErrorResult("%v", err), nil
 	}
