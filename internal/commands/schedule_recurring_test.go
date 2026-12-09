@@ -66,7 +66,7 @@ func TestScheduleUpdateRefusesAnEntryItCannotWriteBack(t *testing.T) {
 		{
 			"moved", movedEntryJSON,
 			"Schedule entry #789 has moved and is now #790",
-			"Update it by its new ID: basecamp schedule update 790 --project 123",
+			"Update it by its new ID: basecamp schedule update 790 --project 123 --profile work",
 		},
 	} {
 		for name, args := range map[string][]string{
@@ -77,6 +77,7 @@ func TestScheduleUpdateRefusesAnEntryItCannotWriteBack(t *testing.T) {
 			t.Run(read.name+" "+name, func(t *testing.T) {
 				api := &entryReadAPI{read: read.json}
 				app, _ := setupMessagesMockApp(t, api)
+				app.Config.ActiveProfile = "work"
 
 				err := executeMessagesCommand(NewScheduleCmd(), app, append([]string{"update", "789"}, args...)...)
 

@@ -739,9 +739,11 @@ This command can't update a recurring event: edit it in Basecamp.`,
 				return err
 			}
 
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
+			scopeArgs := scope.args(app.Config.AccountID)
 
 			// Resolve project - use URL > flag > config, with interactive fallback
 			projectID := *project
@@ -803,7 +805,7 @@ This command can't update a recurring event: edit it in Basecamp.`,
 				if readErr != nil {
 					return convertSDKError(readErr)
 				}
-				if refusal := scheduleUpdateRefusal(entryIDInt, read); refusal != nil {
+				if refusal := scheduleUpdateRefusal(entryIDInt, read, scopeArgs); refusal != nil {
 					return refusal
 				}
 			}
@@ -875,7 +877,7 @@ This command can't update a recurring event: edit it in Basecamp.`,
 
 			entry, err := app.Account().Schedules().UpdateEntry(cmd.Context(), entryIDInt, req)
 			if err != nil {
-				return scheduleUpdateError(cmd.Context(), app, entryIDInt, err)
+				return scheduleUpdateError(cmd.Context(), app, entryIDInt, scopeArgs, err)
 			}
 
 			resultSummary := fmt.Sprintf("Updated schedule entry #%s", entryID)
@@ -1098,8 +1100,9 @@ func isRecurring(entry *basecamp.ScheduleEntry) bool {
 
 // scheduleUpdateRefusal says why the event asked for can't be updated, from
 // what its read answered: an occurrence when it recurs, or the event at its
-// new ID when it moved. It is nil when the read is the event's own.
-func scheduleUpdateRefusal(entryID int64, read *basecamp.ScheduleEntry) error {
+// new ID when it moved. It is nil when the read is the event's own. scopeArgs
+// is the followUpScope flags for the command a hint names.
+func scheduleUpdateRefusal(entryID int64, read *basecamp.ScheduleEntry, scopeArgs string) error {
 	switch {
 	case isRecurring(read):
 		appURL := read.AppURL
@@ -1115,7 +1118,7 @@ func scheduleUpdateRefusal(entryID int64, read *basecamp.ScheduleEntry) error {
 	case read.ID != entryID:
 		return output.ErrUsageHint(
 			fmt.Sprintf("Schedule entry #%d has moved and is now #%d", entryID, read.ID),
-			fmt.Sprintf("Update it by its new ID: basecamp schedule update %d --project %s", read.ID, recordProject(read.Bucket)))
+			fmt.Sprintf("Update it by its new ID: basecamp schedule update %d --project %s%s", read.ID, recordProject(read.Bucket), scopeArgs))
 	}
 	return nil
 }
@@ -1123,10 +1126,10 @@ func scheduleUpdateRefusal(entryID int64, read *basecamp.ScheduleEntry) error {
 // scheduleUpdateError explains an UpdateEntry failure. The SDK refuses, with a
 // usage error and before it writes anything, an event whose read is not its
 // own; a second read says which of the two it is.
-func scheduleUpdateError(ctx context.Context, app *appctx.App, entryID int64, err error) error {
+func scheduleUpdateError(ctx context.Context, app *appctx.App, entryID int64, scopeArgs string, err error) error {
 	if sdkErr, ok := errors.AsType[*basecamp.Error](err); ok && sdkErr.Code == basecamp.CodeUsage {
 		if read, readErr := app.Account().Schedules().GetEntry(ctx, entryID); readErr == nil {
-			if refusal := scheduleUpdateRefusal(entryID, read); refusal != nil {
+			if refusal := scheduleUpdateRefusal(entryID, read, scopeArgs); refusal != nil {
 				return refusal
 			}
 		}
