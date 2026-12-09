@@ -343,13 +343,13 @@ func (t *mockMultiChatTransport) RoundTrip(req *http.Request) (*http.Response, e
 			`{"name": "chat", "id": 1001, "title": "General", "enabled": true},` +
 			`{"name": "chat", "id": 1002, "title": "Engineering", "enabled": true}` +
 			`]}`
-	case strings.HasSuffix(req.URL.Path, "/chats/1001"):
+	case strings.HasSuffix(req.URL.Path, "/chats/1001.json"):
 		body = `{"id": 1001, "title": "General", "type": "Chat::Transcript", "status": "active",` +
 			`"visible_to_clients": false, "inherits_status": true,` +
 			`"url": "https://example.com", "app_url": "https://example.com",` +
 			`"created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z",` +
 			`"bucket": {"id": 123, "name": "Test"}, "creator": {"id": 1, "name": "Test"}}`
-	case strings.HasSuffix(req.URL.Path, "/chats/1002"):
+	case strings.HasSuffix(req.URL.Path, "/chats/1002.json"):
 		body = `{"id": 1002, "title": "Engineering", "type": "Chat::Transcript", "status": "active",` +
 			`"visible_to_clients": false, "inherits_status": true,` +
 			`"url": "https://example.com", "app_url": "https://example.com",` +
@@ -568,7 +568,7 @@ func (t *mockSingleChatTransport) RoundTrip(req *http.Request) (*http.Response, 
 		body = `[{"id": 123, "name": "Test Project"}]`
 	case strings.Contains(req.URL.Path, "/projects/123"):
 		body = `{"id": 123, "dock": [{"name": "chat", "id": 501, "title": "Team Chat", "enabled": true}]}`
-	case strings.HasSuffix(req.URL.Path, "/chats/501"):
+	case strings.HasSuffix(req.URL.Path, "/chats/501.json"):
 		body = `{"id": 501, "title": "Team Chat", "type": "Chat::Transcript", "status": "active",` +
 			`"visible_to_clients": false, "inherits_status": true,` +
 			`"url": "https://example.com", "app_url": "https://example.com",` +
@@ -1102,9 +1102,9 @@ func TestChatPostAgentModeWarningOnStderr(t *testing.T) {
 }
 
 // TestChatDeleteReturnsDeletedPayload verifies that delete returns {"deleted": true, "id": "..."}.
-// mockChatUpdateTransport handles resolver GETs, the PUT update, and the
-// follow-up GET that UpdateLine performs to re-fetch the line. It also serves
-// pingable people for mention-resolution tests.
+// mockChatUpdateTransport handles resolver GETs, a line read (chat line and
+// delete use it), and the PUT update, which answers with the line. It also
+// serves pingable people for mention-resolution tests.
 type mockChatUpdateTransport struct {
 	capturedMethod string
 	capturedPath   string
@@ -1139,7 +1139,7 @@ func (t *mockChatUpdateTransport) RoundTrip(req *http.Request) (*http.Response, 
 			t.capturedBody, _ = io.ReadAll(req.Body)
 			req.Body.Close()
 		}
-		return &http.Response{StatusCode: 204, Body: io.NopCloser(strings.NewReader("")), Header: header}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id": 111, "content": "Edited!", "type": "Chat::Lines::Text", "creator": {"id": 1, "name": "Tester"}}`)), Header: header}, nil
 	}
 
 	return nil, errors.New("unexpected request")
@@ -1302,7 +1302,7 @@ func TestChatUpdateExtractsChatIDFromURL(t *testing.T) {
 	cmd := NewChatCmd()
 	err := executeChatCommand(cmd, app,
 		"update",
-		"https://3.basecamp.com/99999/buckets/123/chats/456@111",
+		"https://3.basecamp.com/0099999/buckets/123/chats/456@111",
 		"Edited via URL")
 	require.NoError(t, err)
 
@@ -1324,7 +1324,7 @@ func TestChatUpdateRejectsAccountMismatch(t *testing.T) {
 	cmd := NewChatCmd()
 	err := executeChatCommand(cmd, app,
 		"update",
-		"https://3.basecamp.com/88888/buckets/123/chats/456@111",
+		"https://3.basecamp.com/0088888/buckets/123/chats/456@111",
 		"Edited via URL")
 	require.Error(t, err)
 
@@ -1335,9 +1335,7 @@ func TestChatUpdateRejectsAccountMismatch(t *testing.T) {
 }
 
 // TestChatUpdateRejectsCollectionURL verifies a room's line-collection URL
-// (/chats/{c}/lines, no line ID) is refused rather than misread as line {c} —
-// it parses as Type "lines" with IsCollection set and the campfire ID in
-// RecordingID.
+// (/chats/{c}/lines, no line ID) is refused rather than misread as line {c}.
 func TestChatUpdateRejectsCollectionURL(t *testing.T) {
 	t.Setenv("BASECAMP_NO_KEYRING", "1")
 
@@ -1347,7 +1345,7 @@ func TestChatUpdateRejectsCollectionURL(t *testing.T) {
 	cmd := NewChatCmd()
 	err := executeChatCommand(cmd, app,
 		"update",
-		"https://3.basecamp.com/99999/buckets/123/chats/789/lines",
+		"https://3.basecamp.com/0099999/buckets/123/chats/789/lines",
 		"Edited via URL")
 	require.Error(t, err)
 
@@ -1429,7 +1427,7 @@ func (t *mockChatUpdateProjectFailTransport) RoundTrip(req *http.Request) (*http
 			return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader(`{"error":"boom"}`)), Header: header}, nil
 		}
 		if strings.Contains(req.URL.Path, "/lines/") {
-			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id": 111, "content": "Edited!", "type": "Chat::Lines::Text", "creator": {"id": 1, "name": "Tester"}}`)), Header: header}, nil
+			return nil, errors.New("unexpected read of the line: the update answers with it")
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`)), Header: header}, nil
 	}
@@ -1440,7 +1438,7 @@ func (t *mockChatUpdateProjectFailTransport) RoundTrip(req *http.Request) (*http
 			io.ReadAll(req.Body)
 			req.Body.Close()
 		}
-		return &http.Response{StatusCode: 204, Body: io.NopCloser(strings.NewReader("")), Header: header}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id": 111, "content": "Edited!", "type": "Chat::Lines::Text", "creator": {"id": 1, "name": "Tester"}}`)), Header: header}, nil
 	}
 	return nil, errors.New("unexpected request")
 }
@@ -1606,28 +1604,28 @@ func TestChatLineURLTargetsItsRoom(t *testing.T) {
 	}{
 		{
 			name: "line with a slash URL",
-			args: []string{"line", "https://3.basecamp.com/99999/buckets/123/chats/789/lines/111"},
-			want: "GET /99999/chats/789/lines/111",
+			args: []string{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines/111"},
+			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "line with an @ URL",
-			args: []string{"line", "https://3.basecamp.com/99999/buckets/123/chats/789@111"},
-			want: "GET /99999/chats/789/lines/111",
+			args: []string{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789@111"},
+			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "line URL wins over --room",
-			args: []string{"line", "https://3.basecamp.com/99999/buckets/123/chats/789/lines/111", "--room", "456"},
-			want: "GET /99999/chats/789/lines/111",
+			args: []string{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines/111", "--room", "456"},
+			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "line with a URL from app.basecamp.com",
-			args: []string{"line", "https://app.basecamp.com/99999/buckets/123/chats/789/lines/111"},
-			want: "GET /99999/chats/789/lines/111",
+			args: []string{"line", "https://app.basecamp.com/0099999/buckets/123/chats/789/lines/111"},
+			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "delete with a URL",
-			args: []string{"delete", "https://3.basecamp.com/99999/buckets/123/chats/789/lines/111", "--force"},
-			want: "DELETE /99999/chats/789/lines/111",
+			args: []string{"delete", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines/111", "--force"},
+			want: "DELETE /99999/chats/789/lines/111.json",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1648,8 +1646,8 @@ func TestChatLineURLTargetsItsRoom(t *testing.T) {
 // any request rather than read as line {c} (Copilot on #807).
 func TestChatLineRefusesARoomsLinesURL(t *testing.T) {
 	for _, args := range [][]string{
-		{"line", "https://3.basecamp.com/99999/buckets/123/chats/789/lines"},
-		{"delete", "https://3.basecamp.com/99999/buckets/123/chats/789/lines", "--force"},
+		{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines"},
+		{"delete", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines", "--force"},
 	} {
 		t.Run(args[0], func(t *testing.T) {
 			t.Setenv("BASECAMP_NO_KEYRING", "1")
@@ -1676,8 +1674,8 @@ func TestChatLineHoldsAURLToChatUpdatesChecks(t *testing.T) {
 	}{
 		{"line from an untrusted host", []string{"line", "https://evil.example.com/99999/buckets/123/chats/789/lines/111"}, "untrusted host"},
 		{"delete from an untrusted host", []string{"delete", "https://evil.example.com/99999/buckets/123/chats/789/lines/111", "--force"}, "untrusted host"},
-		{"line from another account", []string{"line", "https://3.basecamp.com/88888/buckets/123/chats/789/lines/111"}, "does not match the configured account 99999"},
-		{"delete from another account", []string{"delete", "https://3.basecamp.com/88888/buckets/123/chats/789/lines/111", "--force"}, "does not match the configured account 99999"},
+		{"line from another account", []string{"line", "https://3.basecamp.com/0088888/buckets/123/chats/789/lines/111"}, "does not match the configured account 99999"},
+		{"delete from another account", []string{"delete", "https://3.basecamp.com/0088888/buckets/123/chats/789/lines/111", "--force"}, "does not match the configured account 99999"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("BASECAMP_NO_KEYRING", "1")
@@ -2478,7 +2476,7 @@ func TestChatLineKeepsTheCreatorsClientFlag(t *testing.T) {
 			t.Setenv("BASECAMP_NO_KEYRING", "1")
 
 			app, buf := newChatDeleteTestApp(&mockChatCreatorTransport{creatorJSON: tc.creator})
-			err := executeChatCommand(NewChatCmd(), app, "line", "https://3.basecamp.com/99999/buckets/123/chats/456/lines/111")
+			err := executeChatCommand(NewChatCmd(), app, "line", "https://3.basecamp.com/0099999/buckets/123/chats/456/lines/111")
 			require.NoError(t, err)
 
 			var out struct {

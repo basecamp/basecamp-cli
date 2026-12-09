@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/hostutil"
@@ -42,7 +45,7 @@ If no type specified, uses generic lookup.
 URLs with #__recording_ fragments resolve the referenced recording.
 
 You can also pass a Basecamp URL directly:
-  basecamp show https://3.basecamp.com/123/buckets/456/todos/789
+  basecamp show https://3.basecamp.com/0000123/buckets/456/todos/789
   basecamp show todo 789`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -69,16 +72,32 @@ You can also pass a Basecamp URL directly:
 
 			// Check if the id is a URL and extract components
 			var occurrenceDate string
-			parsed := urlarg.Parse(id)
+			parsed, refused := urlarg.Resolve(id)
+			var refusal *urlarg.RefusalError
+			if errors.As(refused, &refusal) {
+				switch refusal.Outcome {
+				case basecamp.ResolvedForeign:
+					return output.ErrUsage("Expected a trusted Basecamp URL")
+				case basecamp.ResolvedUnrecognized:
+					return output.ErrUsageHint(
+						"This URL points to a list or a page, not an individual item, so it cannot be shown",
+						"Paste the URL of a specific item instead",
+					)
+				default:
+					return output.ErrUsageHint(refusal.Error(), refusal.Hint())
+				}
+			}
 			if parsed != nil {
 				if !hostutil.IsTrustedBasecampHost(id, app.Config.BaseURL) {
 					return output.ErrUsage("Expected a trusted Basecamp URL")
 				}
 				if parsed.AccountID != "" {
-					if app.Config.AccountID != "" && !accountIDsEqual(parsed.AccountID, app.Config.AccountID) {
+					switch {
+					case app.Config.AccountID == "":
+						app.Config.AccountID = parsed.AccountID
+					case !accountIDsEqual(parsed.AccountID, app.Config.AccountID):
 						return output.ErrUsage("URL account does not match the configured account")
 					}
-					app.Config.AccountID = parsed.AccountID
 				}
 				if parsed.PingID != "" && parsed.Type == "circles" {
 					return showPingURL(cmd, app, parsed)
@@ -92,13 +111,6 @@ You can also pass a Basecamp URL directly:
 					id = parsed.CommentID
 					recordType = ""
 					untypedLookup = false // user targeted a specific recording via fragment
-				} else if parsed.IsCollection {
-					// Collection URL (e.g. .../todosets/777/todolists) — the ID
-					// belongs to the parent container, not a child resource.
-					return output.ErrUsageHint(
-						"This URL points to a list, not an individual item",
-						"Paste the URL of a specific item from this list to show it",
-					)
 				} else if parsed.RecordingID != "" {
 					id = parsed.RecordingID
 					// Auto-detect type from URL if not specified. Left open, an
@@ -114,20 +126,6 @@ You can also pass a Basecamp URL directly:
 					return output.ErrUsageHint(
 						"Use 'projects show' for project URLs",
 						fmt.Sprintf("basecamp projects show %s", parsed.ProjectID),
-					)
-				} else if parsed.Type != "" && parsed.RecordingID == "" && parsed.ProjectID != "" {
-					// Type-level URL (e.g. .../todolists, .../messages) — structural
-					// match with no specific item ID.
-					return output.ErrUsageHint(
-						"This URL points to a list, not an individual item",
-						"Paste the URL of a specific item from this list to show it",
-					)
-				} else {
-					// URL was recognized but has no recording ID (e.g. circle URLs
-					// which represent people groups, not viewable items).
-					return output.ErrUsageHint(
-						"This URL type cannot be shown",
-						"Try pasting the URL of a specific item instead",
 					)
 				}
 			}
@@ -453,7 +451,7 @@ func recordingTypeEndpoint(data map[string]any, id string) string {
 	// endpoint. Never request the response URL or trust its host.
 	if t == "Schedule::Entry::Occurrence" {
 		rawURL, _ := data["url"].(string)
-		if parsed := urlarg.Parse(rawURL); parsed != nil && parsed.Type == "schedule_entries" && parsed.OccurrenceDate != "" && accountIDsEqual(parsed.RecordingID, parentRecordingID(data)) {
+		if parsed, _ := urlarg.ResolveServerURL(rawURL); parsed != nil && parsed.Type == "schedule_entries" && parsed.OccurrenceDate != "" && accountIDsEqual(parsed.RecordingID, parentRecordingID(data)) {
 			if _, err := time.Parse("20060102", parsed.OccurrenceDate); err == nil {
 				return fmt.Sprintf("/schedule_entries/%s/occurrences/%s.json", parsed.RecordingID, parsed.OccurrenceDate)
 			}

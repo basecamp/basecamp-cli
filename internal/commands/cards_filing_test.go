@@ -184,7 +184,7 @@ func (m *mockFilingTransport) RoundTrip(req *http.Request) (*http.Response, erro
 func (m *mockFilingTransport) filingJSON(status, kind string) string {
 	dest := ""
 	if status == "completed" {
-		dest = `,"destination_recording":{"id":4560,"type":"Kanban::Card","url":"https://3.basecampapi.com/99999/buckets/999/card_tables/cards/4560.json","app_url":"https://3.basecamp.com/99999/buckets/999/card_tables/cards/4560"}`
+		dest = `,"destination_recording":{"id":4560,"type":"Kanban::Card","url":"https://3.basecampapi.com/99999/buckets/999/card_tables/cards/4560.json","app_url":"https://3.basecamp.com/0099999/buckets/999/card_tables/cards/4560"}`
 	}
 	return fmt.Sprintf(`{"id":70,"status":%q,"type":%q,"source_recording_id":456,"url":"https://3.basecampapi.com/99999/filings/70.json"%s}`, status, kind, dest)
 }
@@ -373,7 +373,7 @@ func TestCardsFilingRefusesARecordThatIsNotACard(t *testing.T) {
 func TestCardsMoveToExplicitCardTable(t *testing.T) {
 	for name, args := range map[string][]string{
 		"id":              {"--to-card-table", "950"},
-		"url":             {"--to-card-table", "https://3.basecamp.com/99999/buckets/999/card_tables/950"},
+		"url":             {"--to-card-table", "https://3.basecamp.com/0099999/buckets/999/card_tables/950"},
 		"name in project": {"--to-project", "Dest", "--to-card-table", "roadmap"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -391,7 +391,7 @@ func TestCardsMoveToExplicitCardTable(t *testing.T) {
 // that title.
 func TestCardsCardTableURLThatNamesNoTableIsNeverATitle(t *testing.T) {
 	transport := &mockFilingTransport{numericTitle: true, statuses: []string{"completed"}}
-	url := "https://3.basecampapi.com/99999/card_tables/2026.json"
+	url := "https://3.basecampapi.com/0099999/card_tables/2026.json"
 	e := requireFilingError(t, runFilingCommand(t, transport, "copy", "456", "--to-project", "Dest", "--to-card-table", url))
 	assert.Equal(t, output.CodeNotFound, e.Code)
 	assert.Contains(t, e.Message, url)
@@ -493,7 +493,7 @@ func TestCardsMoveToAForeignColumnPointsAtCrossProjectMoves(t *testing.T) {
 }
 
 func TestCardsFilingRefusesAProjectTheCardIsNotIn(t *testing.T) {
-	foreignURL := "https://3.basecamp.com/99999/buckets/888/card_tables/cards/456"
+	foreignURL := "https://3.basecamp.com/0099999/buckets/888/card_tables/cards/456"
 	for name, args := range map[string][]string{
 		"move with --in":          {"move", "456", "--in", "888", "--to-project", "Dest"},
 		"move by a card URL":      {"move", foreignURL, "--to-project", "Dest"},
@@ -515,7 +515,7 @@ func TestCardsFilingRefusesAProjectTheCardIsNotIn(t *testing.T) {
 }
 
 func TestCardsFilingAcceptsTheCardsOwnProject(t *testing.T) {
-	ownURL := "https://3.basecamp.com/99999/buckets/123/card_tables/cards/456"
+	ownURL := "https://3.basecamp.com/0099999/buckets/123/card_tables/cards/456"
 	for name, args := range map[string][]string{
 		"move with --in":     {"move", "456", "--in", "Source", "--to-project", "Dest"},
 		"move by a card URL": {"move", ownURL, "--to-project", "Dest"},
@@ -535,10 +535,10 @@ func TestCardsFilingAcceptsTheCardsOwnProject(t *testing.T) {
 func TestCardsFilingRefusesASourceURLThatIsNotThisAccountsCard(t *testing.T) {
 	for name, tc := range map[string]struct{ url, message string }{
 		"untrusted host":  {"https://3.basecamp.com.evil.example/99999/buckets/123/card_tables/cards/456", "not a Basecamp URL"},
-		"another account": {"https://3.basecamp.com/11111/buckets/123/card_tables/cards/456", "URL is for account 11111"},
-		"a to-do":         {"https://3.basecamp.com/99999/buckets/123/todos/456", "the URL names something else"},
-		"a cards listing": {"https://3.basecamp.com/99999/buckets/123/card_tables/lists/456/cards", "the URL names something else"},
-		"a card table":    {"https://3.basecamp.com/99999/buckets/123/card_tables/456", "the URL names something else"},
+		"another account": {"https://3.basecamp.com/0011111/buckets/123/card_tables/cards/456", "URL is for account 0011111"},
+		"a to-do":         {"https://3.basecamp.com/0099999/buckets/123/todos/456", "the URL names something else"},
+		"a cards listing": {"https://3.basecamp.com/0099999/buckets/123/card_tables/lists/456/cards", "the URL names something else"},
+		"a card table":    {"https://3.basecamp.com/0099999/buckets/123/card_tables/456", "the URL names something else"},
 	} {
 		for _, verb := range []string{"move", "copy"} {
 			t.Run(verb+" "+name, func(t *testing.T) {
@@ -557,8 +557,8 @@ func TestCardsFilingRefusesASourceURLThatIsNotThisAccountsCard(t *testing.T) {
 func TestCardsFilingRefusesADestinationURLThatIsNotThisAccountsCardTable(t *testing.T) {
 	for name, tc := range map[string]struct{ url, message string }{
 		"untrusted host":  {"https://3.basecamp.com.evil.example/99999/buckets/999/card_tables/900", "not a Basecamp URL"},
-		"another account": {"https://3.basecamp.com/11111/buckets/999/card_tables/900", "URL is for account 11111"},
-		"a column":        {"https://3.basecamp.com/99999/buckets/999/card_tables/columns/901", "the URL names something else"},
+		"another account": {"https://3.basecamp.com/0011111/buckets/999/card_tables/900", "URL is for account 0011111"},
+		"a column":        {"https://3.basecamp.com/0099999/buckets/999/card_tables/columns/901", "the URL names something else"},
 	} {
 		for _, verb := range []string{"move", "copy"} {
 			t.Run(verb+" "+name, func(t *testing.T) {
@@ -579,7 +579,7 @@ func TestCardsFilingRefusesACardTableURLInAnotherProjectThanToProject(t *testing
 		t.Run(verb, func(t *testing.T) {
 			transport := &mockFilingTransport{statuses: []string{"completed"}}
 			run := runFilingCommand(t, transport, verb, "456",
-				"--to-project", "Dest", "--to-card-table", "https://3.basecamp.com/99999/buckets/123/card_tables/900")
+				"--to-project", "Dest", "--to-card-table", "https://3.basecamp.com/0099999/buckets/123/card_tables/900")
 			e := requireFilingError(t, run)
 
 			assert.Equal(t, output.CodeUsage, e.Code)
@@ -594,7 +594,7 @@ func TestCardsFilingRefusesACardTableURLWhoseProjectIsNotTheTables(t *testing.T)
 		t.Run(verb, func(t *testing.T) {
 			transport := &mockFilingTransport{statuses: []string{"completed"}}
 			run := runFilingCommand(t, transport, verb, "456",
-				"--to-card-table", "https://3.basecamp.com/99999/buckets/123/card_tables/900")
+				"--to-card-table", "https://3.basecamp.com/0099999/buckets/123/card_tables/900")
 			e := requireFilingError(t, run)
 
 			assert.Equal(t, output.CodeUsage, e.Code)
@@ -607,7 +607,7 @@ func TestCardsFilingRefusesACardTableURLWhoseProjectIsNotTheTables(t *testing.T)
 func TestCardsFilingAcceptsACardTableURLOnItsOwn(t *testing.T) {
 	transport := &mockFilingTransport{statuses: []string{"completed"}}
 	run := runFilingCommand(t, transport, "copy", "456",
-		"--to-card-table", "https://3.basecamp.com/99999/buckets/999/card_tables/900")
+		"--to-card-table", "https://3.basecamp.com/0099999/buckets/999/card_tables/900")
 	require.NoError(t, run.err)
 	assert.Equal(t, float64(900), transport.body["filing_destination_id"])
 }
@@ -615,7 +615,7 @@ func TestCardsFilingAcceptsACardTableURLOnItsOwn(t *testing.T) {
 func TestCardsFilingAcceptsACardTableURLInToProject(t *testing.T) {
 	transport := &mockFilingTransport{twoTables: true, statuses: []string{"completed"}}
 	run := runFilingCommand(t, transport, "copy", "456",
-		"--to-project", "Dest", "--to-card-table", "https://3.basecamp.com/99999/buckets/999/card_tables/950")
+		"--to-project", "Dest", "--to-card-table", "https://3.basecamp.com/0099999/buckets/999/card_tables/950")
 	require.NoError(t, run.err)
 	assert.Equal(t, float64(950), transport.body["filing_destination_id"])
 }

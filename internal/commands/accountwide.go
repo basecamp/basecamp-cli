@@ -384,7 +384,7 @@ func flattenAccountWideRecordings(recordings []basecamp.Recording) []map[string]
 		row := map[string]any{
 			"id":      r.ID,
 			"title":   title,
-			"type":    r.Type,
+			"type":    string(r.Type),
 			"created": r.CreatedAt,
 		}
 		if r.Bucket != nil {

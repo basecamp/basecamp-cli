@@ -16,7 +16,7 @@ import (
 const (
 	messageCategoriesPath = "/99999/buckets/123/categories.json"
 	messageCreatePath     = "/99999/message_boards/777/messages.json"
-	messageUpdatePath     = "/99999/messages/789"
+	messageUpdatePath     = "/99999/messages/789.json"
 )
 
 func messageCategoriesRoute(body string) stubRoute {
@@ -230,7 +230,7 @@ func TestMessagesUpdateCategoryRejectsOutOfRangeID(t *testing.T) {
 func TestMessagesCreateCategoryNameUsesExplicitBoardProject(t *testing.T) {
 	app, transport := setupRecordingTestApp(t,
 		projectsRoute(),
-		stubRoute{method: http.MethodGet, path: "/99999/message_boards/555", status: http.StatusOK, body: `{"id":555,"bucket":{"id":456,"name":"Other Project","type":"Project"}}`},
+		stubRoute{method: http.MethodGet, path: "/99999/message_boards/555.json", status: http.StatusOK, body: `{"id":555,"bucket":{"id":456,"name":"Other Project","type":"Project"}}`},
 		messageCategoriesRoute(defaultMessageCategories),
 		stubRoute{method: http.MethodGet, path: "/99999/buckets/456/categories.json", status: http.StatusOK, body: `[{"id":70,"name":"Announcement","icon":"📢"}]`},
 		stubRoute{method: http.MethodPost, path: "/99999/message_boards/555/messages.json", status: http.StatusCreated, body: `{"id":999,"subject":"Hello","status":"active"}`},
@@ -247,7 +247,7 @@ func TestMessagesCreateCategoryNameUsesExplicitBoardProject(t *testing.T) {
 func TestMessagesCreateCategoryNameRefusesBoardOfUnknownProject(t *testing.T) {
 	app, transport := setupRecordingTestApp(t,
 		projectsRoute(),
-		stubRoute{method: http.MethodGet, path: "/99999/message_boards/555", status: http.StatusOK, body: `{"id":555}`},
+		stubRoute{method: http.MethodGet, path: "/99999/message_boards/555.json", status: http.StatusOK, body: `{"id":555}`},
 		messageCategoriesRoute(defaultMessageCategories),
 		stubRoute{method: http.MethodPost, path: "/99999/message_boards/555/messages.json", status: http.StatusCreated, body: `{"id":999,"subject":"Hello","status":"active"}`},
 	)

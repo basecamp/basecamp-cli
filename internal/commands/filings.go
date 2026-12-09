@@ -141,7 +141,7 @@ var filedShowCmds = map[string]string{
 // filedShowCmd shows the recording a filing made: by its type's own command,
 // or, for a dock tool, by its URL.
 func filedShowCmd(dest *basecamp.FilingDestinationRecording) string {
-	if show, ok := filedShowCmds[dest.Type]; ok {
+	if show, ok := filedShowCmds[string(dest.Type)]; ok {
 		return fmt.Sprintf("%s %d", show, dest.ID)
 	}
 	if dest.AppURL != "" {

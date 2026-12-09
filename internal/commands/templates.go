@@ -79,25 +79,16 @@ func runTemplatesList(cmd *cobra.Command, status string) error {
 
 	var templates []basecamp.Template
 
-	// SDK List() defaults to active status (API default)
-	// For archived/trashed, use raw API with status parameter
-	if status == "active" || status == "" {
-		templatesResult, err := app.Account().Templates().List(cmd.Context(), nil)
-		if err != nil {
-			return convertSDKError(err)
-		}
-		templates = templatesResult.Templates
-	} else {
-		// Fall back to raw API for non-active statuses
-		path := fmt.Sprintf("/templates.json?status=%s", status)
-		resp, err := app.Account().Get(cmd.Context(), path)
-		if err != nil {
-			return convertSDKError(err)
-		}
-		if err := resp.UnmarshalData(&templates); err != nil {
-			return fmt.Errorf("failed to parse templates: %w", err)
-		}
+	// "" and "active" both list active templates (the API's default).
+	var listOpts *basecamp.TemplateListOptions
+	if status != "" && status != "active" {
+		listOpts = &basecamp.TemplateListOptions{Status: status}
 	}
+	templatesResult, err := app.Account().Templates().List(cmd.Context(), listOpts)
+	if err != nil {
+		return convertSDKError(err)
+	}
+	templates = templatesResult.Templates
 
 	// Strip status and updated_at — they're noise in list output
 	type templateListItem struct {

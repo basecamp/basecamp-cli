@@ -715,7 +715,7 @@ func TestProjectDetailNamesTheWallpaperMode(t *testing.T) {
 	require.True(t, PresentWithTheme(&without, project, "project", ModeMarkdown, tui.NoColorTheme(), enUS))
 	assert.NotContains(t, without.String(), "Wallpaper")
 
-	project["wallpaper"] = map[string]any{"url": "https://3.basecamp.com/1/projects/123/wallpaper", "mode": "tile"}
+	project["wallpaper"] = map[string]any{"url": "https://3.basecamp.com/0000001/projects/123/wallpaper", "mode": "tile"}
 	var with strings.Builder
 	require.True(t, PresentWithTheme(&with, project, "project", ModeMarkdown, tui.NoColorTheme(), enUS))
 	assert.Contains(t, with.String(), "Wallpaper")
@@ -2333,7 +2333,7 @@ func TestRenderListRowHyperlinksStyledTitleField(t *testing.T) {
 			"completed": false,
 			"due_on":    "",
 			"assignees": []any{},
-			"app_url":   "https://3.basecamp.com/123/todos/456",
+			"app_url":   "https://3.basecamp.com/0000123/todos/456",
 		},
 	}
 
@@ -2344,7 +2344,7 @@ func TestRenderListRowHyperlinksStyledTitleField(t *testing.T) {
 
 	out := buf.String()
 	// The content field (role: title) should be wrapped in OSC 8
-	if !strings.Contains(out, "\x1b]8;;https://3.basecamp.com/123/todos/456\x07") {
+	if !strings.Contains(out, "\x1b]8;;https://3.basecamp.com/0000123/todos/456\x07") {
 		t.Errorf("Styled list row should contain OSC 8 hyperlink for title field, got:\n%q", out)
 	}
 	if !strings.Contains(out, "Fix bug") {
@@ -2365,7 +2365,7 @@ func TestRenderListRowNoHyperlinkWhenUnstyled(t *testing.T) {
 			"completed": false,
 			"due_on":    "",
 			"assignees": []any{},
-			"app_url":   "https://3.basecamp.com/123/todos/456",
+			"app_url":   "https://3.basecamp.com/0000123/todos/456",
 		},
 	}
 
@@ -2393,7 +2393,7 @@ func TestRenderDetailHeadlineHyperlink(t *testing.T) {
 		"completed":  false,
 		"due_on":     "",
 		"assignees":  []any{},
-		"app_url":    "https://3.basecamp.com/123/todos/456",
+		"app_url":    "https://3.basecamp.com/0000123/todos/456",
 		"created_at": "2026-01-15T10:00:00Z",
 	}
 
@@ -2403,7 +2403,7 @@ func TestRenderDetailHeadlineHyperlink(t *testing.T) {
 	}
 
 	out := buf.String()
-	if !strings.Contains(out, "\x1b]8;;https://3.basecamp.com/123/todos/456\x07") {
+	if !strings.Contains(out, "\x1b]8;;https://3.basecamp.com/0000123/todos/456\x07") {
 		t.Errorf("Styled detail headline should contain OSC 8 hyperlink, got:\n%q", out)
 	}
 }

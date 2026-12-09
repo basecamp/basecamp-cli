@@ -81,14 +81,14 @@ func (s *wallpaperServer) serve(w http.ResponseWriter, r *http.Request) {
 		s.requests = append(s.requests, req)
 		s.attached = false
 		w.WriteHeader(http.StatusNoContent)
-	case r.Method == http.MethodPut && r.URL.Path == "/99999/projects/123":
+	case r.Method == http.MethodPut && r.URL.Path == "/99999/projects/123.json":
 		require.NoError(s.t, json.NewDecoder(r.Body).Decode(&req.update))
 		s.requests = append(s.requests, req)
 		if mode, ok := req.update["wallpaper_mode"].(string); ok {
 			s.mode = mode
 		}
 		fmt.Fprint(w, s.projectJSON())
-	case r.Method == http.MethodGet && r.URL.Path == "/99999/projects/123":
+	case r.Method == http.MethodGet && r.URL.Path == "/99999/projects/123.json":
 		s.requests = append(s.requests, req)
 		fmt.Fprint(w, s.projectJSON())
 	default:
@@ -176,7 +176,7 @@ func TestProjectsWallpaperSetUploadsTheFileAndReturnsTheProject(t *testing.T) {
 
 	assert.Equal(t, []string{
 		"PUT /99999/projects/123/wallpaper.json",
-		"GET /99999/projects/123",
+		"GET /99999/projects/123.json",
 	}, s.calls())
 	put := s.request(http.MethodPut, "/99999/projects/123/wallpaper.json")
 	assert.Equal(t, "tile", put.mode)
@@ -341,12 +341,12 @@ func TestProjectsWallpaperModeSendsTheCurrentNameWithTheMode(t *testing.T) {
 	require.NoError(t, executeCommand(NewProjectsCmd(), app, "wallpaper", "mode", "tile"))
 
 	assert.Equal(t, []string{
-		"GET /99999/projects/123",
-		"PUT /99999/projects/123",
-		"GET /99999/projects/123",
+		"GET /99999/projects/123.json",
+		"PUT /99999/projects/123.json",
+		"GET /99999/projects/123.json",
 	}, s.calls())
 	assert.Equal(t, map[string]any{"name": "Launch", "wallpaper_mode": "tile"},
-		s.request(http.MethodPut, "/99999/projects/123").update,
+		s.request(http.MethodPut, "/99999/projects/123.json").update,
 		"only the name rides along, so the description is left alone")
 
 	env := decodeWallpaperEnvelope(t, buf)
@@ -377,7 +377,7 @@ func TestProjectsWallpaperRemoveDeletesAndReturnsTheProjectWithoutWallpaper(t *t
 
 	assert.Equal(t, []string{
 		"DELETE /99999/projects/123/wallpaper.json",
-		"GET /99999/projects/123",
+		"GET /99999/projects/123.json",
 	}, s.calls())
 	env := decodeWallpaperEnvelope(t, buf)
 	assert.Equal(t, "Wallpaper removed", env.Summary)
@@ -403,7 +403,7 @@ func TestProjectsWallpaperReportsAFailedReadAfterTheChange(t *testing.T) {
 
 	require.NoError(t, executeCommand(NewProjectsCmd(), app, "wallpaper", "remove"))
 
-	assert.Equal(t, []string{"DELETE /99999/projects/123/wallpaper.json", "GET /99999/projects/123"}, calls)
+	assert.Equal(t, []string{"DELETE /99999/projects/123/wallpaper.json", "GET /99999/projects/123.json"}, calls)
 	env := decodeWallpaperEnvelope(t, buf)
 	assert.True(t, env.OK)
 	assert.Equal(t, float64(123), env.Data["id"])

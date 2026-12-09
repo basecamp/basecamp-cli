@@ -721,7 +721,7 @@ afterwards, the ask is void and its boosts are only replies. Post a new ask
 instead of editing one. A boost decided before the declaration is not a go.
 Nothing reads the post's text to decide it is an ask: this declaration is the
 only way to make one.`,
-		Example: `  basecamp connect ask -P agent 'https://3.basecamp.com/999/buckets/456/todos/789#__recording_1011'`,
+		Example: `  basecamp connect ask -P agent 'https://3.basecamp.com/0000999/buckets/456/todos/789#__recording_1011'`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			p, err := loadConnectProfile(cmd)
@@ -818,7 +818,7 @@ func askRef(arg string, p connectProfile) (basecamp.RecordingRef, error) {
 		return ref, output.ErrUsage(fmt.Sprintf("URL is for account %s, but this agent is in account %s", parsed.AccountID, p.file.AccountID))
 	case parsed.CommentID != "":
 		id, ref.RecordingType = parsed.CommentID, "Comment"
-	case parsed.IsCollection || parsed.RecordingID == "":
+	case parsed.RecordingID == "":
 		return ref, output.ErrUsage("URL names a listing, not the one post the ask is")
 	default:
 		typ, ok := askRecordingTypes[parsed.Type]

@@ -534,7 +534,7 @@ func newCheckinsQuestionShowCmd() *cobra.Command {
 
 You can pass either a question ID or a Basecamp URL:
   basecamp checkins question show 789
-  basecamp checkins question show https://3.basecamp.com/123/buckets/456/questionnaires/questions/789`,
+  basecamp checkins question show https://3.basecamp.com/0000123/buckets/456/questions/789`,
 		Args: cobra.ExactArgs(1),
 	}
 
@@ -892,7 +892,7 @@ func newCheckinsAnswersCmd(project, questionnaireID *string) *cobra.Command {
 
 You can pass either a question ID or a Basecamp URL:
   basecamp checkins answers 789 --in my-project
-  basecamp checkins answers https://3.basecamp.com/123/buckets/456/questions/789
+  basecamp checkins answers https://3.basecamp.com/0000123/buckets/456/questions/789
 
 Use --by to filter answers by a specific person (name, email, ID, or "me"):
   basecamp checkins answers 789 --by me --in my-project
@@ -1188,7 +1188,7 @@ func newCheckinsAnswerShowCmd(project *string) *cobra.Command {
 
 You can pass either an answer ID or a Basecamp URL:
   basecamp checkins answer show 789 --in my-project
-  basecamp checkins answer show https://3.basecamp.com/123/buckets/456/question_answers/789`,
+  basecamp checkins answer show https://3.basecamp.com/0000123/buckets/456/question_answers/789`,
 		Args: cobra.ExactArgs(1),
 	}
 
@@ -1637,7 +1637,7 @@ var checkinsQuestionMoveHelp = filingHelp{
 another project, as the web's Move… does.
 
   basecamp checkins question move 789 --to-project "Marketing"
-  basecamp checkins question move https://3.basecamp.com/123/buckets/456/questions/789 --to-questionnaire 1069479999
+  basecamp checkins question move https://3.basecamp.com/0000123/buckets/456/questions/789 --to-questionnaire 1069479999
 
 --to-project alone needs a project with one Automatic Check-ins. The command
 waits for Basecamp to finish the move and shows the question where it landed,
@@ -1695,7 +1695,7 @@ func questionFamily() filingFamily {
 			if err != nil {
 				return nil, filingSource{}, err
 			}
-			return q, filingSource{id: q.ID, typ: q.Type, status: q.Status, title: q.Title, bucket: q.Bucket, parent: q.Parent}, nil
+			return q, filingSource{id: q.ID, typ: q.Type, status: string(q.Status), title: q.Title, bucket: q.Bucket, parent: q.Parent}, nil
 		},
 		crumbs: func(id, projectID int64) []output.Breadcrumb {
 			return []output.Breadcrumb{{

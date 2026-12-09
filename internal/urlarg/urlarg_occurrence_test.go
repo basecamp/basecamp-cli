@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	occurrence     = "https://3.basecamp.com/99999/buckets/123/schedule_entries/789/occurrences/20261022"
+	occurrence     = "https://3.basecamp.com/0099999/buckets/123/schedule_entries/789/occurrences/20261022"
 	occurrenceEdit = occurrence + "/edit"
 )
 
@@ -42,7 +42,7 @@ func TestExtractCommentWithProjectFollowsAFragmentOnAnOccurrence(t *testing.T) {
 }
 
 func TestExtractorsAcceptTheEntryItself(t *testing.T) {
-	for _, arg := range []string{"https://3.basecamp.com/99999/buckets/123/schedule_entries/789", "789"} {
+	for _, arg := range []string{"https://3.basecamp.com/0099999/buckets/123/schedule_entries/789", "789"} {
 		id, err := ExtractID(arg)
 		require.NoError(t, err)
 		assert.Equal(t, "789", id)
