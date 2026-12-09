@@ -186,7 +186,7 @@ A parsed URL can supply `account_id`, `project_id`, `recording_id`, and, when a
 fragment points at a comment, `comment_id`.
 
 ```bash
-basecamp url parse "https://3.basecamp.com/123/buckets/456/todos/789" --json
+basecamp url parse "https://3.basecamp.com/0000123/buckets/456/todos/789" --json
 ```
 
 For replies, fetch reply-ready context rather than posting to the fragment ID:

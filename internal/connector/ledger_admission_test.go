@@ -936,7 +936,7 @@ func TestAGoIsOnlyForTheAskAsDeclared(t *testing.T) {
 			boosts: map[int64]*basecamp.Boost{31337: {
 				ID: 31337, Content: "👍", CreatedAt: time.Date(2026, 9, 16, 10, 0, 5, 0, time.UTC),
 				Booster:   &basecamp.Person{ID: adapterOperatorID, Name: "The Operator"},
-				Recording: &basecamp.Parent{ID: commentID, Type: typ},
+				Recording: &basecamp.Parent{ID: commentID, Type: basecamp.RecordingType(typ)},
 			}},
 		}
 		admitter, err := admission.NewAdmitter(admission.Policy{

@@ -47,7 +47,7 @@ load test_helper
   create_credentials
   create_global_config '{"account_id": 99999, "project_id": 123}'
 
-  run basecamp comments thread "https://3.basecamp.com/99999/buckets/1/todos/123" --json
+  run basecamp comments thread "https://3.basecamp.com/0099999/buckets/1/todos/123" --json
   assert_failure
   assert_json_value '.code' 'usage'
   assert_json_value '.error' 'That URL points to a recording, not a comment'
@@ -58,10 +58,10 @@ load test_helper
   create_credentials
   create_global_config '{"account_id": 99999, "project_id": 123}'
 
-  run basecamp comments thread "https://3.basecamp.com/88888/buckets/1/todos/123#__recording_456" --json
+  run basecamp comments thread "https://3.basecamp.com/0088888/buckets/1/todos/123#__recording_456" --json
   assert_failure
   assert_json_value '.code' 'usage'
-  assert_json_value '.error' 'URL account 88888 does not match the configured account 99999'
+  assert_json_value '.error' 'URL account 0088888 does not match the configured account 99999'
 }
 
 @test "comments thread rejects --all with --window" {
@@ -111,7 +111,7 @@ load test_helper
   create_credentials
   create_global_config '{"account_id": 99999, "project_id": 123}'
 
-  run basecamp comments show "https://3.basecamp.com/99999/buckets/1/todos/123" --json
+  run basecamp comments show "https://3.basecamp.com/0099999/buckets/1/todos/123" --json
   assert_failure
   assert_json_value '.code' 'usage'
   assert_json_value '.error' 'That URL points to a recording, not a comment'
@@ -122,10 +122,10 @@ load test_helper
   create_credentials
   create_global_config '{"account_id": 99999, "project_id": 123}'
 
-  run basecamp comments show "https://3.basecamp.com/88888/buckets/1/todos/123#__recording_456" --json
+  run basecamp comments show "https://3.basecamp.com/0088888/buckets/1/todos/123#__recording_456" --json
   assert_failure
   assert_json_value '.code' 'usage'
-  assert_json_value '.error' 'URL account 88888 does not match the configured account 99999'
+  assert_json_value '.error' 'URL account 0088888 does not match the configured account 99999'
 }
 
 @test "comments show rejects a non-positive id" {

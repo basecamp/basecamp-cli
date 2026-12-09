@@ -38,7 +38,7 @@ func TestToolsMoveToProjectSendsTheProject(t *testing.T) {
 
 func TestToolsMoveByToolURL(t *testing.T) {
 	transport := toolsFilingTransport()
-	run := runFamilyCommand(t, transport, NewToolsCmd(), "move", "https://3.basecamp.com/99999/buckets/123/message_boards/456", "--to-project", "999")
+	run := runFamilyCommand(t, transport, NewToolsCmd(), "move", "https://3.basecamp.com/0099999/buckets/123/message_boards/456", "--to-project", "999")
 	require.NoError(t, run.err)
 	assert.Equal(t, []string{"/99999/recordings/456/moves"}, transport.posts)
 }

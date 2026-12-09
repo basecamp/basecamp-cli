@@ -74,10 +74,10 @@ on any item type: todos, messages, cards, comments, documents, etc.
 
 You can pass either an ID or a Basecamp URL:
   basecamp attachments list 789
-  basecamp attachments list https://3.basecamp.com/123/buckets/456/todos/789`,
+  basecamp attachments list https://3.basecamp.com/0000123/buckets/456/todos/789`,
 		Example: `  basecamp attachments list 789
   basecamp attachments list 789 --type todo
-  basecamp attachments list https://3.basecamp.com/123/buckets/456/todos/789 --json`,
+  basecamp attachments list https://3.basecamp.com/0000123/buckets/456/todos/789 --json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>")
@@ -224,7 +224,7 @@ and downloads the referenced files in parallel.
 
 You can pass a recording ID or URL:
   basecamp attachments download 789
-  basecamp attachments download https://3.basecamp.com/123/buckets/456/messages/789
+  basecamp attachments download https://3.basecamp.com/0000123/buckets/456/messages/789
 
 Options:
   --out <dir>     Output directory (default: current directory)

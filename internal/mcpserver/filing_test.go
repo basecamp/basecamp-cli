@@ -68,7 +68,7 @@ func (f *fakeBasecamp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	path := r.URL.Path
-	if status, ok := f.unreadable[strings.TrimSuffix(path, ".json")]; ok {
+	if status, ok := f.unreadable[path]; ok {
 		f.json(w, status, map[string]any{"error": "no"})
 		return
 	}
@@ -132,7 +132,7 @@ func (f *fakeBasecamp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (f *fakeBasecamp) filing(status basecamp.FilingStatus) map[string]any {
 	filing := map[string]any{"id": fakeFilingID, "status": status, "type": "Move", "source_recording_id": fakeSourceID, "url": "x"}
 	if status == basecamp.FilingCompleted {
-		filing["destination_recording"] = map[string]any{"id": fakeNewID, "type": f.recordType, "url": "x", "app_url": "https://3.basecamp.com/999/x/202"}
+		filing["destination_recording"] = map[string]any{"id": fakeNewID, "type": f.recordType, "url": "x", "app_url": "https://3.basecamp.com/0000999/x/202"}
 	}
 	return filing
 }
@@ -510,7 +510,7 @@ func TestFilingFilesARecurringEventAsItsSeries(t *testing.T) {
 func TestFilingTypesAFailedReadBeforeFiling(t *testing.T) {
 	t.Run("the recording", func(t *testing.T) {
 		fake := newFake(t, "Message", "Message::Board")
-		fake.unreadable = map[string]int{fmt.Sprintf("/999/messages/%d", fakeSourceID): http.StatusNotFound}
+		fake.unreadable = map[string]int{fmt.Sprintf("/999/messages/%d.json", fakeSourceID): http.StatusNotFound}
 		failure := failureOf(t, mustFail(t, filingSession(t, fake, Config{}), moveAction, map[string]any{
 			"recording_id": fakeSourceID, "recording_type": "Message", "project_id": fakeProjectID,
 		}))
@@ -520,7 +520,7 @@ func TestFilingTypesAFailedReadBeforeFiling(t *testing.T) {
 	})
 	t.Run("the destination project", func(t *testing.T) {
 		fake := newFake(t, "Message", "Message::Board")
-		fake.unreadable = map[string]int{fmt.Sprintf("/999/projects/%d", fakeProjectID): http.StatusForbidden}
+		fake.unreadable = map[string]int{fmt.Sprintf("/999/projects/%d.json", fakeProjectID): http.StatusForbidden}
 		failure := failureOf(t, mustFail(t, filingSession(t, fake, Config{}), copyAction, map[string]any{
 			"recording_id": fakeSourceID, "recording_type": "Message", "project_id": fakeProjectID,
 		}))

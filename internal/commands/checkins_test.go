@@ -38,7 +38,7 @@ func (m *mockCheckinsAnswersByPersonTransport) RoundTrip(req *http.Request) (*ht
 			Body:       io.NopCloser(strings.NewReader(`[{"id":456,"name":"Alice Smith","email_address":"alice@example.com"}]`)),
 			Header:     header,
 		}, nil
-	case req.Method == "GET" && req.URL.Path == "/99999/questions/789/answers/by/456":
+	case req.Method == "GET" && req.URL.Path == "/99999/questions/789/answers/by/456.json":
 		m.recordedPath = req.URL.Path
 		return &http.Response{
 			StatusCode: 200,
@@ -75,7 +75,7 @@ func TestCheckinsAnswersByPersonFlag(t *testing.T) {
 
 	err := executeCommand(cmd, app, "789", "--by", "Alice Smith")
 	require.NoError(t, err)
-	assert.Equal(t, "/99999/questions/789/answers/by/456", transport.recordedPath)
+	assert.Equal(t, "/99999/questions/789/answers/by/456.json", transport.recordedPath)
 }
 
 // TestCheckinsAnswersByBlankValue verifies that an explicitly provided but blank

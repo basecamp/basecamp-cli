@@ -1,11 +1,7 @@
 package views
 
 import (
-	"encoding/json"
 	"fmt"
-	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -855,27 +851,23 @@ func (v *Chat) schedulePoll() tea.Cmd {
 // -- Commands
 
 func (v *Chat) fetchOlderLines() tea.Cmd {
-	projectID := v.projectID
 	chatID := v.chatID
 	page := v.currentPage
 	ctx := v.session.Hub().ProjectContext()
 	client := v.session.AccountClient()
 	return func() tea.Msg {
-		path := fmt.Sprintf("/buckets/%d/chats/%d/lines.json?page=%d", projectID, chatID, page)
-		resp, err := client.Get(ctx, path)
+		result, err := client.Campfires().ListLinesPage(ctx, chatID, &basecamp.CampfireLineListOptions{Page: page}, "")
 		if err != nil {
 			return workspace.ChatLinesLoadedMsg{Err: err, Prepend: true}
 		}
 
-		var lines []chatLineJSON
-		if err := json.Unmarshal(resp.Data, &lines); err != nil {
-			return workspace.ChatLinesLoadedMsg{Err: err, Prepend: true}
+		totalCount := 0
+		if result.TotalCount != nil {
+			totalCount = *result.TotalCount
 		}
 
-		totalCount := parseTotalCountHeader(resp.Headers)
-
-		infos := make([]workspace.ChatLineInfo, 0, len(lines))
-		for _, line := range lines {
+		infos := make([]workspace.ChatLineInfo, 0, len(result.Items))
+		for _, line := range result.Items {
 			creator := ""
 			if line.Creator != nil {
 				creator = line.Creator.Name
@@ -898,36 +890,6 @@ func (v *Chat) fetchOlderLines() tea.Cmd {
 			Prepend:    true,
 		}
 	}
-}
-
-// chatLineJSON mirrors the API JSON shape for manual parsing.
-type chatLineJSON struct {
-	ID        int64     `json:"id"`
-	Content   string    `json:"content"`
-	CreatedAt time.Time `json:"created_at"`
-	Creator   *struct {
-		Name string `json:"name"`
-	} `json:"creator"`
-}
-
-func parseTotalCountHeader(headers http.Header) int {
-	val := headers.Get("X-Total-Count")
-	if val == "" {
-		// Try the Basecamp-specific header format
-		link := headers.Get("Link")
-		if link != "" {
-			// Extract total from Link header if available
-			re := regexp.MustCompile(`page=(\d+)[^;]*;\s*rel="last"`)
-			if m := re.FindStringSubmatch(link); len(m) >= 2 {
-				if n, err := strconv.Atoi(m[1]); err == nil {
-					return n * 15 // approximate
-				}
-			}
-		}
-		return 0
-	}
-	n, _ := strconv.Atoi(val)
-	return n
 }
 
 func reverseLines(lines []workspace.ChatLineInfo) {

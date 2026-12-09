@@ -94,6 +94,39 @@ setup_file() {
   assert_json_value '.data.wallpaper' 'null'
 }
 
+@test "projects star stars the project" {
+  local id_file="$BATS_FILE_TMPDIR/created_project_id"
+  [[ -f "$id_file" ]] || mark_unverifiable "No project created in prior test"
+  local proj_id
+  proj_id=$(<"$id_file")
+
+  run_smoke basecamp projects star "$proj_id" --json
+  if [[ "$status" -ne 0 ]] && echo "$output" | grep -q '403'; then
+    mark_unverifiable "Account cannot pin projects"
+  fi
+  assert_success
+  assert_json_value '.data.starred' 'true'
+
+  run_smoke basecamp projects show "$proj_id" --json
+  assert_success
+  assert_json_value '.data.starred' 'true'
+  touch "$BATS_FILE_TMPDIR/project_starred"
+}
+
+@test "projects unstar removes the star" {
+  [[ -f "$BATS_FILE_TMPDIR/project_starred" ]] || mark_unverifiable "No project starred in prior test"
+  local proj_id
+  proj_id=$(<"$BATS_FILE_TMPDIR/created_project_id")
+
+  run_smoke basecamp projects unstar "$proj_id" --json
+  assert_success
+  assert_json_value '.data.starred' 'false'
+
+  run_smoke basecamp projects show "$proj_id" --json
+  assert_success
+  assert_json_value '.data.starred' 'false'
+}
+
 @test "projects delete deletes a project" {
   local id_file="$BATS_FILE_TMPDIR/created_project_id"
   [[ -f "$id_file" ]] || mark_unverifiable "No project created in prior test"

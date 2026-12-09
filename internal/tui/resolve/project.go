@@ -118,7 +118,7 @@ func projectToPickerItem(proj basecamp.Project) tui.PickerItem {
 
 	description := fmt.Sprintf("#%d", proj.ID)
 	if proj.Purpose != "" {
-		description = proj.Purpose + " " + description
+		description = string(proj.Purpose) + " " + description
 	}
 	if proj.Status != "" && proj.Status != "active" {
 		description = fmt.Sprintf("[%s] %s", proj.Status, description)

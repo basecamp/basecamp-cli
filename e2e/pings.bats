@@ -47,7 +47,7 @@ load test_helper
   create_credentials
   create_global_config '{"account_id": 99999}'
 
-  run basecamp pings show https://3.basecamp.com/99999/buckets/1/todos/2
+  run basecamp pings show https://3.basecamp.com/0099999/buckets/1/todos/2
   assert_failure
   assert_output_contains "expected a ping URL"
 }

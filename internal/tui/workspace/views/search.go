@@ -15,6 +15,7 @@ import (
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
 
+	"github.com/basecamp/basecamp-cli/internal/searchwalk"
 	"github.com/basecamp/basecamp-cli/internal/tui"
 	"github.com/basecamp/basecamp-cli/internal/tui/empty"
 	"github.com/basecamp/basecamp-cli/internal/tui/format"
@@ -445,7 +446,7 @@ func (v *Search) fetchResults(query string) tea.Cmd {
 
 func (v *Search) fetchMultiAccountResults(ctx context.Context, ms *data.MultiStore, query string) workspace.SearchResultsMsg {
 	results := ms.FanOut(ctx, func(acct data.AccountInfo, client *basecamp.AccountClient) (any, error) {
-		recResult, err := client.Search().Search(ctx, query, &basecamp.SearchOptions{})
+		recResult, err := searchwalk.Search(ctx, client.Search(), query, &basecamp.SearchOptions{}, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -490,7 +491,7 @@ func (v *Search) fetchMultiAccountResults(ctx context.Context, ms *data.MultiSto
 }
 
 func (v *Search) fetchSingleAccountResults(ctx context.Context, client *basecamp.AccountClient, accountID, query string) workspace.SearchResultsMsg {
-	searchResult, err := client.Search().Search(ctx, query, &basecamp.SearchOptions{})
+	searchResult, err := searchwalk.Search(ctx, client.Search(), query, &basecamp.SearchOptions{}, 0)
 	if err != nil {
 		return workspace.SearchResultsMsg{Query: query, Err: err}
 	}
