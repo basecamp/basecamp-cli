@@ -13860,6 +13860,12 @@
         "tags": [
           "MyNotes"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyNote",
+          "paths": [
+            "my/navigation/notes"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14037,6 +14043,9 @@
         "tags": [
           "People"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyPreferences"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,

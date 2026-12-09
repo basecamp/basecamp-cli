@@ -137,7 +137,7 @@ func TestEveryShapeTheParserTookBefore(t *testing.T) {
 // Every kind the SDK's route table resolves to has a Type the commands can
 // branch on. The table is the SDK's (resource_routes_gen.go at the pinned
 // revision); a kind added there and missing from kindTypes is refused by
-// Resolve, and this test names it.
+// Resolve.
 func TestEveryRouteKindHasAType(t *testing.T) {
 	routes := []struct {
 		kind basecamp.ResourceKind
@@ -193,6 +193,14 @@ func TestEveryRouteKindHasAType(t *testing.T) {
 		{basecamp.ResourceKindUpload, "https://3.basecamp.com/1234567/uploads/100"},
 		{basecamp.ResourceKindVault, "https://3.basecamp.com/1234567/vaults/100"},
 		{basecamp.ResourceKindWebhook, "https://3.basecamp.com/1234567/webhooks/100"},
+	}
+	// The caller's own note and preferences have no ID for a command to act
+	// on, so their URLs are refused.
+	for _, u := range []string{"https://3.basecamp.com/1234567/my/notes", "https://3.basecamp.com/1234567/my/preferences"} {
+		var refusal *RefusalError
+		if _, err := Resolve(u); !errors.As(err, &refusal) {
+			t.Errorf("Resolve(%q) err = %v, want a refusal", u, err)
+		}
 	}
 	if len(routes) != len(kindTypes) {
 		t.Errorf("%d routes here, %d kinds mapped: keep them in step", len(routes), len(kindTypes))
