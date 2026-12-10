@@ -1,7 +1,7 @@
 {
   "source": "github.com/basecamp/basecamp-sdk",
-  "commit": "d729a27ecd40940487c9b6992ddca8cc1ddf02ca",
-  "ref": "go/v0.43.0",
+  "commit": "f630f90cd7dd5b8dfd7d3d3262910fa9d8384a56",
+  "ref": "go/v0.44.0",
   "files": ["behavior-model.json", "openapi.json"],
   "synced_by": "scripts/sync-mcp-model.sh",
   "patches": "binary-upload operations dropped because the toolkit refuses their non-JSON bodies (EXCLUDED_OPERATIONS) and, by policy (POLICY_EXCLUDED_OPERATIONS), the stream-ticket mint, the direct-upload staging call and the two Internal navigation reads; no tag patches applied (PATCHED_TAGS is empty — the export tags every operation) — see the sync script"

@@ -40,7 +40,7 @@ func TestShowingAMovedRecordByItsOldIDFollowsUpOnTheNewID(t *testing.T) {
 		{"schedule show", NewScheduleCmd, []string{"show"}, "/schedule_entries/456",
 			`{"id":4560,"type":"Schedule::Entry","summary":"Launch","bucket":{"id":999,"name":"Dest"}}`, "basecamp schedule update 4560"},
 		{"schedule show a recurring event", NewScheduleCmd, []string{"show"}, "/schedule_entries/456",
-			`{"id":7000,"type":"Schedule::Entry::Occurrence","summary":"Standup","bucket":{"id":999,"name":"Dest"},"parent":{"id":4560,"type":"Schedule::Entry"}}`, "basecamp schedule update 4560"},
+			`{"id":7000,"type":"Schedule::Entry::Occurrence","summary":"Standup","bucket":{"id":999,"name":"Dest"},"parent":{"id":4560,"type":"Schedule::Entry"}}`, "basecamp schedule show 4560 --date"},
 		{"checkins question show", NewCheckinsCmd, []string{"question", "show"}, "/questions/456",
 			`{"id":4560,"type":"Question","title":"What did you work on?","bucket":{"id":999,"name":"Dest"}}`, "basecamp checkins answers 4560 --in 999"},
 		{"forwards show", NewForwardsCmd, []string{"show"}, "/inbox_forwards/456",

@@ -621,8 +621,8 @@ func occurrenceUsage(err error) error {
 	if errors.As(err, &occ) {
 		return output.ErrUsageHint("That URL names one occurrence of a recurring event",
 			fmt.Sprintf("To comment on, list the comments of, or subscribe to just this occurrence, pass its own ID, "+
-				"which %s prints. To update, trash or boost the event, pass its ID, %s, "+
-				"which acts on the whole series. Basecamp's API cannot change a single occurrence",
+				"which %s prints. To trash or boost the event, pass its ID, %s, "+
+				"which acts on the whole series. The CLI cannot update a recurring event or one of its occurrences",
 				showOccurrence(occ.URL), occ.EntryID))
 	}
 	return err
