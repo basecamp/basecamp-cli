@@ -191,6 +191,12 @@ func (d dispatcher) call(ctx context.Context, method, path string, body any) (*b
 // path parameters, stray parameters, and non-scalar path or query values are
 // errors pointing at the describe action.
 func buildRequest(op *catalog.Operation, params map[string]any) (string, any, error) {
+	if op.Action == "ungroup_todolist_group" {
+		if err := refuseUngroupIntoItself(params); err != nil {
+			return "", nil, err
+		}
+	}
+
 	consumed := map[string]bool{}
 
 	path := op.Path
@@ -293,6 +299,42 @@ func bodyAllows(op *catalog.Operation, name string) bool {
 		return !isBool || allowed
 	}
 	return false
+}
+
+// refuseUngroupIntoItself stops a group's to-dos being moved to the group they
+// are already in, which Basecamp would trash with them in it. Basecamp reads an
+// ID leniently (" 456", "456x"), so a parent_id that isn't a plain one is
+// refused too, rather than sent on as some other record's.
+func refuseUngroupIntoItself(params map[string]any) error {
+	parent, ok := params["parent_id"]
+	if !ok {
+		return nil
+	}
+
+	parentID, err := recordID(parent)
+	if err != nil {
+		return fmt.Errorf("parameter \"parent_id\": %w", err)
+	}
+	groupID, err := recordID(params["groupId"])
+	if err != nil {
+		return fmt.Errorf("parameter \"groupId\": %w", err)
+	}
+	if parentID == groupID {
+		return fmt.Errorf("parent_id names the group being ungrouped: name another to-do list or group, or leave it out to use the list that holds the group")
+	}
+	return nil
+}
+
+func recordID(value any) (int64, error) {
+	text, err := scalarString(value)
+	if err != nil {
+		return 0, err
+	}
+	id, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, fmt.Errorf("must be an ID, got %q", text)
+	}
+	return id, nil
 }
 
 // scalarString renders a JSON-decoded path or query value for the wire.

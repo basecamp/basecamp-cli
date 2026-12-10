@@ -52,6 +52,12 @@ is trashed. A group with comments is left in place, empty.
 				if intoID, err = strconv.ParseInt(into, 10, 64); err != nil || intoID <= 0 {
 					return output.ErrUsage("Invalid --into ID")
 				}
+				// Basecamp would trash the group with its to-dos still in it.
+				if intoID == groupID {
+					return output.ErrUsageHint(
+						"--into names the group being ungrouped",
+						"Name another to-do list or group, or leave --into out to use the list that holds the group")
+				}
 			}
 
 			groups := app.Account().TodolistGroups()
