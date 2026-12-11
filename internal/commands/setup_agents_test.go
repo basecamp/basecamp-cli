@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -93,6 +94,22 @@ func emptyHome(t *testing.T) string {
 	return home
 }
 
+// stubAgentBinaries puts an executable that always fails for each name on the
+// PATH emptyHome set: a plugin agent counts as detected only with its binary.
+// Named for the platform, as the harness stubs are: <name>.exe on Windows.
+func stubAgentBinaries(t *testing.T, home string, names ...string) {
+	t.Helper()
+	bin := filepath.Join(home, "empty-bin")
+	require.NoError(t, os.MkdirAll(bin, 0o755))
+	for _, name := range names {
+		stub := filepath.Join(bin, name)
+		if runtime.GOOS == "windows" {
+			stub += ".exe"
+		}
+		require.NoError(t, os.WriteFile(stub, []byte("#!/bin/sh\nexit 1\n"), 0o755)) //nolint:gosec // G306: test stub must be executable
+	}
+}
+
 func TestNewSetupCmdHasAgentsSubcommand(t *testing.T) {
 	assert.NotNil(t, findSubcommand(NewSetupCmd(), "agents"))
 }
@@ -125,6 +142,23 @@ func TestSetupAgentsStyledSurfacesFailure(t *testing.T) {
 
 	assert.Contains(t, out, "codex")
 	assert.Contains(t, out, "marketplace add", "per-agent failure must survive styled rendering via top-level errors")
+}
+
+// A plugin agent whose home directory outlived its binary cannot be set up,
+// so it is not detected: setup installs the shared skill and reports nothing.
+func TestSetupAgentsIgnoresPluginAgentWithoutBinary(t *testing.T) {
+	home := emptyHome(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	t.Setenv("BASECAMP_SETUP_AGENT", "")
+
+	env := runSetupAgentsJSON(t)
+
+	assert.True(t, env.Data.SkillInstalled)
+	assert.Empty(t, env.Data.DetectedBefore)
+	assert.Empty(t, env.Data.AttemptedAgents)
+	assert.Empty(t, env.Data.Errors)
+	assert.Empty(t, env.Data.Warnings)
 }
 
 func TestSetupAgentsZeroDetected(t *testing.T) {
@@ -195,6 +229,7 @@ func TestSetupAgentsSingleDetectedCodex(t *testing.T) {
 // never guesses — the flat data surfaces both choices.
 func TestSetupAgentsAmbiguous(t *testing.T) {
 	home := emptyHome(t)
+	stubAgentBinaries(t, home, "claude", "codex")
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
 	t.Setenv("BASECAMP_SETUP_AGENT", "")
@@ -298,6 +333,7 @@ func TestSetupAgentsSkillAgentSelector(t *testing.T) {
 		t.Setenv(agent.HomeEnv, "")
 		require.NoError(t, os.MkdirAll(filepath.Join(home, agent.HomeDir), 0o755))
 		require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+		stubAgentBinaries(t, home, "codex")
 		t.Setenv("BASECAMP_SETUP_AGENT", agent.ID)
 
 		env := runSetupAgentsJSON(t)
@@ -408,6 +444,7 @@ func TestSetupAgentsClaudeNoBinary(t *testing.T) {
 func TestSetupAgentsNoneSelector(t *testing.T) {
 	home := emptyHome(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	stubAgentBinaries(t, home, "codex")
 	t.Setenv("BASECAMP_SETUP_AGENT", "none")
 
 	env := runSetupAgentsJSON(t)
