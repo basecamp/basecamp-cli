@@ -13234,6 +13234,10 @@
         "tags": [
           "MyAssignments"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyAssignments",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -13307,6 +13311,10 @@
         "tags": [
           "MyAssignments"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyCompletedAssignments",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -13399,6 +13407,10 @@
         "tags": [
           "MyAssignments"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyDueAssignments",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -13575,6 +13587,10 @@
           "style": "link",
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
+        },
+        "x-basecamp-resource-route": {
+          "kind": "MyBookmarks",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -13776,6 +13792,10 @@
           "style": "link",
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
+        },
+        "x-basecamp-resource-route": {
+          "kind": "MyDrafts",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -14539,6 +14559,9 @@
         "tags": [
           "People"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyProfile"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14722,6 +14745,10 @@
           "style": "link",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "QuestionReminders",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14814,6 +14841,10 @@
         "tags": [
           "MyNotifications"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyNotifications",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14912,6 +14943,10 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "BubbleUps",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14995,6 +15030,10 @@
         "tags": [
           "Projects"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "RecentProjects",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -18405,6 +18444,10 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "ProjectTimeline",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -18513,7 +18556,8 @@
           "maxPageSize": 50
         },
         "x-basecamp-resource-route": {
-          "kind": "ProjectTimesheet"
+          "kind": "ProjectTimesheet",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -24022,6 +24066,10 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "Gauges",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24119,6 +24167,10 @@
           "style": "link",
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
+        },
+        "x-basecamp-resource-route": {
+          "kind": "ProgressReport",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -24382,6 +24434,10 @@
         "tags": [
           "Schedule"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "TimesheetReport",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24465,6 +24521,10 @@
         "tags": [
           "People"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "AssignablePeople",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24576,6 +24636,10 @@
         "tags": [
           "Reports"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "AssignedTodos",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24669,6 +24733,10 @@
         "tags": [
           "Reports"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "OverdueTodos",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24786,6 +24854,10 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50,
           "key": "events"
+        },
+        "x-basecamp-resource-route": {
+          "kind": "PersonProgress",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -31244,7 +31316,8 @@
           "kind": "HillChartVersions",
           "paths": [
             "buckets/{bucketId}/todosets/{todosetId}/hills/versions"
-          ]
+          ],
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -35454,6 +35527,42 @@
       "CreateCommentResponseContent": {
         "$ref": "#/components/schemas/Comment"
       },
+      "CreateDeviceRequestContent": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The device's name as the person would recognize it (\"Annie's iPhone\")."
+          },
+          "token": {
+            "type": "string",
+            "description": "The push token APNs or FCM issued for this install.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true,
+              "bearer": true
+            }
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DevicePlatform",
+            "description": "Which push service `token` belongs to."
+          },
+          "uuid": {
+            "type": "string",
+            "description": "A stable identifier the app keeps for this install; the upsert key."
+          }
+        },
+        "required": [
+          "name",
+          "platform",
+          "token",
+          "uuid"
+        ]
+      },
+      "CreateDeviceResponseContent": {
+        "$ref": "#/components/schemas/Device"
+      },
       "CreateDirectUploadRequestContent": {
         "type": "object",
         "properties": {
@@ -36018,7 +36127,8 @@
             "format": "password",
             "x-basecamp-sensitive": {
               "category": "credential",
-              "redact": true
+              "redact": true,
+              "bearer": true
             }
           },
           "expires_in": {
@@ -36032,7 +36142,8 @@
             "format": "password",
             "x-basecamp-sensitive": {
               "category": "credential",
-              "redact": true
+              "redact": true,
+              "bearer": true
             }
           }
         },
@@ -36486,6 +36597,94 @@
       },
       "CreateWormholeResponseContent": {
         "$ref": "#/components/schemas/Wormhole"
+      },
+      "Device": {
+        "type": "object",
+        "description": "A device registered for push notifications: every column of bc3's\n`devices` row, as `render json: @device` serializes it.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "integer",
+            "description": "bc3's id for the user (the person in this account) the device belongs\nto. Not a person id: no other operation takes or answers it.",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "description": "The push token for `platform`'s service.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true,
+              "bearer": true
+            }
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevicePlatform"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-go-type": "DevicePlatform",
+            "description": "Which push service `token` belongs to. Null on a row registered before\nbc3 required it."
+          },
+          "uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The install's stable identifier. Null on a row registered before bc3\nkeyed devices on it.",
+            "x-go-type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "name",
+          "token",
+          "updated_at",
+          "user_id"
+        ]
+      },
+      "DevicePlatform": {
+        "description": "The push service a device's token belongs to. Values from bc3\napp/models/device.rb (`validates :platform, inclusion:`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "ios",
+              "android"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": true
       },
       "DirectUploadBlob": {
         "type": "object",
@@ -38213,6 +38412,9 @@
       },
       "GetCommentResponseContent": {
         "$ref": "#/components/schemas/Comment"
+      },
+      "GetDeviceResponseContent": {
+        "$ref": "#/components/schemas/Device"
       },
       "GetDocumentResponseContent": {
         "$ref": "#/components/schemas/Document"
@@ -45313,7 +45515,7 @@
       },
       "UpcomingAssignableParent": {
         "type": "object",
-        "description": "The to-do list, card column or parent to-do an assignable is filed under:\nid and title only, with no `type`, `url` or `app_url`.\n\nThe title is not always the parent's own: for a to-do inside a grouped\nlist, `todolist_or_group_title` folds in the grandparent list's title as\n\"List: Group\".",
+        "description": "What an upcoming-schedule item is filed under: id and title only, with no\n`type`, `url` or `app_url`.\n\nFor an assignable, the to-do list, card column or parent to-do. Its title\nis not always the parent's own: for a to-do inside a grouped list,\n`todolist_or_group_title` folds in the grandparent list's title as\n\"List: Group\".\n\nFor a schedule entry or recurring occurrence, the schedule, under its own\ntitle.",
         "properties": {
           "id": {
             "type": "integer",
@@ -45347,7 +45549,7 @@
       },
       "UpcomingScheduleEntry": {
         "type": "object",
-        "description": "One schedule entry as the upcoming-schedule report renders it.\n\nThis is NOT the ScheduleEntry projection. BC3 renders this report through\n`app/views/api/schedules/calendar/_entry.json.jbuilder`, a purpose-built\ncalendar partial, while GetScheduleEntry, GetScheduleEntryOccurrence,\nListScheduleEntries, CreateScheduleEntry and ReplaceScheduleEntry all render\n`schedules/entries/_entry.json.jbuilder` on top of the shared recording\npartial. The calendar partial does not render `recordings/_recording` at\nall \u2014 it writes its own keys \u2014 so relative to ScheduleEntry it drops\n`created_at`, `updated_at`, `title`, `inherits_status`, `parent`,\n`description_attachments`, `description`, `bookmark_url`,\n`subscription_url`, `comments_url`, `join_url`, `highlighted`,\n`boosts_count` and `boosts_url`, narrows `bucket` to id + name, and adds\n`recurring`, which no other schedule-entry projection emits.\n\nEvery member here is @required because the partial emits every key\nunconditionally: there is no `if` in it.",
+        "description": "One schedule entry as the upcoming-schedule report renders it.\n\nThis is NOT the ScheduleEntry projection. BC3 renders this report through\n`app/views/api/schedules/calendar/_entry.json.jbuilder`, a purpose-built\ncalendar partial, while GetScheduleEntry, GetScheduleEntryOccurrence,\nListScheduleEntries, CreateScheduleEntry and ReplaceScheduleEntry all render\n`schedules/entries/_entry.json.jbuilder` on top of the shared recording\npartial. The calendar partial does not render `recordings/_recording` at\nall \u2014 it writes its own keys \u2014 so relative to ScheduleEntry it drops\n`created_at`, `updated_at`, `title`, `inherits_status`,\n`description_attachments`, `description`, `bookmark_url`,\n`subscription_url`, `comments_url`, `join_url`, `boosts_count` and\n`boosts_url`, narrows `bucket` to id + name and `parent` to id + title, and\nadds `recurring`, which no other schedule-entry projection emits.\n\nEvery member here but `highlighted` is @required because the partial emits\nevery key unconditionally: there is no `if` in it. `highlighted` is the one\na server can lack (see it below).",
         "properties": {
           "id": {
             "type": "integer",
@@ -45376,6 +45578,10 @@
           "all_day": {
             "type": "boolean",
             "description": "Whether the entry occupies whole days rather than a time range.\nDiscriminates the two renderings of starts_at/ends_at below."
+          },
+          "highlighted": {
+            "type": "boolean",
+            "description": "Whether the entry is highlighted on its schedule. An occurrence reports\nits recurring entry's highlight: the report renders a copy of the entry's\nrecordable for each occurrence, as GetScheduleEntryOccurrence does.\n\nBC3 #14912 added it to the calendar partial. A server without that change\nomits the key, so it is optional rather than @required: a missing\n@required member fails a strict decoder on the whole response, which is\nhow this report became undecodable in Swift before (#635). Read an absent\nvalue as unknown, not as false."
           },
           "recurring": {
             "type": "boolean",
@@ -45416,6 +45622,9 @@
             "type": "integer",
             "description": "Comments on the entry \u2014 or, for an occurrence, on that occurrence.",
             "format": "int32"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/UpcomingAssignableParent"
           }
         },
         "required": [
@@ -45426,6 +45635,7 @@
           "creator",
           "ends_at",
           "id",
+          "parent",
           "participants",
           "recurring",
           "starts_at",
@@ -45658,6 +45868,33 @@
       },
       "UpdateCommentResponseContent": {
         "$ref": "#/components/schemas/Comment"
+      },
+      "UpdateDeviceRequestContent": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The device's name as the person would recognize it."
+          },
+          "token": {
+            "type": "string",
+            "description": "The push token APNs or FCM issued for this install.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true,
+              "bearer": true
+            }
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DevicePlatform",
+            "description": "Which push service `token` belongs to."
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The install's stable identifier, the key CreateDevice upserts on."
+          }
+        }
       },
       "UpdateDoorPayload": {
         "type": "object",
