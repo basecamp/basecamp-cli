@@ -69,6 +69,10 @@ func TestCatalogExcludesUnservedOperations(t *testing.T) {
 		// Internal: for Basecamp's own apps, with no stability promise.
 		"GetNavigationAssignments": true,
 		"GetNavigationPings":       true,
+		"CreateDevice":             true,
+		"GetDevice":                true,
+		"UpdateDevice":             true,
+		"DeleteDevice":             true,
 		// Replaced by the waiting recordings.move and recordings.copy.
 		"MoveRecording": true,
 		"CopyRecording": true,

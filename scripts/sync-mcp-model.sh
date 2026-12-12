@@ -38,6 +38,10 @@
 # GetNavigationAssignments and GetNavigationPings are the SDK's Internal
 # operations, for Basecamp's own apps: no stability promise, and a 404 for
 # any other client. The surface serves the stable reads of the same things.
+# CreateDevice, GetDevice, UpdateDevice and DeleteDevice are Internal too.
+# They register a phone or tablet for push with the token APNs or FCM issued
+# to the app on it, which nothing calling this surface holds, and all but the
+# delete answer with that token.
 #
 # Usage: scripts/sync-mcp-model.sh [path-to-basecamp-sdk-checkout]
 set -eu
@@ -82,6 +86,10 @@ POLICY_EXCLUDED_OPERATIONS = {
     "CreateDirectUpload",
     "GetNavigationAssignments",
     "GetNavigationPings",
+    "CreateDevice",
+    "GetDevice",
+    "UpdateDevice",
+    "DeleteDevice",
 }
 
 PATCHED_TAGS: dict[str, str] = {
@@ -156,7 +164,7 @@ cat > "$dest/PROVENANCE.json" <<JSON
   "ref": "$ref",
   "files": ["behavior-model.json", "openapi.json"],
   "synced_by": "scripts/sync-mcp-model.sh",
-  "patches": "binary-upload operations dropped because the toolkit refuses their non-JSON bodies (EXCLUDED_OPERATIONS) and, by policy (POLICY_EXCLUDED_OPERATIONS), the stream-ticket mint, the direct-upload staging call and the two Internal navigation reads; no tag patches applied (PATCHED_TAGS is empty — the export tags every operation) — see the sync script"
+  "patches": "binary-upload operations dropped because the toolkit refuses their non-JSON bodies (EXCLUDED_OPERATIONS) and, by policy (POLICY_EXCLUDED_OPERATIONS), the stream-ticket mint, the direct-upload staging call, the two Internal navigation reads and the four Internal push-device operations; no tag patches applied (PATCHED_TAGS is empty — the export tags every operation) — see the sync script"
 }
 JSON
 

@@ -3942,6 +3942,9 @@
       "$.title",
       "$.company_name"
     ],
+    "CreateDeviceInput": [
+      "$.token"
+    ],
     "CreatePersonRequest": [
       "$.name",
       "$.email_address",
@@ -3951,6 +3954,9 @@
     "CreateStreamTicketOutput": [
       "$.ticket",
       "$.url"
+    ],
+    "Device": [
+      "$.token"
     ],
     "MyAssignmentAssignee": [
       "$.name",
@@ -4001,6 +4007,9 @@
       "$.name",
       "$.avatar_url"
     ],
+    "UpdateDeviceInput": [
+      "$.token"
+    ],
     "UpdateMyProfileInput": [
       "$.name",
       "$.email_address",
@@ -4017,6 +4026,7 @@
     "PersonLocation",
     "PersonName",
     "PersonTitle",
+    "PushToken",
     "StreamTicket",
     "StreamTicketUrl"
   ]
