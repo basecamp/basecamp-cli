@@ -67,6 +67,19 @@ func TestTheConnectSkillKeepsEachRequestsStepsInsideTheCompactionCut(t *testing.
 		"the orchestrator's own replies point at the reply commands")
 	assert.Contains(t, body[:dispatch], "after a change it restarts",
 		"a setup change the owner asks for mid-run says the connector restarts to take it")
+	// Each mode's own rules for a request, which a compacted session in
+	// that mode still needs: with the queue, ack, and hold the id until the
+	// ack lands; with a monitor (an older CLI), no ack or check, and skip
+	// what a re-armed monitor replays.
+	for _, rule := range []string{
+		"With the queue, run `basecamp connect ack -P '<profile>' <event_id>`",
+		"until its ack succeeds",
+		"With a monitor, nothing is acked or checked",
+		"a re-armed monitor replays",
+		"with the queue, go on only if\n`pending <event_id>` still prints the request",
+	} {
+		assert.Contains(t, body[:end], rule, "a compaction keeps each mode's per-request rules")
+	}
 	assert.LessOrEqual(t, end, perRequestBudget,
 		"the per-request steps end at character %d of the skill's body; keep them within %d, moving setup and reference material after them",
 		end, perRequestBudget)
