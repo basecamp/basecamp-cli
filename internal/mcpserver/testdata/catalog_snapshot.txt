@@ -9,6 +9,7 @@ ACTIONS (RO = read-only):
 - create_project: Create a new project
 - get_home (RO): Get the current user's home screen: the projects on it (pinned first, then recently visited), their folders, and the order of everything at the root
 - get_project (RO): Get a single project by id
+- join_project: Join the current person to an all-access project
 - list_projects (RO, paginated): List projects (active by default; optionally archived/trashed)
 - list_projects_directory (RO, paginated): List the project directory: every project the current user can see in the account, including all-access projects they have not joined, alphabetical by name, 100 per page
 - list_recent_projects (RO): List the projects the current user has most recently visited, most recent visit first
@@ -52,13 +53,14 @@ ACTIONS (RO = read-only):
 - replace_todo: Replace a todo with a new complete representation
 - reposition_subtask: Move a subtask to a new position among its siblings
 - reposition_todo: Reposition a todo within its todolist, or move it into another list or the to-do set in the same project
-- reposition_todolist: Reposition a to-do list within its to-do set
-- reposition_todolist_group: Reposition a todolist group
+- reposition_todolist: Reposition a to-do list within its to-do set, or move it under another parent in the same project
+- reposition_todolist_group: Reposition a to-do list group within its list, or move it to another list in the same project with `parent_id`
 - uncomplete_subtask: Mark a subtask as not completed
 - uncomplete_todo: Mark a todo as incomplete
 - ungroup_todolist_group: Ungroup a to-do list group: move its to-dos into the list that holds it and trash the now-empty group (returns 204 No Content)
 - update_hill_chart_settings: Track or untrack todolists on a hill chart
 - update_subtask: Update a subtask
+- update_todolist_group: Set a to-do list group's color, and optionally its name, on the group's own route
 - update_todolist_or_group: Replace a todolist (or todolist group) with a new complete representation
 
 == basecamp_cards
@@ -68,6 +70,7 @@ Gateway tool: call with {"action": "...", "params": {...}}.
 Call {"action": "describe", "params": {"action": "NAME"}} for an action's full parameter schema.
 
 ACTIONS (RO = read-only):
+- assign_card: Assign a card to one person, replacing its assignees and notifying the new one
 - create_card: Create a card in a column
 - create_card_column: Create a column in a card table
 - create_card_step: Create a step on a card
@@ -131,6 +134,7 @@ ACTIONS (RO = read-only):
 - get_campfire (RO): Get a campfire by ID
 - get_campfire_line (RO): Get a campfire line by ID
 - get_chatbot (RO): Get a chatbot by ID
+- get_matching_ping_groups (RO): Find the group Pings that already hold everyone someone is about to ping, so they can pick one up instead of starting another
 - get_ping (RO): Get a Ping by its id, which is its bucket's id
 - list_campfire_lines (RO, paginated): List all lines (messages) in a campfire
 - list_campfire_uploads (RO, paginated): List uploaded files in a campfire
@@ -235,6 +239,7 @@ ACTIONS (RO = read-only):
 - list_assignable_people (RO): List people who can be assigned todos
 - list_people (RO, paginated): List all people visible to the current user
 - list_pingable_people (RO, paginated): List all account users who can be pinged
+- list_project_autocompletables (RO): List the people, and optionally the groups, who can be mentioned or assigned work on a project: the list behind Basecamp's mention and assignee pickers
 - list_project_people (RO, paginated): List all active people on a project
 - subscribe: Subscribe the current user to a recording
 - unsubscribe (destructive): Unsubscribe the current user from a recording
@@ -406,29 +411,40 @@ ACTIONS (RO = read-only):
 - delete_bubble_up (destructive): Remove the current user's bubble-up from a recording (returns 204 No Content)
 - deprioritize_assignment: Remove a recording from Up Next (returns 204 No Content)
 - destroy_gauge_needle (destructive): Destroy a gauge needle
+- disable_my_notifications: Turn the current user's notifications off until they turn them on again
+- enable_my_notifications: Turn the current user's notifications on
 - get_account (RO): Get the account for the current access token
 - get_bookmark (RO): Report whether the current user has bookmarked the recording
+- get_bubble_up (RO): Report whether the recording is bubbled up for the current user, and when a scheduled bubble-up will resurface it
 - get_bubble_ups (RO, paginated): Get the current user's current and scheduled bubble-ups (paginated, 50 per page)
 - get_gauge_needle (RO): Get a gauge needle by ID
 - get_my_assignments (RO): Get the current user's active assignments grouped into priorities and non_priorities
 - get_my_completed_assignments (RO): Get the current user's completed assignments
 - get_my_due_assignments (RO): Get the current user's assignments filtered by due date scope
 - get_my_note (RO): Get the authenticated user's note — a per-person notebook singleton at /my/notes.json
+- get_my_notification_settings (RO): Get the current user's notification settings: whether notifications are on, and how they are shown
 - get_my_notifications (RO): Get the current user's notifications (the "Hey!" menu in Basecamp 4)
 - list_gauge_needles (RO, paginated): List gauge needles for a project, ordered newest first
 - list_gauges (RO, paginated): List gauges across all projects the authenticated user has access to
+- list_my_assignings_by_project (RO, paginated): List the to-dos and cards the current user assigned to other people that aren't completed or overdue, grouped by project and list in the same shape and order as ListMyAssignmentsByProject
+- list_my_assignments_by_project (RO, paginated): List the current user's active assignments that aren't in Up Next, grouped as the My Tasks page groups them: by project, then by list
 - list_my_bookmarks (RO, paginated): List the current user's bookmarks, most recently bookmarked first (paginated)
+- list_my_completed_assignings (RO, paginated): List the completed to-dos, cards and steps the current user assigned to other people, most recently completed first (paginated)
+- list_my_completed_assignments (RO, paginated): List the current user's completed assignments, most recently completed first, a page at a time (paginated)
 - list_my_drafts (RO, paginated): List the current user's drafts across their active projects, most recently updated first (paginated, capped at 250 like /my/assignments)
+- list_my_overdue_assignings (RO, paginated): List the overdue to-dos, cards and steps the current user assigned to other people that aren't completed: oldest due date first, then by project name, with the assignments of one list together
 - mark_as_read: Mark specified items as read
 - mark_readable_read: Mark one readable read for the current user, by its `readable_sgid`
 - mark_readable_unread: Mark one readable unread for the current user, by its `readable_sgid`
 - prioritize_assignment: Add a recording to Up Next — the current user's ordered list of prioritized assignments (the priorities returned by GetMyAssignments)
 - remove_account_logo (destructive): Remove the account logo
 - reorder_up_next: Move an already-prioritized recording to a new 1-based position in Up Next (returns 204 No Content)
+- snooze_my_notifications: Snooze the current user's notifications for `duration` seconds
 - toggle_gauge: Enable or disable the gauge for a project
 - update_account_name: Rename the current account
 - update_gauge_needle: Update a gauge needle's description
 - update_my_note: Replace the note's content, recording a new revision server-side
+- update_my_notification_settings: Choose whether Pings come first among the current user's notifications
 
 == basecamp_recordings
 Recordings: the compact projection of one recording, resolved from the pointer an account event feed row carries; and moving or copying a recording into another container or project, waiting for Basecamp to finish and returning the new recording.
