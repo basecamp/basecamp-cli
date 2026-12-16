@@ -1,0 +1,149 @@
+package commands
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
+)
+
+func getRoute(path, body string) stubRoute {
+	return stubRoute{method: http.MethodGet, path: path, status: http.StatusOK, body: body}
+}
+
+// Two pages' worth as one body: project 1 and its list 10 come again, as they
+// do when Basecamp's page ends inside them.
+const assignmentProjectsBody = `[
+	{"id":1,"name":"Alpha","lists":[{"id":10,"type":"Todolist","title":"Launch","assignments":[{"id":100,"content":"Write copy","type":"Todo"}]}]},
+	{"id":1,"name":"Alpha","lists":[
+		{"id":10,"type":"Todolist","title":"Launch","assignments":[{"id":101,"content":"Ship it","type":"Todo"}]},
+		{"id":11,"type":"Kanban::Column","title":"Board: Doing","assignments":[{"id":102,"content":"Card","type":"Kanban::Card"}]}
+	]},
+	{"id":2,"name":"Beta","lists":[{"id":20,"type":"Todolist","title":"Chores","assignments":[{"id":200,"content":"Sweep","type":"Todo","due_on":"2026-12-20"}]}]}
+]`
+
+type assignmentProjectsEnvelope struct {
+	Data    []basecamp.MyAssignmentProject `json:"data"`
+	Summary string                         `json:"summary"`
+}
+
+func TestAssignmentsByProjectMergesWhatAPageBoundarySplit(t *testing.T) {
+	app, transport, out := setupPersonalFeedApp(t, getRoute("/99999/my/assignments/buckets.json", assignmentProjectsBody))
+
+	require.NoError(t, executeRecordingCommand(NewAssignmentsCmd(), app, "by-project"))
+
+	assert.Equal(t, "/99999/my/assignments/buckets.json", transport.last(t).Path)
+
+	var envelope assignmentProjectsEnvelope
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+	require.Len(t, envelope.Data, 2)
+	alpha := envelope.Data[0]
+	assert.Equal(t, int64(1), alpha.ID)
+	require.Len(t, alpha.Lists, 2)
+	assert.Equal(t, int64(10), alpha.Lists[0].ID)
+	require.Len(t, alpha.Lists[0].Assignments, 2)
+	assert.Equal(t, int64(100), alpha.Lists[0].Assignments[0].ID)
+	assert.Equal(t, int64(101), alpha.Lists[0].Assignments[1].ID)
+	assert.Equal(t, int64(11), alpha.Lists[1].ID)
+	assert.Equal(t, int64(2), envelope.Data[1].ID)
+	assert.Equal(t, "4 assignment(s) in 2 project(s)", envelope.Summary)
+}
+
+func TestAssignmentsGivenReadsByProject(t *testing.T) {
+	app, transport, out := setupPersonalFeedApp(t, getRoute("/99999/my/assignings/buckets.json", assignmentProjectsBody))
+
+	require.NoError(t, executeRecordingCommand(NewAssignmentsCmd(), app, "given"))
+
+	assert.Equal(t, "/99999/my/assignings/buckets.json", transport.last(t).Path)
+	var envelope assignmentProjectsEnvelope
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+	assert.Equal(t, "4 assignment(s) given to others in 2 project(s)", envelope.Summary)
+}
+
+func TestAssignmentsGivenOverdueAndCompleted(t *testing.T) {
+	for _, tc := range []struct {
+		flag, path, summary string
+	}{
+		{"--overdue", "/99999/my/assignings/overdue.json", "2 overdue assignment(s) given to others"},
+		{"--completed", "/99999/my/assignings/completed.json", "2 completed assignment(s) given to others"},
+	} {
+		t.Run(tc.flag, func(t *testing.T) {
+			app, transport, out := setupPersonalFeedApp(t, getRoute(tc.path, `[{"id":1,"content":"One"},{"id":2,"content":"Two"}]`))
+
+			require.NoError(t, executeRecordingCommand(NewAssignmentsCmd(), app, "given", tc.flag))
+
+			assert.Equal(t, tc.path, transport.last(t).Path)
+			var envelope struct {
+				Data    []basecamp.MyAssignment `json:"data"`
+				Summary string                  `json:"summary"`
+			}
+			require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+			assert.Len(t, envelope.Data, 2)
+			assert.Equal(t, tc.summary, envelope.Summary)
+		})
+	}
+}
+
+func TestAssignmentsGivenCompletedReadsOnePage(t *testing.T) {
+	app, transport, _ := setupPersonalFeedApp(t, getRoute("/99999/my/assignings/completed.json", `[{"id":1}]`))
+
+	require.NoError(t, executeRecordingCommand(NewAssignmentsCmd(), app, "given", "--completed", "--page", "3"))
+
+	call := transport.last(t)
+	assert.Equal(t, "page=3", call.Query)
+	assert.Len(t, transport.recorded(), 1)
+}
+
+func TestAssignmentsGivenRefusesConflictingFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"given", "--overdue", "--completed"},
+		{"given", "--page", "2"},
+		{"given", "--overdue", "--page", "2"},
+		{"given", "--completed", "--page=-1"},
+		{"given", "--limit=-1"},
+		{"by-project", "--limit=-1"},
+		{"completed", "--limit=-1"},
+	} {
+		t.Run(args[len(args)-1], func(t *testing.T) {
+			app, transport, _ := setupPersonalFeedApp(t)
+
+			err := executeRecordingCommand(NewAssignmentsCmd(), app, args...)
+			requireBookmarksUsageError(t, err)
+			assert.Empty(t, transport.recorded())
+		})
+	}
+}
+
+// With --limit, completed reads the paged list, which stops at the limit;
+// without one it keeps the single-request read.
+func TestAssignmentsCompletedLimitReadsThePagedList(t *testing.T) {
+	app, transport, out := setupPersonalFeedApp(t, getRoute("/99999/my/assignments/completed.json", `[{"id":1},{"id":2},{"id":3}]`))
+
+	require.NoError(t, executeRecordingCommand(NewAssignmentsCmd(), app, "completed", "--limit", "2"))
+
+	assert.Equal(t, "/99999/my/assignments/completed.json", transport.last(t).Path)
+	var envelope struct {
+		Data    []basecamp.MyAssignment `json:"data"`
+		Summary string                  `json:"summary"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+	assert.Len(t, envelope.Data, 2)
+	assert.Equal(t, "2 completed assignment(s) (truncated)", envelope.Summary)
+}
+
+func TestMergeAssignmentProjectsLeavesTheInputAlone(t *testing.T) {
+	entries := []basecamp.MyAssignmentProject{
+		{ID: 1, Lists: []basecamp.MyAssignmentProjectList{{ID: 10, Assignments: []basecamp.MyAssignment{{ID: 100}}}}},
+		{ID: 1, Lists: []basecamp.MyAssignmentProjectList{{ID: 10, Assignments: []basecamp.MyAssignment{{ID: 101}}}}},
+	}
+
+	merged := mergeAssignmentProjects(entries)
+
+	require.Len(t, merged, 1)
+	assert.Len(t, merged[0].Lists[0].Assignments, 2)
+	assert.Len(t, entries[0].Lists[0].Assignments, 1)
+}

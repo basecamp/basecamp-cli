@@ -26,24 +26,85 @@ func NewBubbleUpCmd() *cobra.Command {
 Bubble-up is private to you and points at a single recording (a to-do, message,
 document, card, and so on), addressed by its id or by pasting its Basecamp URL.
 
+  basecamp bubble-up show 42
   basecamp bubble-up add 42
   basecamp bubble-up add 42 --at tomorrow
   basecamp bubble-up remove 42`,
 		Annotations: map[string]string{
 			"agent_notes": "Account-wide and personal — no --in <project> needed.\n" +
 				"add/remove are idempotent. add takes --at to schedule; bc3 requires a\n" +
-				"value, so add sends \"now\" when --at is omitted. There is no status\n" +
-				"read (per-recording GET is an unrenderable API gap); the full\n" +
+				"value, so add sends \"now\" when --at is omitted. show reads one\n" +
+				"recording's status (bubbled, and bubble_up_at when scheduled); the full\n" +
 				"current-and-scheduled list is basecamp notifications bubbleups.",
 		},
 	}
 
 	cmd.AddCommand(
+		newBubbleUpShowCmd(),
 		newBubbleUpAddCmd(),
 		newBubbleUpRemoveCmd(),
 	)
 
 	return cmd
+}
+
+func newBubbleUpShowCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "show <id|url>",
+		Short: "Show whether a recording is bubbled up",
+		Long: `Show whether a recording is bubbled up in your readings, and when a
+scheduled bubble-up will resurface it.
+
+"bubbled" is true while the recording sits in your bubble-ups now. A scheduled
+one is not bubbled yet: "bubble_up_at" says when it will be. A recording you
+can't see is not found.
+
+  basecamp bubble-up show 42
+  basecamp bubble-up show https://3.basecamp.com/1234567/buckets/89/todos/42`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			app := appctx.FromContext(cmd.Context())
+
+			recordingID, err := bubbleUpRecordingID(args[0])
+			if err != nil {
+				return err
+			}
+			if err := ensureAccount(cmd, app); err != nil {
+				return err
+			}
+
+			status, err := app.Account().BubbleUps().Get(cmd.Context(), recordingID)
+			if err != nil {
+				return convertSDKError(err)
+			}
+
+			summary := fmt.Sprintf("Recording %d is not bubbled up", recordingID)
+			switch {
+			case status.Bubbled:
+				summary = fmt.Sprintf("Recording %d is bubbled up", recordingID)
+			case status.BubbleUpAt != nil:
+				summary = fmt.Sprintf("Recording %d bubbles up at %s", recordingID, status.BubbleUpAt.Format(time.RFC3339))
+			}
+
+			breadcrumb := output.Breadcrumb{
+				Action:      "add",
+				Cmd:         fmt.Sprintf("basecamp bubble-up add %d", recordingID),
+				Description: "Bubble it up",
+			}
+			if status.Bubbled || status.BubbleUpAt != nil {
+				breadcrumb = output.Breadcrumb{
+					Action:      "remove",
+					Cmd:         fmt.Sprintf("basecamp bubble-up remove %d", recordingID),
+					Description: "Pop this bubble-up",
+				}
+			}
+
+			return app.OK(map[string]any{"id": recordingID, "bubbled": status.Bubbled, "bubble_up_at": status.BubbleUpAt},
+				output.WithSummary(summary),
+				output.WithBreadcrumbs(breadcrumb),
+			)
+		},
+	}
 }
 
 func newBubbleUpAddCmd() *cobra.Command {

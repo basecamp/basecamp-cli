@@ -31,6 +31,20 @@ setup_file() {
   assert_json_value '.ok' 'true'
 }
 
+@test "todolistgroups color sets and clears a group's color" {
+  local id_file="$BATS_FILE_TMPDIR/group_id"
+  [[ -f "$id_file" ]] || mark_unverifiable "No group created in prior test"
+  local gid
+  gid=$(<"$id_file")
+
+  run_smoke basecamp todolistgroups color "$gid" blue --json
+  assert_success
+  assert_json_value '.data.color' 'blue'
+
+  run_smoke basecamp todolistgroups color "$gid" none --json
+  assert_success
+}
+
 @test "todolistgroups position moves a group" {
   local id_file="$BATS_FILE_TMPDIR/group_id"
   [[ -f "$id_file" ]] || mark_unverifiable "No group created in prior test"

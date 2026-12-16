@@ -78,3 +78,10 @@ setup_file() {
   assert_json_value '.ok' 'true'
   assert_json_not_null '.data[0].id'
 }
+
+@test "projects join on a project you are on reports already joined" {
+  ensure_project || return 0
+  run_smoke basecamp projects join "$QA_PROJECT" --json
+  assert_success
+  assert_json_value '.data.already_joined' 'true'
+}
