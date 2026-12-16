@@ -2561,36 +2561,6 @@
         ]
       }
     },
-    "ListMyAssigningsByProject": {
-      "readonly": true,
-      "pagination": {
-        "style": "link"
-      },
-      "retry": {
-        "max": 3,
-        "base_delay_ms": 1000,
-        "backoff": "exponential",
-        "retry_on": [
-          429,
-          503
-        ]
-      }
-    },
-    "ListMyAssignmentsByProject": {
-      "readonly": true,
-      "pagination": {
-        "style": "link"
-      },
-      "retry": {
-        "max": 3,
-        "base_delay_ms": 1000,
-        "backoff": "exponential",
-        "retry_on": [
-          429,
-          503
-        ]
-      }
-    },
     "ListMyBookmarks": {
       "readonly": true,
       "pagination": {
@@ -2644,22 +2614,6 @@
       "pagination": {
         "style": "link",
         "maxPageSize": 50
-      },
-      "retry": {
-        "max": 3,
-        "base_delay_ms": 1000,
-        "backoff": "exponential",
-        "retry_on": [
-          429,
-          503
-        ]
-      }
-    },
-    "ListMyOverdueAssignings": {
-      "readonly": true,
-      "pagination": {
-        "style": "link",
-        "maxPageSize": 128
       },
       "retry": {
         "max": 3,
