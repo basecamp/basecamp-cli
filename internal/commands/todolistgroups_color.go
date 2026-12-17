@@ -45,6 +45,7 @@ Only the color changes: the group's name and description are left alone.
 			if err != nil {
 				return err
 			}
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -75,11 +76,11 @@ Only the color changes: the group's name and description are left alone.
 
 			return app.OK(group,
 				output.WithSummary(summary),
-				output.WithBreadcrumbs(output.Breadcrumb{
+				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, output.Breadcrumb{
 					Action:      "show",
 					Cmd:         fmt.Sprintf("basecamp todolistgroups show %d", groupID),
 					Description: "View the group",
-				}),
+				})...),
 			)
 		},
 	}

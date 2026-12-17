@@ -328,6 +328,7 @@ func newAssignmentsCompletedCmd() *cobra.Command {
 			if err := validateAssignmentsLimit(limit); err != nil {
 				return err
 			}
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -345,7 +346,7 @@ func newAssignmentsCompletedCmd() *cobra.Command {
 				if err != nil {
 					return convertSDKError(err)
 				}
-				return assignmentListOK(app, result, "completed assignment(s)", current)
+				return assignmentListOK(app, scope, result, "completed assignment(s)", current)
 			}
 
 			items, err := app.Account().MyAssignments().Completed(cmd.Context())
@@ -355,7 +356,7 @@ func newAssignmentsCompletedCmd() *cobra.Command {
 
 			return app.OK(items,
 				output.WithSummary(fmt.Sprintf("%d completed assignment(s)", len(items))),
-				output.WithBreadcrumbs(current),
+				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, current)...),
 			)
 		},
 	}

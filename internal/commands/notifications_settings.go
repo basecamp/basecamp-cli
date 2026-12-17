@@ -39,6 +39,7 @@ above your other notifications.
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
+			scope := newFollowUpScope(app)
 
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
@@ -55,7 +56,7 @@ above your other notifications.
 				return convertSDKError(err)
 			}
 
-			return notificationSettingsOK(app, settings)
+			return notificationSettingsOK(app, scope, settings)
 		},
 	}
 
@@ -78,6 +79,7 @@ notifications each turned off it is off_de_facto. Repeating it is harmless.
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
+			scope := newFollowUpScope(app)
 
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
@@ -88,7 +90,7 @@ notifications each turned off it is off_de_facto. Repeating it is harmless.
 				return convertSDKError(err)
 			}
 
-			return notificationSettingsOK(app, settings)
+			return notificationSettingsOK(app, scope, settings)
 		},
 	}
 }
@@ -105,6 +107,7 @@ harmless.
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
+			scope := newFollowUpScope(app)
 
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
@@ -115,7 +118,7 @@ harmless.
 				return convertSDKError(err)
 			}
 
-			return notificationSettingsOK(app, settings)
+			return notificationSettingsOK(app, scope, settings)
 		},
 	}
 }
@@ -136,6 +139,7 @@ restarts it. To end one early, use 'basecamp notifications on'.
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
+			scope := newFollowUpScope(app)
 
 			seconds, err := snoozeSeconds(args[0])
 			if err != nil {
@@ -150,7 +154,7 @@ restarts it. To end one early, use 'basecamp notifications on'.
 				return convertSDKError(err)
 			}
 
-			return notificationSettingsOK(app, settings)
+			return notificationSettingsOK(app, scope, settings)
 		},
 	}
 }
@@ -181,7 +185,7 @@ func snoozeSeconds(arg string) (int32, error) {
 	return int32(seconds), nil
 }
 
-func notificationSettingsOK(app *appctx.App, settings *basecamp.NotificationSettings) error {
+func notificationSettingsOK(app *appctx.App, scope followUpScope, settings *basecamp.NotificationSettings) error {
 	summary := "Notifications are " + notificationStateLabel(settings.State)
 	if settings.RefreshAt != nil {
 		summary += " until " + settings.RefreshAt.Format(time.RFC3339)
@@ -205,7 +209,7 @@ func notificationSettingsOK(app *appctx.App, settings *basecamp.NotificationSett
 
 	return app.OK(settings,
 		output.WithSummary(summary),
-		output.WithBreadcrumbs(breadcrumb),
+		output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, breadcrumb)...),
 	)
 }
 

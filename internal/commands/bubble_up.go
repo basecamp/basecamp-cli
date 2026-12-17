@@ -65,7 +65,8 @@ can't see is not found.
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 
-			recordingID, err := bubbleUpRecordingID(args[0])
+			scope := newFollowUpScope(app)
+			recordingID, err := bubbleUpRecordingID(app, args[0])
 			if err != nil {
 				return err
 			}
@@ -101,7 +102,7 @@ can't see is not found.
 
 			return app.OK(map[string]any{"id": recordingID, "bubbled": status.Bubbled, "bubble_up_at": status.BubbleUpAt},
 				output.WithSummary(summary),
-				output.WithBreadcrumbs(breadcrumb),
+				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, breadcrumb)...),
 			)
 		},
 	}
@@ -129,7 +130,8 @@ succeeds.
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 
-			recordingID, err := bubbleUpRecordingID(args[0])
+			scope := newFollowUpScope(app)
+			recordingID, err := bubbleUpRecordingID(app, args[0])
 			if err != nil {
 				return err
 			}
@@ -164,7 +166,7 @@ succeeds.
 
 			return app.OK(map[string]any{"id": recordingID, "at": when},
 				output.WithSummary(summary),
-				output.WithBreadcrumbs(
+				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID,
 					output.Breadcrumb{
 						Action:      "remove",
 						Cmd:         fmt.Sprintf("basecamp bubble-up remove %d", recordingID),
@@ -175,7 +177,7 @@ succeeds.
 						Cmd:         fmt.Sprintf("basecamp show %d", recordingID),
 						Description: "View the recording",
 					},
-				),
+				)...),
 			)
 		},
 	}
@@ -199,7 +201,8 @@ run without checking first.
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 
-			recordingID, err := bubbleUpRecordingID(args[0])
+			scope := newFollowUpScope(app)
+			recordingID, err := bubbleUpRecordingID(app, args[0])
 			if err != nil {
 				return err
 			}
@@ -213,13 +216,13 @@ run without checking first.
 
 			return app.OK(map[string]any{"id": recordingID, "bubbled_up": false},
 				output.WithSummary(fmt.Sprintf("Popped bubble-up on recording %d", recordingID)),
-				output.WithBreadcrumbs(
+				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID,
 					output.Breadcrumb{
 						Action:      "add",
 						Cmd:         fmt.Sprintf("basecamp bubble-up add %d", recordingID),
 						Description: "Bubble it up again",
 					},
-				),
+				)...),
 			)
 		},
 	}
@@ -227,8 +230,9 @@ run without checking first.
 
 // bubbleUpRecordingID resolves the <id|url> positional every bubble-up verb
 // takes. With no way to browse bubble-uppable recordings from this group, a
-// pasted URL is the natural way to name one.
-func bubbleUpRecordingID(arg string) (int64, error) {
+// pasted URL is the natural way to name one, and its account is the one acted
+// in: adopted when none is configured, refused when it differs.
+func bubbleUpRecordingID(app *appctx.App, arg string) (int64, error) {
 	idStr, err := extractID(arg)
 	if err != nil {
 		return 0, err
@@ -239,6 +243,9 @@ func bubbleUpRecordingID(arg string) (int64, error) {
 			fmt.Sprintf("%q is not a recording id or Basecamp URL", arg),
 			"Pass a numeric recording id, or paste the recording's Basecamp URL",
 		)
+	}
+	if err := adoptURLAccount(app, arg); err != nil {
+		return 0, err
 	}
 	return id, nil
 }

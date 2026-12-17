@@ -147,3 +147,27 @@ func TestMergeAssignmentProjectsLeavesTheInputAlone(t *testing.T) {
 	assert.Len(t, merged[0].Lists[0].Assignments, 2)
 	assert.Len(t, entries[0].Lists[0].Assignments, 1)
 }
+
+// A card listed only because one of its steps is assigned brings the step as
+// its child: the display rows carry the step itself, after the card, naming
+// it, so --ids-only and the styled output reach what was assigned.
+func TestAssignmentProjectRowsIncludeTheAssignedSteps(t *testing.T) {
+	items := []basecamp.MyAssignment{
+		{ID: 102, Content: "Card", Type: "card", Children: []basecamp.MyAssignment{
+			{ID: 103, Content: "Step one", Type: "step", DueOn: "2026-12-16"},
+		}},
+		{ID: 104, Content: "To-do", Type: "todo"},
+	}
+
+	rows := appendAssignmentProjectRows(nil, "Alpha", "Board: Doing", "", items)
+
+	require.Len(t, rows, 3)
+	assert.Equal(t, int64(102), rows[0]["id"])
+	assert.Equal(t, "", rows[0]["parent"])
+	assert.Equal(t, int64(103), rows[1]["id"])
+	assert.Equal(t, "Card", rows[1]["parent"])
+	assert.Equal(t, "Alpha", rows[1]["project"])
+	assert.Equal(t, "Board: Doing", rows[1]["list"])
+	assert.Equal(t, "2026-12-16", rows[1]["due_on"])
+	assert.Equal(t, int64(104), rows[2]["id"])
+}

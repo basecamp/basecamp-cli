@@ -32,6 +32,7 @@ card table column).
 			if err := validateAssignmentsLimit(limit); err != nil {
 				return err
 			}
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -41,7 +42,7 @@ card table column).
 				return convertSDKError(err)
 			}
 
-			return assignmentProjectsOK(app, result, "assignment(s)",
+			return assignmentProjectsOK(app, scope, result, "assignment(s)",
 				output.Breadcrumb{
 					Action:      "up-next",
 					Cmd:         "basecamp assignments",
@@ -92,6 +93,7 @@ project, then by list. --overdue lists the overdue ones, oldest due date first;
 			if err := validateAssignmentsLimit(limit); err != nil {
 				return err
 			}
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -108,19 +110,19 @@ project, then by list. --overdue lists the overdue ones, oldest due date first;
 				if err != nil {
 					return convertSDKError(err)
 				}
-				return assignmentListOK(app, result, "overdue assignment(s) given to others", current)
+				return assignmentListOK(app, scope, result, "overdue assignment(s) given to others", current)
 			case completed:
 				result, err := assignments.CompletedAssignings(cmd.Context(), &basecamp.MyCompletedAssigningsOptions{Limit: limit, Page: page})
 				if err != nil {
 					return convertSDKError(err)
 				}
-				return assignmentListOK(app, result, "completed assignment(s) given to others", current)
+				return assignmentListOK(app, scope, result, "completed assignment(s) given to others", current)
 			default:
 				result, err := assignments.AssigningsByProject(cmd.Context(), &basecamp.MyAssignmentListOptions{Limit: limit})
 				if err != nil {
 					return convertSDKError(err)
 				}
-				return assignmentProjectsOK(app, result, "assignment(s) given to others",
+				return assignmentProjectsOK(app, scope, result, "assignment(s) given to others",
 					output.Breadcrumb{
 						Action:      "overdue",
 						Cmd:         "basecamp assignments given --overdue",
@@ -149,22 +151,18 @@ func validateAssignmentsLimit(limit int) error {
 // assignmentProjectsOK answers a by-project read. Basecamp cuts its pages by
 // assignments, so a project, or a list within one, can come again at the start
 // of the next page: the entries are merged by ID before they are shown.
-func assignmentProjectsOK(app *appctx.App, result *basecamp.MyAssignmentProjectsResult, label string, breadcrumbs ...output.Breadcrumb) error {
+//
+// A to-do or card can be listed only because one of its steps is assigned, and
+// the steps come as its children, so each child is a row of its own after its
+// parent, naming it: --ids-only and the styled output then carry the steps
+// themselves. The JSON keeps Basecamp's nesting.
+func assignmentProjectsOK(app *appctx.App, scope followUpScope, result *basecamp.MyAssignmentProjectsResult, label string, breadcrumbs ...output.Breadcrumb) error {
 	projects := mergeAssignmentProjects(result.Projects)
 
 	rows := make([]map[string]any, 0)
 	for _, project := range projects {
 		for _, list := range project.Lists {
-			for _, item := range list.Assignments {
-				rows = append(rows, map[string]any{
-					"id":      item.ID,
-					"content": item.Content,
-					"type":    item.Type,
-					"project": project.Name,
-					"list":    list.Title,
-					"due_on":  item.DueOn,
-				})
-			}
+			rows = appendAssignmentProjectRows(rows, project.Name, list.Title, "", list.Assignments)
 		}
 	}
 
@@ -176,11 +174,27 @@ func assignmentProjectsOK(app *appctx.App, result *basecamp.MyAssignmentProjects
 	return app.OK(projects,
 		output.WithDisplayData(rows),
 		output.WithSummary(summary),
-		output.WithBreadcrumbs(breadcrumbs...),
+		output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, breadcrumbs...)...),
 	)
 }
 
-func assignmentListOK(app *appctx.App, result *basecamp.MyAssignmentListResult, label string, breadcrumbs ...output.Breadcrumb) error {
+func appendAssignmentProjectRows(rows []map[string]any, project, list, parent string, items []basecamp.MyAssignment) []map[string]any {
+	for _, item := range items {
+		rows = append(rows, map[string]any{
+			"id":      item.ID,
+			"content": item.Content,
+			"type":    item.Type,
+			"project": project,
+			"list":    list,
+			"parent":  parent,
+			"due_on":  item.DueOn,
+		})
+		rows = appendAssignmentProjectRows(rows, project, list, item.Content, item.Children)
+	}
+	return rows
+}
+
+func assignmentListOK(app *appctx.App, scope followUpScope, result *basecamp.MyAssignmentListResult, label string, breadcrumbs ...output.Breadcrumb) error {
 	summary := fmt.Sprintf("%d %s", len(result.Assignments), label)
 	if result.Meta.Truncated {
 		summary += " (truncated)"
@@ -188,7 +202,7 @@ func assignmentListOK(app *appctx.App, result *basecamp.MyAssignmentListResult, 
 
 	return app.OK(result.Assignments,
 		output.WithSummary(summary),
-		output.WithBreadcrumbs(breadcrumbs...),
+		output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, breadcrumbs...)...),
 	)
 }
 

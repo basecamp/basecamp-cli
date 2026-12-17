@@ -31,6 +31,7 @@ People are names, email addresses or person IDs among the people you can ping
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -79,7 +80,7 @@ People are names, email addresses or person IDs among the people you can ping
 
 			return app.OK(result,
 				output.WithSummary(summary),
-				output.WithBreadcrumbs(breadcrumbs...),
+				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, breadcrumbs...)...),
 			)
 		},
 	}

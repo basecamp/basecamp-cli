@@ -36,6 +36,7 @@ couldn't join it is not found.
 				return missingArg(cmd, "--to")
 			}
 
+			scope := newFollowUpScope(app)
 			cardIDStr, err := extractID(args[0])
 			if err != nil {
 				return err
@@ -43,6 +44,11 @@ couldn't join it is not found.
 			cardID, err := strconv.ParseInt(cardIDStr, 10, 64)
 			if err != nil || cardID <= 0 {
 				return output.ErrUsage("Invalid card ID")
+			}
+			// A card URL's account governs the write: adopted when none is
+			// configured, refused when it differs, before anyone is resolved.
+			if err := adoptURLAccount(app, args[0]); err != nil {
+				return err
 			}
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
@@ -71,11 +77,11 @@ couldn't join it is not found.
 
 			return app.OK(card,
 				output.WithSummary(summary),
-				output.WithBreadcrumbs(output.Breadcrumb{
+				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, output.Breadcrumb{
 					Action:      "show",
 					Cmd:         fmt.Sprintf("basecamp cards show %d", cardID),
 					Description: "View the card",
-				}),
+				})...),
 			)
 		},
 	}

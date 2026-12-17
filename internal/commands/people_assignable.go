@@ -44,17 +44,16 @@ someone among them. --no-agents leaves out agents, --no-clients clients.
 			if app == nil {
 				return fmt.Errorf("app not initialized")
 			}
-			if projectID == "" {
-				projectID = app.Flags.Project
+			project, err := requireProject(cmd, projectID)
+			if err != nil {
+				return err
 			}
-			if projectID == "" {
-				return output.ErrUsage("--project (or --in) is required")
-			}
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
 
-			resolvedProjectID, _, err := app.Names.ResolveProject(cmd.Context(), projectID)
+			resolvedProjectID, _, err := app.Names.ResolveProject(cmd.Context(), project)
 			if err != nil {
 				return err
 			}
@@ -84,11 +83,11 @@ someone among them. --no-agents leaves out agents, --no-clients clients.
 
 			return app.OK(choices,
 				output.WithSummary(fmt.Sprintf("%d %s on the project", len(choices), label)),
-				output.WithBreadcrumbs(output.Breadcrumb{
+				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, output.Breadcrumb{
 					Action:      "assign",
 					Cmd:         fmt.Sprintf("basecamp assign <id> --to <person> --project %d", bucketID),
 					Description: "Assign a to-do to one of them",
-				}),
+				})...),
 			)
 		},
 	}
