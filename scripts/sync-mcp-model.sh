@@ -38,6 +38,20 @@
 # GetNavigationAssignments and GetNavigationPings are the SDK's Internal
 # operations, for Basecamp's own apps: no stability promise, and a 404 for
 # any other client. The surface serves the stable reads of the same things.
+# CreateDevice, GetDevice, UpdateDevice and DeleteDevice are Internal too.
+# They register a phone or tablet for push with the token APNs or FCM issued
+# to the app on it, which nothing calling this surface holds, and all but the
+# delete answer with that token.
+# CreateReply is Internal as well: the reply Basecamp's apps send from a push
+# notification, with no stability promise. The surface's comment and chat
+# writes make the same things through stable operations.
+# ListMyAssigningsByProject, ListMyAssignmentsByProject and
+# ListMyOverdueAssignings page by an opaque cursor that only their Link
+# header's URL carries. The surface's page parameter is a number and the
+# dispatcher reads only a numeric page back into next_page, so a caller could
+# never reach their second page. The model marks them "link" like the numbered
+# listings, so nothing here can tell them apart; they stay CLI affairs
+# (basecamp assignments by-project, assignments given --overdue) until it can.
 #
 # Usage: scripts/sync-mcp-model.sh [path-to-basecamp-sdk-checkout]
 set -eu
@@ -82,6 +96,14 @@ POLICY_EXCLUDED_OPERATIONS = {
     "CreateDirectUpload",
     "GetNavigationAssignments",
     "GetNavigationPings",
+    "CreateDevice",
+    "GetDevice",
+    "UpdateDevice",
+    "DeleteDevice",
+    "CreateReply",
+    "ListMyAssigningsByProject",
+    "ListMyAssignmentsByProject",
+    "ListMyOverdueAssignings",
 }
 
 PATCHED_TAGS: dict[str, str] = {
@@ -156,7 +178,7 @@ cat > "$dest/PROVENANCE.json" <<JSON
   "ref": "$ref",
   "files": ["behavior-model.json", "openapi.json"],
   "synced_by": "scripts/sync-mcp-model.sh",
-  "patches": "binary-upload operations dropped because the toolkit refuses their non-JSON bodies (EXCLUDED_OPERATIONS) and, by policy (POLICY_EXCLUDED_OPERATIONS), the stream-ticket mint, the direct-upload staging call and the two Internal navigation reads; no tag patches applied (PATCHED_TAGS is empty — the export tags every operation) — see the sync script"
+  "patches": "binary-upload operations dropped because the toolkit refuses their non-JSON bodies (EXCLUDED_OPERATIONS) and, by policy (POLICY_EXCLUDED_OPERATIONS), the stream-ticket mint, the direct-upload staging call, the two Internal navigation reads, the four Internal push-device operations, the Internal notification reply and the three listings paged by an opaque cursor; no tag patches applied (PATCHED_TAGS is empty — the export tags every operation) — see the sync script"
 }
 JSON
 
