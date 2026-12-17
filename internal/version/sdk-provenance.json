@@ -1,9 +1,9 @@
 {
   "sdk": {
     "module": "github.com/basecamp/basecamp-sdk/go",
-    "version": "v0.56.1",
-    "revision": "6a1636d2b362",
-    "updated_at": "2026-12-17T02:52:12Z"
+    "version": "v0.57.0",
+    "revision": "d65b3843df05",
+    "updated_at": "2026-12-17T08:28:23Z"
   },
   "api": {
     "repo": "basecamp/bc3",
