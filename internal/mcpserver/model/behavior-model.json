@@ -3203,7 +3203,11 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true
+        "clearsOmitted": true,
+        "explicitClears": [
+          "title",
+          "content"
+        ]
       },
       "retry": {
         "max": 3,
@@ -3224,6 +3228,11 @@
           "participant_ids",
           "url",
           "highlighted"
+        ],
+        "explicitClears": [
+          "summary",
+          "description",
+          "all_day"
         ]
       },
       "retry": {
@@ -3243,7 +3252,17 @@
         "clearsOmitted": true,
         "preservedOnOmission": [
           "repetition_schedule_attributes"
-        ]
+        ],
+        "explicitClears": [
+          "description",
+          "assignee_ids",
+          "completion_subscriber_ids",
+          "due_on",
+          "starts_on"
+        ],
+        "explicitClearDefaults": {
+          "due_on": "starts_on"
+        }
       },
       "retry": {
         "max": 3,
@@ -4028,6 +4047,9 @@
         "clearsOmitted": true,
         "preservedOnOmission": [
           "track_todolist"
+        ],
+        "explicitClears": [
+          "description"
         ]
       },
       "retry": {

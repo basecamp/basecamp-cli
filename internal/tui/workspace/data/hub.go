@@ -1084,9 +1084,11 @@ func (h *Hub) UpdateTodo(ctx context.Context, accountID string, projectID, todoI
 	return err
 }
 
-// ClearTodoDueOn clears the due date on a todo. A todo's PUT replaces the
-// whole todo, so this goes through the SDK's merge-safe Edit, which reads the
-// todo and sends it back with only the due date cleared.
+// ClearTodoDueOn clears the due date on a todo through the SDK's merge-safe
+// Edit, which reads the todo and sends it back with the dates cleared and
+// everything else as it was. The SDK sends each cleared date as "", never by
+// leaving it out, so the clear holds whether Basecamp's PUT replaces the todo
+// or keeps what the body omits (bc3#15113).
 func (h *Hub) ClearTodoDueOn(ctx context.Context, accountID string, projectID, todoID int64) error {
 	client := h.multi.ClientFor(accountID)
 	if client == nil {

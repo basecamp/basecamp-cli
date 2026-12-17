@@ -1738,7 +1738,7 @@ func TestTodosUpdateLocalImageErrors(t *testing.T) {
 		"upload failure inside the Edit closure must abort before the PUT, got: %v", transport.requests)
 }
 
-func TestTodosUpdateNoDueOmitsField(t *testing.T) {
+func TestTodosUpdateNoDueSendsExplicitClears(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -1751,15 +1751,23 @@ func TestTodosUpdateNoDueOmitsField(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, exists := body["due_on"]
-	assert.False(t, exists, "due_on must be omitted to clear")
+	assertExplicitClear(t, body, "due_on")
 
 	// Other fields preserved from existing todo
 	assert.Equal(t, "Test todo", body["content"])
 	assert.Equal(t, "Existing desc", body["description"])
-	// starts_on is also omitted when clearing due (Basecamp enforces starts <= due)
-	_, startsExists := body["starts_on"]
-	assert.False(t, startsExists, "starts_on must also be omitted when clearing due")
+	// starts_on is cleared with due (Basecamp enforces starts <= due)
+	assertExplicitClear(t, body, "starts_on")
+}
+
+// assertExplicitClear holds a cleared field to an explicit "" on the wire.
+// Omission no longer clears: Basecamp keeps what a todo PUT leaves out
+// (bc3#15113), so a clear the body only implies would leave the field set.
+func assertExplicitClear(t *testing.T, body map[string]any, field string) {
+	t.Helper()
+	value, sent := body[field]
+	require.True(t, sent, "%s must be sent as \"\" to clear, not left out", field)
+	assert.Equal(t, "", value, "%s must be sent as \"\" to clear", field)
 }
 
 func TestTodosUpdateNoDescriptionSendsEmpty(t *testing.T) {
@@ -1784,7 +1792,7 @@ func TestTodosUpdateNoDescriptionSendsEmpty(t *testing.T) {
 	assert.Equal(t, "2026-03-25", body["starts_on"])
 }
 
-func TestTodosUpdateNoStartsOnOmitsField(t *testing.T) {
+func TestTodosUpdateNoStartsOnSendsExplicitClear(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -1797,8 +1805,7 @@ func TestTodosUpdateNoStartsOnOmitsField(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, exists := body["starts_on"]
-	assert.False(t, exists, "starts_on must be omitted to clear")
+	assertExplicitClear(t, body, "starts_on")
 
 	// Other fields preserved
 	assert.Equal(t, "2026-04-01", body["due_on"])
@@ -1818,8 +1825,8 @@ func TestTodosUpdateEmptyDueClearsField(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, exists := body["due_on"]
-	assert.False(t, exists, "due_on must be omitted when --due is empty")
+	assertExplicitClear(t, body, "due_on")
+	assertExplicitClear(t, body, "starts_on")
 }
 
 func TestTodosUpdateEmptyStartsOnClearsField(t *testing.T) {
@@ -1835,8 +1842,8 @@ func TestTodosUpdateEmptyStartsOnClearsField(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, exists := body["starts_on"]
-	assert.False(t, exists, "starts_on must be omitted when --starts-on is empty")
+	assertExplicitClear(t, body, "starts_on")
+	assert.Equal(t, "2026-04-01", body["due_on"], "the due date is kept")
 }
 
 func TestTodosUpdateEmptyDescriptionSendsEmpty(t *testing.T) {
@@ -1915,8 +1922,8 @@ func TestTodosUpdateClearWithSetCombined(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, exists := body["due_on"]
-	assert.False(t, exists, "due_on must be omitted to clear")
+	assertExplicitClear(t, body, "due_on")
+	assertExplicitClear(t, body, "starts_on")
 
 	assert.Equal(t, "New title", body["content"])
 	// Other fields preserved (except starts_on, cleared alongside due)
