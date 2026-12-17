@@ -78,7 +78,10 @@ People are names, email addresses or person IDs among the people you can ping
 				})
 			}
 
+			// The matches are the listing: --ids-only and --count read them,
+			// not the wrapper, which carries no id and always counts as one.
 			return app.OK(result,
+				output.WithDisplayData(result.Matches),
 				output.WithSummary(summary),
 				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, breadcrumbs...)...),
 			)

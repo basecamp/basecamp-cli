@@ -1,12 +1,16 @@
 package commands
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
 const pingGroupMatchesPath = "/99999/my/sidebar/circles/group_matches.json"
@@ -78,4 +82,28 @@ func TestPingsGroupsNeedsTwoPeople(t *testing.T) {
 	}
 
 	require.Error(t, executeRecordingCommand(NewPingsCmd(), app, "groups", "Jane"))
+}
+
+// --ids-only prints the matches' IDs and --count counts them, none included.
+func TestPingsGroupsIDsAndCountReadTheMatches(t *testing.T) {
+	for _, tc := range []struct {
+		format  output.Format
+		matches string
+		want    string
+	}{
+		{output.FormatIDs, pingJSON(501, 701, "Design crew", true) + "," + pingJSON(502, 702, "Launch", true), "501\n502\n"},
+		{output.FormatCount, pingJSON(501, 701, "Design crew", true) + "," + pingJSON(502, 702, "Launch", true), "2\n"},
+		{output.FormatCount, "", "0\n"},
+		{output.FormatIDs, "", ""},
+	} {
+		t.Run(fmt.Sprintf("%v %q", tc.format, tc.want), func(t *testing.T) {
+			app, _, _ := setupPersonalFeedApp(t, pingGroupsRoutes(`{"forkable":false,"matches":[`+tc.matches+`]}`)...)
+			out := &bytes.Buffer{}
+			app.Output = output.New(output.Options{Format: tc.format, Writer: out})
+
+			require.NoError(t, executeRecordingCommand(NewPingsCmd(), app, "groups", "Jane", "John"))
+
+			assert.Equal(t, tc.want, out.String())
+		})
+	}
 }
