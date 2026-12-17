@@ -78,7 +78,7 @@ Only the color changes: the group's name and description are left alone.
 				output.WithSummary(summary),
 				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, output.Breadcrumb{
 					Action:      "show",
-					Cmd:         fmt.Sprintf("basecamp todolistgroups show %d", groupID),
+					Cmd:         fmt.Sprintf("basecamp todolistgroups show %d --in %d", groupID, current.Bucket.ID),
 					Description: "View the group",
 				})...),
 			)

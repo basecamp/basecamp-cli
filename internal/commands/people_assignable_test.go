@@ -1,12 +1,15 @@
 package commands
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
 const projectAutocompletablesPath = "/99999/autocompletables/buckets/123/people.json"
@@ -15,7 +18,7 @@ func assignableRoutes() []stubRoute {
 	return []stubRoute{
 		projectsRoute(),
 		getRoute("/99999/projects/123.json", `{"id":123,"name":"Test Project"}`),
-		getRoute(projectAutocompletablesPath, `[{"id":1002,"name":"Jane Smith","type":"person"},{"id":7,"name":"Designers","type":"group"}]`),
+		getRoute(projectAutocompletablesPath, `[{"value":1002,"name":"Jane Smith","type":"person"},{"value":"1002,1003","name":"Designers (2)","type":"group"}]`),
 	}
 }
 
@@ -63,4 +66,16 @@ func TestPeopleAssignableNeedsAProject(t *testing.T) {
 	err := executeRecordingCommand(NewPeopleCmd(), app, "assignable")
 	requireBookmarksUsageError(t, err)
 	assert.Empty(t, transport.recorded())
+}
+
+// The picker names a person by value, not id: --ids-only prints the people's
+// IDs from it, and a group, whose value lists its members, prints nothing.
+func TestPeopleAssignableIDsOnlyPrintsThePeople(t *testing.T) {
+	app, _, _ := setupPersonalFeedApp(t, assignableRoutes()...)
+	out := &bytes.Buffer{}
+	app.Output = output.New(output.Options{Format: output.FormatIDs, Writer: out})
+
+	require.NoError(t, executeRecordingCommand(NewPeopleCmd(), app, "assignable", "--in", "123", "--groups"))
+
+	assert.Equal(t, "1002\n", out.String())
 }

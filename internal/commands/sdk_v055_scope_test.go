@@ -87,6 +87,8 @@ func TestNewCommandsFollowUpsKeepTheScope(t *testing.T) {
 		require.NoError(t, executeCommand(NewTodolistgroupsCmd(), app, "color", "456", "blue"))
 
 		requireScopedFollowUps(t, buf.Bytes(), " --profile staging")
+		// todolistgroups show needs the project the group is in.
+		assert.Contains(t, buf.String(), "basecamp todolistgroups show 456 --in 777 --profile staging")
 	})
 }
 

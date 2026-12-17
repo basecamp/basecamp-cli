@@ -2,7 +2,10 @@ package commands
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -170,4 +173,42 @@ func TestAssignmentProjectRowsIncludeTheAssignedSteps(t *testing.T) {
 	assert.Equal(t, "Board: Doing", rows[1]["list"])
 	assert.Equal(t, "2026-12-16", rows[1]["due_on"])
 	assert.Equal(t, int64(104), rows[2]["id"])
+}
+
+// --limit caps projects once a page boundary's repeats are merged: Alpha comes
+// twice in the list, and a limit of one keeps all of Alpha.
+func TestAssignmentsByProjectLimitsMergedProjects(t *testing.T) {
+	for _, tc := range []struct {
+		limit, projects, assignments int
+		summary                      string
+	}{
+		{1, 1, 3, "3 assignment(s) in 1 project(s) (truncated)"},
+		{2, 2, 4, "4 assignment(s) in 2 project(s)"},
+	} {
+		for _, args := range [][]string{{"by-project"}, {"given"}} {
+			path := "/99999/my/assignments/buckets.json"
+			if args[0] == "given" {
+				path = "/99999/my/assignings/buckets.json"
+			}
+			label := "assignment(s)"
+			if args[0] == "given" {
+				label = "assignment(s) given to others"
+			}
+			t.Run(fmt.Sprintf("%s --limit %d", args[0], tc.limit), func(t *testing.T) {
+				app, _, out := setupPersonalFeedApp(t, getRoute(path, assignmentProjectsBody))
+
+				require.NoError(t, executeRecordingCommand(NewAssignmentsCmd(), app, append(args, "--limit", strconv.Itoa(tc.limit))...))
+
+				var envelope assignmentProjectsEnvelope
+				require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+				require.Len(t, envelope.Data, tc.projects)
+				n := 0
+				for _, list := range envelope.Data[0].Lists {
+					n += len(list.Assignments)
+				}
+				assert.Equal(t, 3, n, "Alpha keeps every assignment")
+				assert.Equal(t, strings.Replace(tc.summary, "assignment(s)", label, 1), envelope.Summary)
+			})
+		}
+	}
 }

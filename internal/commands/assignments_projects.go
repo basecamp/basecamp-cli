@@ -37,12 +37,14 @@ card table column).
 				return err
 			}
 
-			result, err := app.Account().MyAssignments().AssignmentsByProject(cmd.Context(), &basecamp.MyAssignmentListOptions{Limit: limit})
+			// The whole list is read: a page can end inside a project, so the
+			// cap applies to projects once they are merged.
+			result, err := app.Account().MyAssignments().AssignmentsByProject(cmd.Context(), nil)
 			if err != nil {
 				return convertSDKError(err)
 			}
 
-			return assignmentProjectsOK(app, scope, result, "assignment(s)",
+			return assignmentProjectsOK(app, scope, result, limit, "assignment(s)",
 				output.Breadcrumb{
 					Action:      "up-next",
 					Cmd:         "basecamp assignments",
@@ -118,11 +120,11 @@ project, then by list. --overdue lists the overdue ones, oldest due date first;
 				}
 				return assignmentListOK(app, scope, result, "completed assignment(s) given to others", current)
 			default:
-				result, err := assignments.AssigningsByProject(cmd.Context(), &basecamp.MyAssignmentListOptions{Limit: limit})
+				result, err := assignments.AssigningsByProject(cmd.Context(), nil)
 				if err != nil {
 					return convertSDKError(err)
 				}
-				return assignmentProjectsOK(app, scope, result, "assignment(s) given to others",
+				return assignmentProjectsOK(app, scope, result, limit, "assignment(s) given to others",
 					output.Breadcrumb{
 						Action:      "overdue",
 						Cmd:         "basecamp assignments given --overdue",
@@ -150,14 +152,21 @@ func validateAssignmentsLimit(limit int) error {
 
 // assignmentProjectsOK answers a by-project read. Basecamp cuts its pages by
 // assignments, so a project, or a list within one, can come again at the start
-// of the next page: the entries are merged by ID before they are shown.
+// of the next page: the entries are merged by ID before they are shown, and
+// limit (zero for all) caps the merged projects, so a project the cap keeps
+// keeps all of its assignments.
 //
 // A to-do or card can be listed only because one of its steps is assigned, and
 // the steps come as its children, so each child is a row of its own after its
 // parent, naming it: --ids-only and the styled output then carry the steps
 // themselves. The JSON keeps Basecamp's nesting.
-func assignmentProjectsOK(app *appctx.App, scope followUpScope, result *basecamp.MyAssignmentProjectsResult, label string, breadcrumbs ...output.Breadcrumb) error {
+func assignmentProjectsOK(app *appctx.App, scope followUpScope, result *basecamp.MyAssignmentProjectsResult, limit int, label string, breadcrumbs ...output.Breadcrumb) error {
 	projects := mergeAssignmentProjects(result.Projects)
+	truncated := result.Meta.Truncated
+	if limit > 0 && len(projects) > limit {
+		projects = projects[:limit]
+		truncated = true
+	}
 
 	rows := make([]map[string]any, 0)
 	for _, project := range projects {
@@ -167,7 +176,7 @@ func assignmentProjectsOK(app *appctx.App, scope followUpScope, result *basecamp
 	}
 
 	summary := fmt.Sprintf("%d %s in %d project(s)", len(rows), label, len(projects))
-	if result.Meta.Truncated {
+	if truncated {
 		summary += " (truncated)"
 	}
 
