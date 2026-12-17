@@ -264,8 +264,9 @@ func TestFilesUpdateDocumentEmptyTitleClearsWhilePreservingContent(t *testing.T)
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, hasTitle := body["title"]
-	assert.False(t, hasTitle)
+	title, hasTitle := body["title"]
+	require.True(t, hasTitle, "the title is cleared by sending it as \"\", not by leaving it out")
+	assert.Equal(t, "", title)
 	assert.Equal(t, "<div>Existing body</div>", body["content"])
 }
 
@@ -284,12 +285,14 @@ func TestFilesUpdateDocumentEmptyContentClearsWhilePreservingTitle(t *testing.T)
 	require.NoError(t, err)
 
 	assert.Equal(t, "Existing title", body["title"])
-	_, hasContent := body["content"]
-	assert.False(t, hasContent)
+	content, hasContent := body["content"]
+	require.True(t, hasContent, "the content is cleared by sending it as \"\", not by leaving it out")
+	assert.Equal(t, "", content)
 }
 
-// A Replace that omits both fields is rejected by the SDK and by BC3, so the
-// CLI fails fast as a usage error — before any request is spent.
+// Clearing both fields would empty the whole document; the CLI refuses that
+// by policy (the server would accept it) and fails fast as a usage error,
+// before any request is spent.
 func TestFilesUpdateDocumentRejectsClearingBothFields(t *testing.T) {
 	transport := &mockFilesUpdateTransport{}
 	app := showTestApp(t, transport)
