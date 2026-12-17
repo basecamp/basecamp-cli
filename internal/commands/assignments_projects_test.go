@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
+
+	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
 func getRoute(path, body string) stubRoute {
@@ -166,9 +169,9 @@ func TestAssignmentProjectRowsIncludeTheAssignedSteps(t *testing.T) {
 
 	require.Len(t, rows, 3)
 	assert.Equal(t, int64(102), rows[0]["id"])
-	assert.Equal(t, "", rows[0]["parent"])
+	assert.Equal(t, "", rows[0]["parent_content"])
 	assert.Equal(t, int64(103), rows[1]["id"])
-	assert.Equal(t, "Card", rows[1]["parent"])
+	assert.Equal(t, "Card", rows[1]["parent_content"])
 	assert.Equal(t, "Alpha", rows[1]["project"])
 	assert.Equal(t, "Board: Doing", rows[1]["list"])
 	assert.Equal(t, "2026-12-16", rows[1]["due_on"])
@@ -210,5 +213,29 @@ func TestAssignmentsByProjectLimitsMergedProjects(t *testing.T) {
 				assert.Equal(t, strings.Replace(tc.summary, "assignment(s)", label, 1), envelope.Summary)
 			})
 		}
+	}
+}
+
+// The rendered tables carry each step and the item it belongs to.
+func TestAssignmentsByProjectRendersStepsWithTheirParent(t *testing.T) {
+	const body = `[{"id":1,"name":"Alpha","lists":[{"id":11,"type":"Kanban::Column","title":"Doing","assignments":[
+		{"id":102,"content":"Plan the launch","type":"card","children":[{"id":103,"content":"Book the venue","type":"step"}]}
+	]}]}]`
+	for _, format := range []output.Format{output.FormatStyled, output.FormatMarkdown} {
+		t.Run(fmt.Sprint(format), func(t *testing.T) {
+			app, _, _ := setupPersonalFeedApp(t, getRoute("/99999/my/assignments/buckets.json", body))
+			out := &bytes.Buffer{}
+			app.Output = output.New(output.Options{Format: format, Writer: out})
+
+			require.NoError(t, executeRecordingCommand(NewAssignmentsCmd(), app, "by-project"))
+
+			var stepLine string
+			for _, line := range strings.Split(out.String(), "\n") {
+				if strings.Contains(line, "Book the venue") {
+					stepLine = line
+				}
+			}
+			assert.Contains(t, stepLine, "Plan the launch", out.String())
+		})
 	}
 }

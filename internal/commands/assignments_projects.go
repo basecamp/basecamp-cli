@@ -190,13 +190,13 @@ func assignmentProjectsOK(app *appctx.App, scope followUpScope, result *basecamp
 func appendAssignmentProjectRows(rows []map[string]any, project, list, parent string, items []basecamp.MyAssignment) []map[string]any {
 	for _, item := range items {
 		rows = append(rows, map[string]any{
-			"id":      item.ID,
-			"content": item.Content,
-			"type":    item.Type,
-			"project": project,
-			"list":    list,
-			"parent":  parent,
-			"due_on":  item.DueOn,
+			"id":             item.ID,
+			"content":        item.Content,
+			"type":           item.Type,
+			"project":        project,
+			"list":           list,
+			"parent_content": parent,
+			"due_on":         item.DueOn,
 		})
 		rows = appendAssignmentProjectRows(rows, project, list, item.Content, item.Children)
 	}
