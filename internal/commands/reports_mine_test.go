@@ -24,7 +24,7 @@ func TestReportsScheduleMineReadsTheCallersOwnSchedule(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls = append(calls, r.URL.Path+"?"+r.URL.RawQuery)
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{"schedule_entries": [{"id": 7, "summary": "Standup", "starts_at": "2026-12-02T09:00:00Z", "ends_at": "2026-12-02T09:15:00Z"}], "recurring_schedule_entry_occurrences": [], "assignables": []}`))
+				_, _ = w.Write([]byte(`{"schedule_entries": [{"id": 7, "summary": "Standup", "starts_at": "2026-12-02T09:00:00Z", "ends_at": "2026-12-02T09:15:00Z", "highlighted": true, "parent": {"id": 70, "title": "Celebrations"}}], "recurring_schedule_entry_occurrences": [], "assignables": []}`))
 			}))
 			t.Cleanup(server.Close)
 			app, buf := newRequestLevelApp(t, server.URL)
@@ -39,14 +39,23 @@ func TestReportsScheduleMineReadsTheCallersOwnSchedule(t *testing.T) {
 				Summary string `json:"summary"`
 				Data    struct {
 					ScheduleEntries []struct {
-						ID int64 `json:"id"`
+						ID          int64 `json:"id"`
+						Highlighted bool  `json:"highlighted"`
+						Parent      struct {
+							ID    int64  `json:"id"`
+							Title string `json:"title"`
+						} `json:"parent"`
 					} `json:"schedule_entries"`
 				} `json:"data"`
 			}
 			require.NoError(t, json.Unmarshal(buf.Bytes(), &env), buf.String())
 			assert.Equal(t, "1 upcoming items (1 entries)", env.Summary)
 			require.Len(t, env.Data.ScheduleEntries, 1)
-			assert.Equal(t, int64(7), env.Data.ScheduleEntries[0].ID)
+			entry := env.Data.ScheduleEntries[0]
+			assert.Equal(t, int64(7), entry.ID)
+			assert.True(t, entry.Highlighted)
+			assert.Equal(t, int64(70), entry.Parent.ID)
+			assert.Equal(t, "Celebrations", entry.Parent.Title)
 		})
 	}
 }

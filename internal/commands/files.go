@@ -1940,7 +1940,7 @@ For documents, updating only --title or only --content preserves the untouched f
 You can pass either an item ID or a Basecamp URL:
   basecamp files update 789 --title "new title" --in my-project
   basecamp files update 789 --content "new content" --in my-project`,
-		Annotations: map[string]string{"agent_notes": "Document updates preserve untouched title/content by fetching current state first because BC3 rebuilds documents from permitted params on PUT; explicit clears via --title \"\"/--content \"\" work because the SDK strips empty strings to absent fields, which the controller then nulls. Upload/vault updates do not clear by omission, so empty-valued flags are rejected CLI-side."},
+		Annotations: map[string]string{"agent_notes": "Document updates preserve untouched title/content by fetching current state first because BC3 rebuilds documents from permitted params on PUT; explicit clears via --title \"\"/--content \"\" are sent as an explicit \"\" through a whole-document replace, never by omission, so they hold whether BC3 rebuilds the document or keeps what a body leaves out. Upload/vault updates do not clear by omission, so empty-valued flags are rejected CLI-side."},
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Extract ID and project from URL if provided
@@ -2199,16 +2199,19 @@ func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingD
 	// merges server state itself, so a single-field update preserves the other
 	// field without a CLI-side fetch. The one instruction it cannot carry is an
 	// explicit clear — its empty string means "leave the field alone" — so
-	// --title "" / --content "" route to Documents().Replace, whose omitted
-	// fields the server nulls, with the surviving field carried over verbatim.
-	// The wire-shape assertion in
-	// TestFilesUpdateDocumentEmptyTitleClearsWhilePreservingContent pins this.
+	// --title "" / --content "" route to Documents().Replace, with the cleared
+	// field sent as an explicit "" and the surviving field carried over
+	// verbatim. Never clear by omission: BC3 keeps what a document PUT leaves
+	// out once updates are partial (bc3#15113). The wire-shape assertions in
+	// TestFilesUpdateDocumentEmptyTitleClearsWhilePreservingContent and
+	// TestFilesUpdateDocumentEmptyContentClearsWhilePreservingTitle pin this.
 	clearTitle := setTitle && title == ""
 	clearContent := setContent && content == ""
 
-	// Omission is the SDK-sanctioned clear spelling, but a Replace that omits
-	// BOTH fields is rejected (locally by the SDK, and by BC3, which requires
-	// the wrapping document object) — so fail fast with a usable message.
+	// Clearing both is CLI policy, not a server limit: the SDK and BC3 accept
+	// title and content both sent as "", which empties the whole document
+	// (it reads back "Untitled" with no body). Refuse it rather than erase a
+	// document on one command; clearing one field at a time still works.
 	if clearTitle && clearContent {
 		return nil, output.ErrUsage("Cannot clear both --title and --content at once; clear one at a time or provide a new value")
 	}
@@ -2242,7 +2245,7 @@ func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingD
 		}
 	}
 
-	req := &basecamp.ReplaceDocumentRequest{}
+	req := &basecamp.ReplaceDocumentRequest{Title: basecamp.Ptr(""), Content: basecamp.Ptr("")}
 	if !clearTitle {
 		effective := existingDoc.Title
 		if setTitle {

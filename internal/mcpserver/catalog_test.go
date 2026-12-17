@@ -69,6 +69,15 @@ func TestCatalogExcludesUnservedOperations(t *testing.T) {
 		// Internal: for Basecamp's own apps, with no stability promise.
 		"GetNavigationAssignments": true,
 		"GetNavigationPings":       true,
+		"CreateDevice":             true,
+		"GetDevice":                true,
+		"UpdateDevice":             true,
+		"DeleteDevice":             true,
+		"CreateReply":              true,
+		// Paged by an opaque Link cursor the integer page can't carry.
+		"ListMyAssigningsByProject":  true,
+		"ListMyAssignmentsByProject": true,
+		"ListMyOverdueAssignings":    true,
 		// Replaced by the waiting recordings.move and recordings.copy.
 		"MoveRecording": true,
 		"CopyRecording": true,
@@ -84,7 +93,7 @@ func TestCatalogExcludesUnservedOperations(t *testing.T) {
 			assert.False(t, excluded[op.ID], "operation %q should be excluded from the vendored model", op.ID)
 		}
 	}
-	assert.Equal(t, 305, model, "served model operation count")
+	assert.Equal(t, 318, model, "served model operation count")
 	assert.Equal(t, 3, composite, "served composite operation count")
 }
 
@@ -225,7 +234,7 @@ func TestCatalogPaginatedActionsTakePage(t *testing.T) {
 			assert.Equal(t, 1, pages, "operation %q must declare exactly one page query parameter", op.ID)
 		}
 	}
-	assert.Equal(t, 65, link, "Link-style paginated operation count")
+	assert.Equal(t, 67, link, "Link-style paginated operation count")
 }
 
 // TestCatalogCursorPaginatedActionsTakeNoPage pins the other half. A
