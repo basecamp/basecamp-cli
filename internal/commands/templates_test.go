@@ -259,6 +259,48 @@ func TestTemplatesConstructSendsStartDateUnderProjectEnvelope(t *testing.T) {
 	assert.Equal(t, "basecamp templates construction 2085958507 598194962", envelope.Breadcrumbs[0].Cmd)
 }
 
+func TestTemplatesConstructSendsEndDateUnderProjectEnvelope(t *testing.T) {
+	app, transport := setupRecordingTestApp(t,
+		stubRoute{
+			method: http.MethodPost,
+			path:   "/99999/templates/2085958507/project_constructions.json",
+			status: http.StatusCreated,
+			body:   `{"id":598194964,"status":"pending","url":"https://example.test/constructions/598194964.json"}`,
+		},
+	)
+	captureTemplateOutput(app)
+
+	err := executeRecordingCommand(NewTemplatesCmd(), app,
+		"construct", "2085958507", "--name", "Marketing Campaign", "--end-date", "2026-11-20")
+	require.NoError(t, err)
+
+	requests := transport.recorded()
+	require.Len(t, requests, 1)
+	assert.JSONEq(t, `{"project":{"name":"Marketing Campaign","end_date":"2026-11-20"}}`, requests[0].Body)
+}
+
+func TestTemplatesConstructRejectsMalformedEndDateBeforeAnyRequest(t *testing.T) {
+	app, transport := setupRecordingTestApp(t)
+	captureTemplateOutput(app)
+
+	err := executeRecordingCommand(NewTemplatesCmd(), app, "construct", "2085958507", "--name", "Marketing Campaign", "--end-date", "someday")
+	outErr := requireUsageErr(t, err)
+	assert.Contains(t, outErr.Message, "Invalid end date")
+	assert.Empty(t, transport.recorded())
+}
+
+func TestTemplatesConstructRejectsEndDateWithStartDate(t *testing.T) {
+	app, transport := setupRecordingTestApp(t)
+	captureTemplateOutput(app)
+
+	err := executeRecordingCommand(NewTemplatesCmd(), app,
+		"construct", "2085958507", "--name", "Marketing Campaign", "--end-date", "2026-11-20", "--start-date", "2026-09-01")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "end-date")
+	assert.Contains(t, err.Error(), "start-date")
+	assert.Empty(t, transport.recorded())
+}
+
 func TestTemplatesConstructOmitsStartDateWhenUnset(t *testing.T) {
 	app, transport := setupRecordingTestApp(t,
 		stubRoute{
