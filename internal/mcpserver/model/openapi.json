@@ -3892,7 +3892,7 @@
     },
     "/{accountId}/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}.json": {
       "put": {
-        "description": "Set a to-do list group's color, and optionally its name, on the group's own route.\n\nThe server sets the color from every request, so one without `color` clears it.\nThat makes `color` required here: send the group's current color to keep it, or\n\"\" to clear it.\n\nSending only `color` leaves the name and description alone. Sending `name` too\nerases the group's description, which this route can't carry. To rename a group\nand keep its description, use the merge-safe update of the to-do lists service,\nwhich takes a group's ID and never touches its color.",
+        "description": "Set a to-do list group's color, and optionally its name, on the group's own route.\n\nThe server sets the color from every request, so one without `color` clears it.\nThat makes `color` required here: send the group's current color to keep it, or\n\"\" to clear it.\n\nSending only `color` leaves the name and description alone. Sending `name` too\nerases the group's description, which this route can't carry. To rename a group\nand keep its description, use the update of the to-do lists service, which\ntakes a group's ID and never touches its color.",
         "operationId": "UpdateTodolistGroup",
         "requestBody": {
           "content": {
@@ -9350,7 +9350,7 @@
         }
       },
       "put": {
-        "description": "Replace a cloud file with a new complete representation.\nBC3 builds a brand-new CloudFile from the permitted params and swaps the\nrecordable wholesale, so the request body is the full writable state:\nomitting `title` clears it (and the cloud file then reads back as\n\"Untitled\"), and omitting `description` clears it. `url` and `service` carry\npresence/format validations, so they are required here rather than\nclearable \u2014 a request without them is a 422, not a silent wipe.\nUpdating a drafted cloud file also publishes it.\nSubscribers are the exception to omission-clears: a drafted cloud file keeps\nits current subscribers when the request addresses neither `subscriptions`\nnor `notify`. The creator is always on the list.\nThe legacy bucket-scoped path PUT /buckets/{bucketId}/cloud_files/{id}.json\nis also accepted by BC3; this flat spelling is the documented one.",
+        "description": "Update a cloud file.\nBasecamp keeps every field the request leaves out (bc3#15113): an omitted\n`title` or `description` is unchanged, and \"\" clears it (a cloud file with\na blank title reads back as \"Untitled\"). A body naming none of the file's\nown fields is refused with a 400, since an update also publishes,\nuntrashes and unarchives the file.\n`url` and `service` are required by this operation.\nUpdating a drafted cloud file also publishes it.\nA drafted cloud file keeps its current subscribers when the request\naddresses neither `subscriptions` nor `notify`. The creator is always on\nthe list.\nThe legacy bucket-scoped path PUT /buckets/{bucketId}/cloud_files/{id}.json\nis also accepted by BC3; this flat spelling is the documented one.",
         "operationId": "UpdateCloudFile",
         "requestBody": {
           "content": {
@@ -9460,10 +9460,6 @@
             429,
             503
           ]
-        },
-        "x-basecamp-write-semantics": {
-          "mode": "replace",
-          "clearsOmitted": true
         }
       }
     },
@@ -10487,7 +10483,7 @@
         }
       },
       "put": {
-        "description": "Replace a document with a new complete representation.\nThe request body is the document's full writable state: any writable field\nomitted from the request is cleared server-side. Omitting content clears it;\nomitting title clears it too, and the document then reads back as\n\"Untitled\" (Document#title falls back when blank).\nNeither field is required. BC3 builds a brand-new Document from the\npermitted params and swaps the recordable wholesale, and neither attribute\ncarries a presence validation \u2014 so an omission is a 200 that clears, not a\n422. What BC3 does require is the wrapping document object, which Rails\nsynthesizes from a flat body, so a request naming neither field is a 400.\nPublishing a draft (status: \"active\") is not modeled: the SDK sends only\ntitle and content, and BC3 rejects a status-only update for the same\nreason it 400s an empty body.\nSubscribers are the one exception to omission-clears. A drafted document\nkeeps its current subscribers when the request addresses neither\nsubscriptions nor notify, so a full-representation PUT that mentions\nneither is safe on a draft.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current document and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+        "description": "Replace a document with a new complete representation.\nBasecamp keeps every field a document update leaves out (bc3#15113): an\nomitted field is unchanged, and \"\" clears it (a blank title reads back as\n\"Untitled\", since Document#title falls back when blank). The SDK's replace\nsends an unset title or content as \"\" (explicitClears), so it still replaces\nthe document's writable state. Neither field is required; a request that\nsets neither is sent as it is.\nThe SDK's update sends only the fields its caller set, in this one PUT.\nPublishing a draft (status: \"active\") is not modeled.\nA drafted document keeps its current subscribers when the request addresses\nneither subscriptions nor notify.",
         "operationId": "ReplaceDocument",
         "requestBody": {
           "content": {
@@ -10599,7 +10595,6 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true,
           "explicitClears": [
             "title",
             "content"
@@ -11755,7 +11750,7 @@
         }
       },
       "put": {
-        "description": "Replace a Google document with a new complete representation.\nBC3 builds a brand-new GoogleDocument from the permitted params and swaps\nthe recordable wholesale, so the request body is the full writable state:\nomitting `title` clears it (and the document then reads back as \"Untitled\"),\nand omitting `description` clears it. `url` and `document_type` are required\nhere \u2014 `document_type` because an absent or unrecognized value is a 422, and\n`url` because it carries a presence validation.\nSubscribers are the exception to omission-clears: a drafted document keeps\nits current subscribers when the request addresses neither `subscriptions`\nnor `notify`. The creator is always on the list.\nThe legacy bucket-scoped path\nPUT /buckets/{bucketId}/google_documents/{id}.json is also accepted by BC3;\nthis flat spelling is the documented one.",
+        "description": "Update a Google document.\nBasecamp keeps every field the request leaves out (bc3#15113): an omitted\n`title` or `description` is unchanged, and \"\" clears it (a blank title\nreads back as \"Untitled\"). `url` and `document_type` are required by this\noperation; an unrecognized `document_type` is a 422.\nA drafted document keeps its current subscribers when the request\naddresses neither `subscriptions` nor `notify`. The creator is always on\nthe list.\nThe legacy bucket-scoped path\nPUT /buckets/{bucketId}/google_documents/{id}.json is also accepted by BC3;\nthis flat spelling is the documented one.",
         "operationId": "UpdateGoogleDocument",
         "requestBody": {
           "content": {
@@ -11865,10 +11860,6 @@
             429,
             503
           ]
-        },
-        "x-basecamp-write-semantics": {
-          "mode": "replace",
-          "clearsOmitted": true
         }
       }
     },
@@ -26325,7 +26316,7 @@
         }
       },
       "put": {
-        "description": "Replace a schedule entry with a new complete representation.\nThe request body is the entry's full writable state: a writable field\nomitted from the request is cleared server-side, because BC3 builds a\nbrand-new Schedule::Entry from the permitted params and swaps the recordable\nwholesale.\nThree writable fields are carved out of that swap and preserved when the\nrequest does not address them \u2014 participant_ids, url and highlighted, as\ndeclared by preservedOnOmission. Each is a field a caller could not safely\nresend from a read-back, which is why the guard is server-side: the response\ncarries participants (objects, not ids) and join_url (the entry's own url\nkey is its Basecamp API URL, a different value under a colliding name).\nAddressing one applies it normally, so participant_ids: [] clears the\nparticipants, url: \"\" clears the join link and highlighted: false removes\nthe highlight.\nstarts_at and ends_at are required: Schedule::Entry validates their presence\nand Recording validates the associated recordable on update, so omitting\neither is a 422 rather than a clear. summary carries no validation \u2014 omit it\nand the entry reads back as \"Untitled\" (Schedule::Entry#summary falls back\nwhen blank).\nRecurring entries are unreachable here. ensure_non_recurring_event redirects\nboth show and update to the entry's occurrence, so this operation serves\nnon-recurring entries only; read a recurring entry through\nGetScheduleEntryOccurrence.\ntime_zone_name, recurs_until and recurrence_schedule are not modeled. The\nlast two are nil on a non-recurring entry, the only kind this route\nserves, and BC3 keeps a stored time_zone_name when the request omits it\n(`Schedules::EntriesController::PRESERVED_ON_OMISSION`).\nSubscribers follow the same carve-out logic one level up. A drafted entry\nkeeps its current subscribers when the request addresses neither\nsubscriptions, notify, nor the participant parameters.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current entry and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+        "description": "Replace a schedule entry with a new complete representation.\nBasecamp keeps every field an entry update leaves out (bc3#15113): an\nomitted field is unchanged, and \"\", [] or false clears it. The SDK's replace\nsends an unset summary or description as \"\" and an unset all_day as false\n(explicitClears), so it still replaces those; participant_ids, url and\nhighlighted stay off the wire unless set, and are then kept, as they always\nwere. starts_at and ends_at are required on replace. A change that moves the\nwindow so that it ends before it starts is a 422.\nOn write, url is the entry's join link; on read the entry's url is its own\nBasecamp API URL, and the join link is join_url. Participants read back as\npeople, not ids.\nThe SDK's updateEntry sends only the fields its caller set, in this one PUT.\nRecurring entries are unreachable here. ensure_non_recurring_event redirects\nboth show and update to the entry's occurrence, so this operation serves\nnon-recurring entries only; read a recurring entry through\nGetScheduleEntryOccurrence.\ntime_zone_name, recurs_until and recurrence_schedule are not modeled. The\nlast two are nil on a non-recurring entry, the only kind this route\nserves, and BC3 keeps a stored time_zone_name when the request omits it.\nA drafted entry keeps its current subscribers when the request addresses\nneither subscriptions, notify, nor the participant parameters.",
         "operationId": "ReplaceScheduleEntry",
         "requestBody": {
           "content": {
@@ -26438,12 +26429,6 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true,
-          "preservedOnOmission": [
-            "participant_ids",
-            "url",
-            "highlighted"
-          ],
           "explicitClears": [
             "summary",
             "description",
@@ -30351,7 +30336,7 @@
         }
       },
       "put": {
-        "description": "Replace a todolist (or todolist group) with a new complete representation.\nThe endpoint is polymorphic - it addresses a to-do list or a group, and answers\nwith the same flat Todolist shape either way.\nThe request body is the recordable's full writable state: TodolistsController#update\nbuilds a brand-new Todolist from the permitted params and swaps it in, so any\nwritable field omitted from the request is cleared server-side (a request that\nomits description erases the description). name is required - it is\npresence-validated on the model, so a request without it is rejected.\ntrack_todolist is the one exception: it is an instruction about the hill\nchart rather than part of the list, so omitting it changes nothing.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current list and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+        "description": "Replace a todolist (or todolist group) with a new complete representation.\nThe endpoint is polymorphic - it addresses a to-do list or a group, and answers\nwith the same flat Todolist shape either way.\nBasecamp keeps every field a list update leaves out (bc3#15113): an omitted\nfield is unchanged, and \"\" clears it. The SDK's replace sends an unset\ndescription as \"\" (explicitClears), so it still replaces the list's writable\nstate. name is required on replace.\ntrack_todolist is an instruction about the hill chart rather than part of\nthe list: omitting it changes nothing. Basecamp needs one of the list's own\nfields beside it, so a body carrying track_todolist alone is a 400.\nThe SDK's update sends only the fields its caller set, in this one PUT.",
         "operationId": "UpdateTodolistOrGroup",
         "requestBody": {
           "content": {
@@ -30464,10 +30449,6 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true,
-          "preservedOnOmission": [
-            "track_todolist"
-          ],
           "explicitClears": [
             "description"
           ]
@@ -31736,7 +31717,7 @@
         }
       },
       "put": {
-        "description": "Replace a todo with a new complete representation.\nThe request body is the todo's full writable state: any writable field\nomitted from the request is cleared server-side (empty/missing\nassignee_ids clears assignees, missing description clears it, and so\non), except repetition_schedule_attributes: a request that omits it\nkeeps the to-do's current schedule. content is required \u2014 a request\nwithout it is rejected.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current todo and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+        "description": "Replace a todo with a new complete representation.\nBasecamp keeps every field a to-do update leaves out (bc3#15113): an omitted\nfield is unchanged, and \"\" or [] clears it. The SDK's replace clears what\nits caller leaves unset by sending that clear (explicitClears), so it still\nreplaces the whole writable state; repetition_schedule_attributes and\nnotify stay off the wire unless set. content is required on replace.\nThe SDK's update sends only the fields its caller set, in this one PUT.\nDates settle server-side: a start date fills an empty due date, and\nclearing the due date clears the start date too.",
         "operationId": "ReplaceTodo",
         "requestBody": {
           "content": {
@@ -31849,10 +31830,6 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true,
-          "preservedOnOmission": [
-            "repetition_schedule_attributes"
-          ],
           "explicitClears": [
             "description",
             "assignee_ids",
@@ -44910,7 +44887,7 @@
           },
           "all_day": {
             "type": "boolean",
-            "description": "Whether the entry occupies whole days rather than a time range.\n\nNot carved out, and the carve-out list is what makes that dangerous to\nforget: `schedule_entries.all_day` is NOT NULL with a `false` default, so\nomitting this member on a replace resets it \u2014 silently converting an\nall-day entry into a midnight-to-midnight timed one. The SDK's merge-safe\nupdate and edit resend it from the read-back for exactly this reason.\n\nSending an explicit null is worse than omitting it: the column rejects\nNULL, so BC3 raises rather than falling back to the default. The same is\ntrue of highlighted."
+            "description": "Whether the entry occupies whole days rather than a time range.\n\nOmitting it keeps it. `schedule_entries.all_day` is NOT NULL with a\n`false` default, and the SDK's replace sends an unset one as false, which\nturns an all-day entry into a midnight-to-midnight timed one.\n\nSending an explicit null is worse than omitting it: the column rejects\nNULL, so BC3 raises rather than falling back to the default. The same is\ntrue of highlighted."
           },
           "notify": {
             "type": "boolean"
@@ -46660,7 +46637,7 @@
               "string",
               "null"
             ],
-            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md \u00a75, Merge-Safe Write Surface (Schedule\nEntries); \u00a710, Date/Time Fields).",
+            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md \u00a75, Write Surface (Schedule\nEntries); \u00a710, Date/Time Fields).",
             "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
@@ -46672,7 +46649,7 @@
               "string",
               "null"
             ],
-            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md \u00a75, Merge-Safe Write Surface (Schedule\nEntries); \u00a710, Date/Time Fields).",
+            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md \u00a75, Write Surface (Schedule\nEntries); \u00a710, Date/Time Fields).",
             "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
@@ -48630,11 +48607,11 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve"
+            "description": "Name - presence-validated server-side, so an empty one is a 422. Required on replace; an update that omits it keeps the name"
           },
           "description": {
             "type": "string",
-            "description": "Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way"
+            "description": "Description (rich text HTML) - writable for a todolist group as well as a todolist. \"\" clears it. Basecamp keeps it when a body omits it, which the SDK's update does when it is unset; the SDK's replace sends \"\" for an unset one, clearing it"
           },
           "track_todolist": {
             "type": "boolean",

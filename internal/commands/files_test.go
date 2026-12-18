@@ -229,7 +229,7 @@ func TestFilesUpdateDocumentTitlePreservesExistingContent(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "Updated title", body["title"])
-	assert.Equal(t, "<div>Existing body</div>", body["content"])
+	assert.NotContains(t, body, "content", "Basecamp keeps the content the PUT leaves out (bc3#15113)")
 }
 
 func TestFilesUpdateDocumentContentPreservesExistingTitle(t *testing.T) {
@@ -246,7 +246,7 @@ func TestFilesUpdateDocumentContentPreservesExistingTitle(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	assert.Equal(t, "Existing title", body["title"])
+	assert.NotContains(t, body, "title", "Basecamp keeps the title the PUT leaves out (bc3#15113)")
 	assert.Equal(t, "<p>Updated <strong>body</strong></p>", body["content"])
 }
 
@@ -511,7 +511,7 @@ func TestFilesUpdateDocumentRealTitleWhitespaceContentPreservesExistingContent(t
 	require.NoError(t, err)
 
 	assert.Equal(t, "Updated title", body["title"])
-	assert.Equal(t, "<div>Existing body</div>", body["content"])
+	assert.NotContains(t, body, "content", "Basecamp keeps the content the PUT leaves out (bc3#15113)")
 }
 
 // mockFilesUploadUpdateTransport supports typed --type upload PUTs; captures the body.

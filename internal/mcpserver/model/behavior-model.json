@@ -3203,7 +3203,6 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true,
         "explicitClears": [
           "title",
           "content"
@@ -3223,12 +3222,6 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true,
-        "preservedOnOmission": [
-          "participant_ids",
-          "url",
-          "highlighted"
-        ],
         "explicitClears": [
           "summary",
           "description",
@@ -3249,10 +3242,6 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true,
-        "preservedOnOmission": [
-          "repetition_schedule_attributes"
-        ],
         "explicitClears": [
           "description",
           "assignee_ids",
@@ -3735,10 +3724,6 @@
     },
     "UpdateCloudFile": {
       "idempotent": true,
-      "write": {
-        "mode": "replace",
-        "clearsOmitted": true
-      },
       "retry": {
         "max": 3,
         "base_delay_ms": 1000,
@@ -3799,10 +3784,6 @@
     },
     "UpdateGoogleDocument": {
       "idempotent": true,
-      "write": {
-        "mode": "replace",
-        "clearsOmitted": true
-      },
       "retry": {
         "max": 3,
         "base_delay_ms": 1000,
@@ -4044,10 +4025,6 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true,
-        "preservedOnOmission": [
-          "track_todolist"
-        ],
         "explicitClears": [
           "description"
         ]
