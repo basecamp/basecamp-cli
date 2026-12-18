@@ -160,6 +160,31 @@ func TestScheduleUpdateDescriptionIsHTML(t *testing.T) {
 	assert.Contains(t, desc, "<strong>details</strong>")
 }
 
+// --notify=false is not sent (the SDK sends notify only when true), so on its
+// own it is no change, not an empty PUT Basecamp would refuse with a 400.
+func TestScheduleUpdateNotifyFalseAloneIsNoChange(t *testing.T) {
+	transport := &mockScheduleCreateTransport{}
+	app, _ := setupMessagesMockApp(t, transport)
+
+	cmd := NewScheduleCmd()
+	// noChanges shows help outside machine output, so no error here.
+	require.NoError(t, executeMessagesCommand(cmd, app, "update", "999", "--notify=false"))
+	assert.Nil(t, transport.capturedBody, "no update may be sent")
+}
+
+func TestScheduleUpdateNotifyFalseBesideAFieldSendsTheField(t *testing.T) {
+	transport := &mockScheduleCreateTransport{}
+	app, _ := setupMessagesMockApp(t, transport)
+
+	cmd := NewScheduleCmd()
+	err := executeMessagesCommand(cmd, app, "update", "999", "--summary", "Moved", "--notify=false")
+	require.NoError(t, err)
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(transport.capturedBody, &body))
+	assert.Equal(t, map[string]any{"summary": "Moved"}, body)
+}
+
 func TestScheduleCreateHasVisibleToClientsFlag(t *testing.T) {
 	cmd := NewScheduleCmd()
 	createCmd, _, err := cmd.Find([]string{"create"})
