@@ -1495,13 +1495,10 @@ func formatChatAttachments(attachments []basecamp.CampfireLineAttachment) string
 func chatLinesDisplayData(lines []basecamp.CampfireLine) any {
 	normalized := output.NormalizeData(lines)
 
-	// NormalizeData returns []map[string]any when all elements are objects.
-	if items, ok := normalized.([]map[string]any); ok {
-		n := len(lines)
-		if len(items) < n {
-			n = len(items)
-		}
-		for i := range n {
+	// NormalizeData returns []map[string]any, one per line, when all elements
+	// are objects. Items pair with lines by index only when the counts match.
+	if items, ok := normalized.([]map[string]any); ok && len(items) == len(lines) {
+		for i := range lines {
 			if display := chatLineDisplayContent(&lines[i]); display != "" {
 				items[i]["content"] = display
 			}
