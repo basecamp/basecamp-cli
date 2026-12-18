@@ -837,8 +837,11 @@ This command can't update a recurring event: edit it in Basecamp.`,
 				req.AllDay = &allDay
 				hasChanges = true
 			}
-			if cmd.Flags().Changed("notify") {
-				req.Notify = basecamp.Ptr(notify)
+			// Notify is a directive, not a field, and the SDK sends it only
+			// when true: --notify=false alone would be an empty update, which
+			// Basecamp refuses with a 400.
+			if cmd.Flags().Changed("notify") && notify {
+				req.Notify = basecamp.Ptr(true)
 				hasChanges = true
 			}
 			if participants != "" {

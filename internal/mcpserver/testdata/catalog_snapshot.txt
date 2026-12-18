@@ -213,9 +213,9 @@ ACTIONS (RO = read-only):
 - list_uploads (RO, paginated): List uploads in a vault
 - list_vaults (RO, paginated): List vaults (subfolders) in a vault
 - replace_document: Replace a document with a new complete representation
-- update_cloud_file: Replace a cloud file with a new complete representation
+- update_cloud_file: Update a cloud file
 - update_folder: Rename a folder
-- update_google_document: Replace a Google document with a new complete representation
+- update_google_document: Update a Google document
 - update_upload: Update an existing upload
 - update_vault: Update an existing vault
 

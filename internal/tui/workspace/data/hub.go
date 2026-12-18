@@ -1084,11 +1084,10 @@ func (h *Hub) UpdateTodo(ctx context.Context, accountID string, projectID, todoI
 	return err
 }
 
-// ClearTodoDueOn clears the due date on a todo through the SDK's merge-safe
-// Edit, which reads the todo and sends it back with the dates cleared and
-// everything else as it was. The SDK sends each cleared date as "", never by
-// leaving it out, so the clear holds whether Basecamp's PUT replaces the todo
-// or keeps what the body omits (bc3#15113).
+// ClearTodoDueOn clears the due date on a todo through the SDK's Edit, which
+// sends only the dates it clears, as "": Basecamp keeps every field a to-do
+// PUT leaves out (bc3#15113). Update can't carry the clear, since "" is its
+// unset marker.
 func (h *Hub) ClearTodoDueOn(ctx context.Context, accountID string, projectID, todoID int64) error {
 	client := h.multi.ClientFor(accountID)
 	if client == nil {
@@ -1097,7 +1096,8 @@ func (h *Hub) ClearTodoDueOn(ctx context.Context, accountID string, projectID, t
 	_, err := client.Todos().Edit(ctx, todoID, func(f *basecamp.TodoFields) error {
 		// Clearing due also clears starts, as todos update does: Basecamp
 		// takes a lone start date as the due date.
-		f.DueOn, f.StartsOn = "", ""
+		f.SetDueOn("")
+		f.SetStartsOn("")
 		return nil
 	})
 	return err
