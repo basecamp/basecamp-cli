@@ -1752,12 +1752,9 @@ func TestTodosUpdateNoDueSendsExplicitClears(t *testing.T) {
 	require.NoError(t, err)
 
 	assertExplicitClear(t, body, "due_on")
-
-	// Other fields preserved from existing todo
-	assert.Equal(t, "Test todo", body["content"])
-	assert.Equal(t, "Existing desc", body["description"])
 	// starts_on is cleared with due (Basecamp enforces starts <= due)
 	assertExplicitClear(t, body, "starts_on")
+	assertLeftOut(t, body, "content", "description")
 }
 
 // assertExplicitClear holds a cleared field to an explicit "" on the wire.
@@ -1768,6 +1765,16 @@ func assertExplicitClear(t *testing.T, body map[string]any, field string) {
 	value, sent := body[field]
 	require.True(t, sent, "%s must be sent as \"\" to clear, not left out", field)
 	assert.Equal(t, "", value, "%s must be sent as \"\" to clear", field)
+}
+
+// assertLeftOut holds fields the command didn't touch off the wire: Basecamp
+// keeps what a todo PUT leaves out (bc3#15113), and sending back what was
+// read would write over a change made since.
+func assertLeftOut(t *testing.T, body map[string]any, fields ...string) {
+	t.Helper()
+	for _, field := range fields {
+		assert.NotContains(t, body, field, "%s was not changed, so it must not be sent", field)
+	}
 }
 
 func TestTodosUpdateNoDescriptionSendsEmpty(t *testing.T) {
@@ -1786,10 +1793,7 @@ func TestTodosUpdateNoDescriptionSendsEmpty(t *testing.T) {
 	desc, exists := body["description"]
 	require.True(t, exists, "description must be present as empty string to clear")
 	assert.Equal(t, "", desc)
-
-	// Other fields preserved
-	assert.Equal(t, "2026-04-01", body["due_on"])
-	assert.Equal(t, "2026-03-25", body["starts_on"])
+	assertLeftOut(t, body, "due_on", "starts_on")
 }
 
 func TestTodosUpdateNoStartsOnSendsExplicitClear(t *testing.T) {
@@ -1806,10 +1810,7 @@ func TestTodosUpdateNoStartsOnSendsExplicitClear(t *testing.T) {
 	require.NoError(t, err)
 
 	assertExplicitClear(t, body, "starts_on")
-
-	// Other fields preserved
-	assert.Equal(t, "2026-04-01", body["due_on"])
-	assert.Equal(t, "Existing desc", body["description"])
+	assertLeftOut(t, body, "due_on", "description")
 }
 
 func TestTodosUpdateEmptyDueClearsField(t *testing.T) {
@@ -1843,7 +1844,7 @@ func TestTodosUpdateEmptyStartsOnClearsField(t *testing.T) {
 	require.NoError(t, err)
 
 	assertExplicitClear(t, body, "starts_on")
-	assert.Equal(t, "2026-04-01", body["due_on"], "the due date is kept")
+	assertLeftOut(t, body, "due_on")
 }
 
 func TestTodosUpdateEmptyDescriptionSendsEmpty(t *testing.T) {
@@ -1926,11 +1927,10 @@ func TestTodosUpdateClearWithSetCombined(t *testing.T) {
 	assertExplicitClear(t, body, "starts_on")
 
 	assert.Equal(t, "New title", body["content"])
-	// Other fields preserved (except starts_on, cleared alongside due)
-	assert.Equal(t, "Existing desc", body["description"])
+	assertLeftOut(t, body, "description")
 }
 
-func TestTodosUpdateClearPreservesAssignees(t *testing.T) {
+func TestTodosUpdateClearLeavesAssigneesOut(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -1943,13 +1943,10 @@ func TestTodosUpdateClearPreservesAssignees(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	ids, ok := body["assignee_ids"].([]any)
-	require.True(t, ok, "assignee_ids must be preserved")
-	require.Len(t, ids, 1)
-	assert.Equal(t, float64(42), ids[0])
+	assertLeftOut(t, body, "assignee_ids")
 }
 
-func TestTodosUpdateDueDatePreservesExistingFields(t *testing.T) {
+func TestTodosUpdateDueDateSendsOnlyTheDate(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -1962,25 +1959,12 @@ func TestTodosUpdateDueDatePreservesExistingFields(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	// The new due date is applied.
-	assert.Equal(t, "2026-04-12", body["due_on"])
-
-	// BC3 API clears fields by omission, so untouched fields from the
-	// existing todo must be preserved in the request body.
-	assert.Equal(t, "Test todo", body["content"])
-	assert.Equal(t, "Existing desc", body["description"])
-	assert.Equal(t, "2026-03-25", body["starts_on"])
-
-	ids, ok := body["assignee_ids"].([]any)
-	require.True(t, ok, "assignee_ids must be preserved")
-	require.Len(t, ids, 1)
-	assert.Equal(t, float64(42), ids[0])
-
-	assert.Equal(t, []any{float64(7), float64(8)}, body["completion_subscriber_ids"],
-		"completion subscribers must be preserved")
+	// Basecamp keeps what a todo PUT leaves out (bc3#15113), so only the
+	// new due date is sent.
+	assert.Equal(t, map[string]any{"due_on": "2026-04-12"}, body)
 }
 
-func TestTodosUpdateTitlePreservesExistingFields(t *testing.T) {
+func TestTodosUpdateTitleSendsOnlyTheTitle(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -1993,12 +1977,7 @@ func TestTodosUpdateTitlePreservesExistingFields(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	assert.Equal(t, "New title", body["content"])
-	assert.Equal(t, "Existing desc", body["description"])
-	assert.Equal(t, "2026-04-01", body["due_on"])
-	assert.Equal(t, "2026-03-25", body["starts_on"])
-	assert.Equal(t, []any{float64(7), float64(8)}, body["completion_subscriber_ids"],
-		"completion subscribers must be preserved")
+	assert.Equal(t, map[string]any{"content": "New title"}, body)
 }
 
 func TestTodosUpdateSingleTypedRoundTrip(t *testing.T) {
@@ -2049,7 +2028,7 @@ func TestTodosUpdateNoNotifyOnCompletionClearsSubscribers(t *testing.T) {
 	assert.Equal(t, []any{}, ids)
 }
 
-func TestTodosUpdateNoDuePreservesSubscribers(t *testing.T) {
+func TestTodosUpdateNoDueLeavesSubscribersOut(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -2062,24 +2041,19 @@ func TestTodosUpdateNoDuePreservesSubscribers(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	assert.Equal(t, []any{float64(7), float64(8)}, body["completion_subscriber_ids"],
-		"completion subscribers must be preserved in the clear branch")
+	assertLeftOut(t, body, "completion_subscriber_ids")
 }
 
-func TestTodosUpdateSubscriberReadFailsClosed(t *testing.T) {
-	// Edit's read failing — or succeeding with subscriber state the CLI
-	// can't trust — must abort the update before any PUT. A missing
-	// completion_subscribers key is deliberately not a case here: field
-	// presence is the server/SDK contract (BC3 always serializes it and
-	// the SDK model pins nil-vs-empty); the CLI guard covers invalid IDs.
+func TestTodosUpdateReadFailureWritesNothing(t *testing.T) {
+	// Edit's read failing must abort the update before any PUT. Subscriber
+	// state it reads is no longer checked: Edit sends only the fields the
+	// CLI sets, so subscribers it doesn't set are never written back.
 	cases := map[string]struct {
-		todoGetStatus  int
-		todoGetBody    string
-		wantSubscriber bool // error mentions completion subscribers (CLI closure guard)
+		todoGetStatus int
+		todoGetBody   string
 	}{
-		"http error":            {todoGetStatus: 500, todoGetBody: `{}`},
-		"malformed json":        {todoGetBody: `{not json`},
-		"invalid subscriber id": {todoGetBody: `{"id": 999, "content": "Test todo", "completion_subscribers": [{"name": "No ID"}]}`, wantSubscriber: true},
+		"http error":     {todoGetStatus: 500, todoGetBody: `{}`},
+		"malformed json": {todoGetBody: `{not json`},
 	}
 	argSets := map[string][]string{
 		"title update": {"update", "999", "New title"},
@@ -2098,9 +2072,6 @@ func TestTodosUpdateSubscriberReadFailsClosed(t *testing.T) {
 				cmd := NewTodosCmd()
 				err := executeTodosCommand(cmd, app, cmdArgs...)
 				require.Error(t, err)
-				if tc.wantSubscriber {
-					assert.Contains(t, err.Error(), "completion subscribers")
-				}
 				assert.False(t, transport.hasRequest("PUT", "/"),
 					"no PUT may occur when the Edit read fails, got: %v", transport.requests)
 			})

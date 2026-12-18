@@ -95,25 +95,24 @@ func TestCardsCreateWithoutAssigneeSendsNoAssignees(t *testing.T) {
 	assert.False(t, sent)
 }
 
-// --notify without an assignee change is accepted and sent, as todos update
-// has always done: Basecamp notifies only people a request newly assigns, so
-// it tells nobody.
+// --notify without an assignee change is accepted: Basecamp notifies only
+// people a request newly assigns, so it tells nobody. A card create sends it
+// with the card.
 func TestNotifyWithoutAssigneeIsAccepted(t *testing.T) {
-	cases := []assigneeWrite{
-		{"todos update", NewTodosCmd, []string{"update", "999", "--notify"}},
-		{"cards create", NewCardsCmd, []string{"create", "Thing", "--column", "111", "--notify"}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			writes := runRecordingWrite(t, c.cmd(), c.args...)
+	writes := runRecordingWrite(t, NewCardsCmd(), "create", "Thing", "--column", "111", "--notify")
 
-			assert.Equal(t, true, writes[0].body["notify"])
-			if c.name != "todos update" { // it writes back the assignees it read
-				_, sent := writes[0].body["assignee_ids"]
-				assert.False(t, sent)
-			}
-		})
-	}
+	assert.Equal(t, true, writes[0].body["notify"])
+	_, sent := writes[0].body["assignee_ids"]
+	assert.False(t, sent)
+}
+
+// todos update --notify alone is accepted and writes nothing: the SDK's Edit
+// sends only the fields the CLI sets, and notify on its own is not one.
+func TestTodosUpdateNotifyAloneWritesNothing(t *testing.T) {
+	transport := &writeRecordingTransport{}
+	app := setupCardsMockApp(t, transport)
+	require.NoError(t, executeCommand(NewTodosCmd(), app, "update", "999", "--notify"))
+	assert.Empty(t, transport.writes)
 }
 
 // Basecamp always notifies a person assigned to a card step, so assign --step

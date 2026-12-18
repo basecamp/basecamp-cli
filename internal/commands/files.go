@@ -2195,10 +2195,10 @@ func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingD
 	// string. Whitespace-only values arrive as setTitle=false/setContent=false
 	// so the existing field is preserved.
 	//
-	// Documents().Update is the SDK's merge-safe composite: it fetches and
-	// merges server state itself, so a single-field update preserves the other
-	// field without a CLI-side fetch. The one instruction it cannot carry is an
-	// explicit clear — its empty string means "leave the field alone" — so
+	// Documents().Update is one PUT of the fields it sets, and Basecamp keeps
+	// the rest (bc3#15113), so a single-field update preserves the other field
+	// without a fetch. The one instruction it cannot carry is an explicit
+	// clear — its empty string means "leave the field alone" — so
 	// --title "" / --content "" route to Documents().Replace, with the cleared
 	// field sent as an explicit "" and the surviving field carried over
 	// verbatim. Never clear by omission: BC3 keeps what a document PUT leaves

@@ -321,9 +321,9 @@ func newTodolistgroupsUpdateCmd() *cobra.Command {
 				return output.ErrUsage("Invalid group ID")
 			}
 
-			// A group is a todolist server-side, and the todolists endpoint is
-			// the merge-safe write: TodolistGroups().Replace omits-and-erases
-			// the description (SDK MIGRATING, v0.13.0).
+			// A group is a todolist server-side. Todolists().Update sends the
+			// name alone and Basecamp keeps the rest; TodolistGroups().Replace
+			// would clear the description.
 			req := &basecamp.UpdateTodolistRequest{
 				Name: name,
 			}

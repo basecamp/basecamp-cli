@@ -1590,22 +1590,14 @@ Set or clear the people notified when the todo is completed:
 			}
 
 			todo, err := app.Account().Todos().Edit(cmd.Context(), todoID, func(f *basecamp.TodoFields) error {
-				// Fail closed on unverifiable preserved subscriber state
-				// (#538): field presence is the server/SDK contract, but the
-				// CLI still refuses to write back subscriber IDs it can't
-				// trust.
-				if !subscribersChanged && !clearSubscribers {
-					for _, id := range f.CompletionSubscriberIDs {
-						if id <= 0 {
-							return fmt.Errorf("cannot verify current completion subscribers for todo %d: subscriber with missing or invalid id", todoID)
-						}
-					}
-				}
+				// Edit sends only what this callback sets, so the subscribers
+				// it doesn't set are never written back: the read is here to
+				// confirm the todo exists before any upload.
 				if effectiveTitle != "" {
-					f.Content = effectiveTitle
+					f.SetContent(effectiveTitle)
 				}
 				if clearDescription {
-					f.Description = ""
+					f.SetDescription("")
 				} else if descHTML != "" {
 					// Uploads happen here, after Edit's GET confirmed the
 					// todo exists.
@@ -1613,27 +1605,28 @@ Set or clear the people notified when the todo is completed:
 					if err != nil {
 						return err
 					}
-					f.Description = resolved
+					f.SetDescription(resolved)
 				}
 				// Clearing due also clears starts (Basecamp enforces
 				// starts <= due).
 				if clearDue {
-					f.DueOn, f.StartsOn = "", ""
+					f.SetDueOn("")
+					f.SetStartsOn("")
 				} else if parsedDue != "" {
-					f.DueOn = parsedDue
+					f.SetDueOn(parsedDue)
 				}
 				if clearStarts {
-					f.StartsOn = ""
+					f.SetStartsOn("")
 				} else if !clearDue && parsedStarts != "" {
-					f.StartsOn = parsedStarts
+					f.SetStartsOn(parsedStarts)
 				}
 				if assigneeChanged {
-					f.AssigneeIDs = assigneeIDs
+					f.SetAssigneeIDs(assigneeIDs)
 				}
 				if subscribersChanged {
-					f.CompletionSubscriberIDs = subscriberIDs
+					f.SetCompletionSubscriberIDs(subscriberIDs)
 				} else if clearSubscribers {
-					f.CompletionSubscriberIDs = []int64{}
+					f.SetCompletionSubscriberIDs([]int64{})
 				}
 				if cmd.Flags().Changed("notify") && notify {
 					f.Notify = true
