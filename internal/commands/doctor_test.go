@@ -591,6 +591,74 @@ func TestCheckAccountAccessEmptyAccountID(t *testing.T) {
 	assert.Equal(t, "Invalid account configuration", check.Message)
 }
 
+func TestCheckCacheHealthProbeLeavesNothingBehind(t *testing.T) {
+	cacheDir := filepath.Join(t.TempDir(), "basecamp")
+	app := &appctx.App{Config: &config.Config{CacheDir: cacheDir, CacheEnabled: true}}
+
+	check := checkCacheHealth(app, false)
+	assert.Equal(t, "pass", check.Status)
+	assert.Contains(t, check.Message, "will be created on first use")
+	assert.NoDirExists(t, cacheDir, "doctor must not create the cache directory")
+
+	require.NoError(t, os.MkdirAll(cacheDir, 0700))
+	check = checkCacheHealth(app, true)
+	assert.Equal(t, "pass", check.Status)
+	entries, err := os.ReadDir(cacheDir)
+	require.NoError(t, err)
+	assert.Empty(t, entries, "the probe file must be removed")
+}
+
+func TestCheckCacheHealthResponsesNotADirectory(t *testing.T) {
+	cacheDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "responses"), []byte("x"), 0600))
+	app := &appctx.App{Config: &config.Config{CacheDir: cacheDir, CacheEnabled: true}}
+
+	check := checkCacheHealth(app, false)
+	assert.Equal(t, "warn", check.Status)
+	assert.Contains(t, check.Message, cacheDir)
+	assert.Contains(t, check.Hint, filepath.Join(cacheDir, "responses"))
+	assert.Contains(t, check.Hint, "BASECAMP_CACHE_DIR")
+}
+
+func TestCheckCacheHealthNotWritable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory permission bits don't restrict writes on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through directory permissions")
+	}
+
+	tests := map[string]func(t *testing.T, readOnly string) string{
+		"existing cache directory": func(t *testing.T, readOnly string) string {
+			return readOnly
+		},
+		"existing responses directory": func(t *testing.T, readOnly string) string {
+			require.NoError(t, os.Chmod(readOnly, 0700))
+			require.NoError(t, os.Mkdir(filepath.Join(readOnly, "responses"), 0500))
+			t.Cleanup(func() { _ = os.Chmod(filepath.Join(readOnly, "responses"), 0700) })
+			return readOnly
+		},
+		"cache directory under a read-only parent": func(t *testing.T, readOnly string) string {
+			return filepath.Join(readOnly, "basecamp")
+		},
+	}
+	for name, setup := range tests {
+		t.Run(name, func(t *testing.T) {
+			readOnly := filepath.Join(t.TempDir(), "ro")
+			require.NoError(t, os.Mkdir(readOnly, 0500))
+			t.Cleanup(func() { _ = os.Chmod(readOnly, 0700) })
+			cacheDir := setup(t, readOnly)
+
+			app := &appctx.App{Config: &config.Config{CacheDir: cacheDir, CacheEnabled: true}}
+			check := checkCacheHealth(app, false)
+			assert.Equal(t, "warn", check.Status)
+			assert.Contains(t, check.Message, "Not writable: "+cacheDir)
+			assert.Contains(t, check.Hint, "permission denied")
+			assert.Contains(t, check.Hint, "BASECAMP_CACHE_DIR")
+		})
+	}
+}
+
 func TestCheckCacheHealthDisabled(t *testing.T) {
 	app := &appctx.App{
 		Config: &config.Config{
