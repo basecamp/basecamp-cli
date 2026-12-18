@@ -510,31 +510,7 @@ func (h *Hub) BonfireDigest() *Pool[[]BonfireDigestEntry] {
 					sem <- struct{}{}
 					defer func() { <-sem }()
 
-					entry := BonfireDigestEntry{
-						RoomID:   rc.RoomID,
-						RoomName: rc.RoomName,
-					}
-
-					client := h.multi.ClientFor(rc.AccountID)
-					if client == nil {
-						ch <- entry
-						return
-					}
-					lines, err := client.Campfires().ListLines(ctx, rc.ChatID, nil)
-					if err != nil || len(lines.Lines) == 0 {
-						ch <- entry
-						return
-					}
-					last := lines.Lines[0] // newest first from API
-					entry.LastAuthor = personName(last.Creator)
-					content := StripTags(last.Content)
-					if runes := []rune(content); len(runes) > 80 {
-						content = string(runes[:77]) + "…"
-					}
-					entry.LastMessage = content
-					entry.LastAt = last.CreatedAt.Format("Jan 2 3:04pm")
-					entry.LastAtTS = last.CreatedAt.Unix()
-					ch <- entry
+					ch <- fetchRoomDigest(ctx, h.multi.ClientFor(rc.AccountID), rc)
 				}(room)
 			}
 
@@ -555,6 +531,34 @@ func (h *Hub) BonfireDigest() *Pool[[]BonfireDigestEntry] {
 	p.SetMetrics(h.metrics)
 	p.SetCache(h.cache)
 	return p
+}
+
+// fetchRoomDigest reads a room's latest line for the digest. The API lists
+// lines newest first, so a limit of one is a single request, where the
+// default limit walks a hundred lines over several pages to use the first.
+func fetchRoomDigest(ctx context.Context, client *basecamp.AccountClient, rc BonfireRoomConfig) BonfireDigestEntry {
+	entry := BonfireDigestEntry{
+		RoomID:   rc.RoomID,
+		RoomName: rc.RoomName,
+	}
+	if client == nil {
+		return entry
+	}
+
+	lines, err := client.Campfires().ListLines(ctx, rc.ChatID, &basecamp.CampfireLineListOptions{Limit: 1})
+	if err != nil || len(lines.Lines) == 0 {
+		return entry
+	}
+	last := lines.Lines[0]
+	entry.LastAuthor = personName(last.Creator)
+	content := StripTags(last.Content)
+	if runes := []rune(content); len(runes) > 80 {
+		content = string(runes[:77]) + "…"
+	}
+	entry.LastMessage = content
+	entry.LastAt = last.CreatedAt.Format("Jan 2 3:04pm")
+	entry.LastAtTS = last.CreatedAt.Unix()
+	return entry
 }
 
 // Timeline returns a global-scope pool of cross-account timeline events.
