@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
@@ -43,7 +44,10 @@ func (p *chatLinesPoller) poll(ctx context.Context, campfires *basecamp.Campfire
 		// the oldest keeps the window the same size and its end on that point.
 		merged.Lines = merged.Lines[len(merged.Lines)-len(p.held.Lines):]
 	}
+	// The pool hands what it returns to views, which change their lines in
+	// place (an optimistic boost count); the next poll reads its own copy.
 	p.held = merged
+	p.held.Lines = slices.Clone(merged.Lines)
 	return merged, nil
 }
 

@@ -185,6 +185,24 @@ func TestChatLinesPollReadsOneRequest(t *testing.T) {
 	assert.Equal(t, 1, server.count())
 }
 
+func TestChatLinesPollKeepsItsOwnCopy(t *testing.T) {
+	server := newChatServer(250)
+	campfires := chatServerCampfires(t, server, nil)
+	ctx := context.Background()
+	poller := &chatLinesPoller{}
+	first, err := poller.poll(ctx, campfires, 700)
+	require.NoError(t, err)
+
+	// A view boosting a line changes the slice it was given.
+	first.Lines[0].BoostsSummary.Count = 99
+	first.Lines[len(first.Lines)-1].Body = "changed"
+
+	polled, err := poller.poll(ctx, campfires, 700)
+	require.NoError(t, err)
+	assert.Zero(t, polled.Lines[0].BoostsSummary.Count)
+	assert.Equal(t, "line 250", polled.Lines[len(polled.Lines)-1].Body)
+}
+
 func TestChatLinesPollTakesEditsAndDeletesOnTheFirstPage(t *testing.T) {
 	server := newChatServer(250)
 	campfires := chatServerCampfires(t, server, nil)
