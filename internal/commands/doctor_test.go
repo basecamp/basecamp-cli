@@ -670,6 +670,14 @@ func TestCheckCacheHealthNotWritable(t *testing.T) {
 		"cache directory under a read-only parent": func(t *testing.T, readOnly string) string {
 			return filepath.Join(readOnly, "basecamp")
 		},
+		"responses linked into an unreadable directory": func(t *testing.T, readOnly string) string {
+			cacheDir := t.TempDir()
+			require.NoError(t, os.Chmod(readOnly, 0700))
+			require.NoError(t, os.Mkdir(filepath.Join(readOnly, "responses"), 0700))
+			require.NoError(t, os.Chmod(readOnly, 0))
+			require.NoError(t, os.Symlink(filepath.Join(readOnly, "responses"), filepath.Join(cacheDir, "responses")))
+			return cacheDir
+		},
 	}
 	for name, setup := range tests {
 		t.Run(name, func(t *testing.T) {
