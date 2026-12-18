@@ -25,7 +25,7 @@ func NewTemplatesCmd() *cobra.Command {
 
 Project templates create projects with predefined structure, tools, and content.
 Library templates copy a reusable to-do list into an existing project.`,
-		Annotations: map[string]string{"agent_notes": "Project construction and to-do list template copies are asynchronous. Poll construction or copy-status until status=completed. construct --start-date anchors the template's relative dates to the Sunday of that week; without it they anchor to the week of construction. Copy grants referenced people project access only with --confirm-adding-people."},
+		Annotations: map[string]string{"agent_notes": "Project construction and to-do list template copies are asynchronous. Poll construction or copy-status until status=completed. construct --start-date anchors the template's relative dates to the Sunday of that week; without it they anchor to the week of construction. A template whose anchor_kind is deadline counts back from its deadline: it needs --end-date (the deadline) and refuses --start-date. A template whose anchor_kind is start refuses --end-date. Copy grants referenced people project access only with --confirm-adding-people."},
 	}
 
 	cmd.AddCommand(
@@ -601,6 +601,7 @@ func newTemplatesDeleteCmd() *cobra.Command {
 func newTemplatesConstructCmd() *cobra.Command {
 	var projectName string
 	var projectDesc string
+	var endDate string
 	var startDate string
 
 	cmd := &cobra.Command{
@@ -611,9 +612,17 @@ func newTemplatesConstructCmd() *cobra.Command {
 This is an asynchronous operation. The command returns a construction ID
 which can be polled via 'templates construction' until the status is "completed".
 
-A template's dates are relative to the start of its first week, and template
-weeks start on a Sunday. --start-date anchors them to the Sunday on or before
-the given date; without it they anchor to the week the project is constructed.`,
+A template's dates count in weeks from its anchor week, and template weeks
+start on a Sunday.
+
+For a template that counts from its first week (anchor_kind "start"),
+--start-date anchors the dates to the Sunday on or before the given date;
+without it they anchor to the week the project is constructed. --end-date is
+refused.
+
+For a template that works toward a deadline (anchor_kind "deadline"),
+--end-date is the deadline: it is required and --start-date is refused.
+'templates show' tells which kind a template is.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if projectName == "" {
@@ -623,6 +632,14 @@ the given date; without it they anchor to the week the project is constructed.`,
 			templateID, err := strconv.ParseInt(args[0], 10, 64)
 			if err != nil {
 				return output.ErrUsage("Invalid template ID")
+			}
+
+			var parsedEnd string
+			if cmd.Flags().Changed("end-date") {
+				parsedEnd = dateparse.Parse(endDate)
+				if _, err := time.Parse("2006-01-02", parsedEnd); err != nil {
+					return output.ErrUsage(fmt.Sprintf("Invalid end date: %q", endDate))
+				}
 			}
 
 			var parsedStart string
@@ -646,7 +663,7 @@ the given date; without it they anchor to the week the project is constructed.`,
 			}
 
 			construction, err := app.Account().Templates().CreateProject(cmd.Context(), templateID, projectName, projectDesc,
-				&basecamp.CreateProjectOptions{StartDate: parsedStart})
+				&basecamp.CreateProjectOptions{EndDate: parsedEnd, StartDate: parsedStart})
 			if err != nil {
 				return convertSDKError(err)
 			}
@@ -667,8 +684,10 @@ the given date; without it they anchor to the week the project is constructed.`,
 	cmd.Flags().StringVar(&projectName, "name", "", "Project name (required)")
 	cmd.Flags().StringVar(&projectDesc, "description", "", "Project description; use - to read from stdin")
 	cmd.Flags().StringVar(&projectDesc, "desc", "", "Project description (alias)")
-	cmd.Flags().StringVar(&startDate, "start-date", "", "Project start date (YYYY-MM-DD or natural, e.g. \"next monday\"); template dates anchor to the Sunday of that week")
+	cmd.Flags().StringVar(&startDate, "start-date", "", "Project start date (YYYY-MM-DD or natural, e.g. \"next monday\"); template dates anchor to the Sunday of that week. Refused by a deadline template")
+	cmd.Flags().StringVar(&endDate, "end-date", "", "Project deadline (YYYY-MM-DD or natural, e.g. \"next friday\"); required by a deadline template, refused by a start template")
 	_ = cmd.MarkFlagRequired("name")
+	cmd.MarkFlagsMutuallyExclusive("end-date", "start-date")
 
 	allowDash(cmd, "flag:description", "flag:desc")
 
