@@ -382,14 +382,18 @@ func (v *Chat) handleComposerSubmit(msg widget.ComposerSubmitMsg) tea.Cmd {
 	return v.sendLine(html, true)
 }
 
-// overlayPoolLines takes the pool's lines, the chat's newest, over the
-// lines the view holds, keeping the older ones scrolled back to while the
-// pool's lines reach back to them.
+// overlayPoolLines takes the pool's lines, the chat's newest. Scrolled up,
+// it lays them over the lines the view holds, keeping the older ones while
+// the pool's lines reach back to them. At the bottom, it follows the pool's
+// window, which stays the same size, and lets the older ones go.
 func (v *Chat) overlayPoolLines(result data.ChatLinesResult) {
-	held := data.ChatLinesResult{Lines: v.lines, Older: v.older}
-	merged, _ := data.OverlayChatLines(held, result)
-	v.lines = merged.Lines
-	v.older = merged.Older
+	if v.viewport.AtBottom() {
+		v.lines, v.older = result.Lines, result.Older
+	} else {
+		held := data.ChatLinesResult{Lines: v.lines, Older: v.older}
+		merged, _ := data.OverlayChatLines(held, result)
+		v.lines, v.older = merged.Lines, merged.Older
+	}
 	v.hasMore = v.older != ""
 }
 
@@ -399,29 +403,23 @@ func (v *Chat) handleOlderLinesLoaded(msg workspace.ChatLinesLoadedMsg) tea.Cmd 
 		return workspace.ReportError(msg.Err, "loading older messages")
 	}
 
-	// A poll that found the lines it held too far behind started over while
-	// this read; what it found leads on from lines no longer shown.
-	if msg.From != v.older {
+	// The lines read lead on from the oldest shown when the read began. A poll
+	// that started over or let older lines go since then moved that line, and
+	// prepending them would leave a gap.
+	if msg.From != v.older || msg.Before != v.oldestLineID() {
 		v.renderMessages()
 		return nil
 	}
 
 	v.older = msg.Older
 	v.hasMore = v.older != ""
-	older := msg.Lines
-	if len(v.lines) > 0 {
-		first := v.lines[0].ID
-		for len(older) > 0 && older[len(older)-1].ID >= first {
-			older = older[:len(older)-1]
-		}
-	}
-	if len(older) == 0 {
+	if len(msg.Lines) == 0 {
 		v.renderMessages()
 		return nil
 	}
 
 	// Prepend older lines (oldest first, like our existing lines)
-	v.lines = append(older, v.lines...)
+	v.lines = append(msg.Lines, v.lines...)
 
 	// Remember how many content lines we had before
 	oldContentLines := strings.Count(v.viewport.View(), "\n") + 1
@@ -867,23 +865,28 @@ func (v *Chat) schedulePoll() tea.Cmd {
 
 // -- Commands
 
+func (v *Chat) oldestLineID() int64 {
+	if len(v.lines) == 0 {
+		return 0
+	}
+	return v.lines[0].ID
+}
+
 func (v *Chat) fetchOlderLines() tea.Cmd {
 	chatID := v.chatID
 	from := v.older
-	var before int64
-	if len(v.lines) > 0 {
-		before = v.lines[0].ID
-	}
+	before := v.oldestLineID()
 	ctx := v.session.Hub().ProjectContext()
 	client := v.session.AccountClient()
 	return func() tea.Msg {
 		lines, older, err := data.ReadOlderChatLines(ctx, client.Campfires(), chatID, from, before)
 		if err != nil {
-			return workspace.ChatLinesLoadedMsg{Err: err, From: from, Prepend: true}
+			return workspace.ChatLinesLoadedMsg{Err: err, From: from, Before: before, Prepend: true}
 		}
 		return workspace.ChatLinesLoadedMsg{
 			Lines:   lines,
 			From:    from,
+			Before:  before,
 			Older:   older,
 			Prepend: true,
 		}

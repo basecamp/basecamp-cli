@@ -138,6 +138,7 @@ type TodoCreatedMsg struct {
 type ChatLinesLoadedMsg struct {
 	Lines   []ChatLineInfo
 	From    string // the continuation the lines were read from
+	Before  int64  // the oldest line shown when the read began; the lines read precede it
 	Older   string // the continuation to the lines before these, empty at the first
 	Prepend bool   // true when loading older messages (prepend to existing)
 	Err     error
