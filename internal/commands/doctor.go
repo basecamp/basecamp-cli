@@ -1035,6 +1035,9 @@ func probeCacheWritable(cacheDir string) error {
 			}
 			break
 		}
+		if _, lerr := os.Lstat(dir); lerr == nil {
+			return fmt.Errorf("%s is a symbolic link to nothing", dir)
+		}
 		parent := filepath.Dir(dir)
 		if !os.IsNotExist(err) || parent == dir {
 			return err

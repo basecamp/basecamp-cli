@@ -620,6 +620,35 @@ func TestCheckCacheHealthResponsesNotADirectory(t *testing.T) {
 	assert.Contains(t, check.Hint, "BASECAMP_CACHE_DIR")
 }
 
+func TestCheckCacheHealthDanglingSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs privileges on Windows")
+	}
+
+	tests := map[string]func(t *testing.T, base string) (cacheDir, link string){
+		"responses": func(t *testing.T, base string) (string, string) {
+			link := filepath.Join(base, "responses")
+			require.NoError(t, os.Symlink(filepath.Join(base, "gone"), link))
+			return base, link
+		},
+		"cache directory": func(t *testing.T, base string) (string, string) {
+			link := filepath.Join(base, "basecamp")
+			require.NoError(t, os.Symlink(filepath.Join(base, "gone"), link))
+			return link, link
+		},
+	}
+	for name, setup := range tests {
+		t.Run(name, func(t *testing.T) {
+			cacheDir, link := setup(t, t.TempDir())
+			app := &appctx.App{Config: &config.Config{CacheDir: cacheDir, CacheEnabled: true}}
+
+			check := checkCacheHealth(app, false)
+			assert.Equal(t, "warn", check.Status)
+			assert.Contains(t, check.Hint, link+" is a symbolic link to nothing")
+		})
+	}
+}
+
 func TestCheckCacheHealthNotWritable(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("directory permission bits don't restrict writes on Windows")
