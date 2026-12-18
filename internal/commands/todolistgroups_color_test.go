@@ -76,3 +76,31 @@ func TestTodolistgroupsColorRefusesAnUnknownColor(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `"teal" is not a group color`)
 }
+
+// A moved group gets a new ID, and the read at its old one answers it at the
+// new one: the write and the follow-up name the ID the read answered.
+func TestTodolistgroupsColorWritesToTheIDTheReadAnswered(t *testing.T) {
+	var calls []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id": 789, "name": "Phase 1", "color": "blue", "bucket": {"id": 888, "name": "Q", "type": "Project"}, "parent": {"id": 654, "type": "Todolist"}}`))
+	}))
+	t.Cleanup(server.Close)
+	app, buf := newRequestLevelApp(t, server.URL)
+
+	require.NoError(t, executeCommand(NewTodolistgroupsCmd(), app, "color", "456", "blue"))
+
+	assert.Equal(t, []string{
+		"GET /99999/todolists/456.json",
+		"PUT /99999/buckets/888/todolists/654/groups/789.json",
+	}, calls)
+	var env struct {
+		Breadcrumbs []struct {
+			Cmd string `json:"cmd"`
+		} `json:"breadcrumbs"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &env), buf.String())
+	require.NotEmpty(t, env.Breadcrumbs, buf.String())
+	assert.Contains(t, env.Breadcrumbs[0].Cmd, "todolistgroups show 789 --in 888")
+}

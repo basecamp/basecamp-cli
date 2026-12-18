@@ -63,7 +63,8 @@ Only the color changes: the group's name and description are left alone.
 			}
 
 			// Name stays nil: sending one would erase the group's description.
-			group, err := groups.Update(cmd.Context(), current.Bucket.ID, current.Parent.ID, groupID,
+			// A moved group answers the read at its new ID, so write to that one.
+			group, err := groups.Update(cmd.Context(), current.Bucket.ID, current.Parent.ID, current.ID,
 				&basecamp.UpdateTodolistGroupRequest{Color: &color})
 			if err != nil {
 				return convertSDKError(err)
@@ -78,7 +79,7 @@ Only the color changes: the group's name and description are left alone.
 				output.WithSummary(summary),
 				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, output.Breadcrumb{
 					Action:      "show",
-					Cmd:         fmt.Sprintf("basecamp todolistgroups show %d --in %d", groupID, current.Bucket.ID),
+					Cmd:         fmt.Sprintf("basecamp todolistgroups show %d --in %d", current.ID, current.Bucket.ID),
 					Description: "View the group",
 				})...),
 			)

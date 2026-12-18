@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -108,7 +109,7 @@ project, then by list. --overdue lists the overdue ones, oldest due date first;
 			assignments := app.Account().MyAssignments()
 			switch {
 			case overdue:
-				result, err := assignments.OverdueAssignings(cmd.Context(), &basecamp.MyAssignmentListOptions{Limit: limit})
+				result, err := overdueAssignings(cmd.Context(), assignments, limit)
 				if err != nil {
 					return convertSDKError(err)
 				}
@@ -197,10 +198,42 @@ func appendAssignmentProjectRows(rows []map[string]any, project, list, parent st
 			"list":           list,
 			"parent_content": parent,
 			"due_on":         item.DueOn,
+			"assignees":      item.Assignees,
 		})
 		rows = appendAssignmentProjectRows(rows, project, list, item.Content, item.Children)
 	}
 	return rows
+}
+
+// overdueAssignings reads the overdue assignings a page at a time. When an
+// assignment is completed or rescheduled between two requests, Basecamp can
+// list one again on the next page, so a repeat is dropped by ID, and limit
+// (zero for all) caps the distinct assignments: it is truncated only when
+// another one is left past the cap.
+func overdueAssignings(ctx context.Context, assignments *basecamp.MyAssignmentsService, limit int) (*basecamp.MyAssignmentListResult, error) {
+	seen := make(map[int64]bool)
+	items := make([]basecamp.MyAssignment, 0)
+	next := ""
+	for {
+		page, err := assignments.OverdueAssigningsPage(ctx, &basecamp.MyAssignmentListOptions{}, next)
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range page.Items {
+			if seen[item.ID] {
+				continue
+			}
+			seen[item.ID] = true
+			if limit > 0 && len(items) == limit {
+				return &basecamp.MyAssignmentListResult{Assignments: items, Meta: basecamp.ListMeta{Truncated: true}}, nil
+			}
+			items = append(items, item)
+		}
+		if page.Next == "" {
+			return &basecamp.MyAssignmentListResult{Assignments: items}, nil
+		}
+		next = page.Next
+	}
 }
 
 func assignmentListOK(app *appctx.App, scope followUpScope, result *basecamp.MyAssignmentListResult, label string, breadcrumbs ...output.Breadcrumb) error {

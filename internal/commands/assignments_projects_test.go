@@ -239,3 +239,79 @@ func TestAssignmentsByProjectRendersStepsWithTheirParent(t *testing.T) {
 		})
 	}
 }
+
+// given lists what you assigned to others, so its rendered rows name who has
+// each one, the steps included.
+func TestAssignmentsGivenRendersTheAssignees(t *testing.T) {
+	const body = `[{"id":1,"name":"Alpha","lists":[{"id":11,"type":"Kanban::Column","title":"Doing","assignments":[
+		{"id":102,"content":"Plan the launch","type":"card","assignees":[{"id":7,"name":"Annie Bryan"}],
+		 "children":[{"id":103,"content":"Book the venue","type":"step","assignees":[{"id":8,"name":"Cheryl Walters"}]}]}
+	]}]}]`
+	for _, format := range []output.Format{output.FormatStyled, output.FormatMarkdown} {
+		t.Run(fmt.Sprint(format), func(t *testing.T) {
+			app, _, _ := setupPersonalFeedApp(t, getRoute("/99999/my/assignings/buckets.json", body))
+			out := &bytes.Buffer{}
+			app.Output = output.New(output.Options{Format: format, Writer: out})
+
+			require.NoError(t, executeRecordingCommand(NewAssignmentsCmd(), app, "given"))
+
+			lines := map[string]string{}
+			for _, line := range strings.Split(out.String(), "\n") {
+				for _, content := range []string{"Plan the launch", "Book the venue"} {
+					if strings.Contains(line, content) && !strings.Contains(lines[content], content) {
+						lines[content] = line
+					}
+				}
+			}
+			assert.Contains(t, lines["Plan the launch"], "Annie Bryan", out.String())
+			assert.Contains(t, lines["Book the venue"], "Cheryl Walters", out.String())
+		})
+	}
+}
+
+// Basecamp can list an overdue assignment again on the next page when one is
+// completed or rescheduled between requests: repeats are dropped by ID, and
+// --limit counts distinct assignments, truncated only when one is left over.
+func TestAssignmentsGivenOverdueDropsRepeatsAcrossPages(t *testing.T) {
+	const path = "/99999/my/assignings/overdue.json"
+	link := http.Header{"Link": []string{`<https://3.basecampapi.com/99999/my/assignings/overdue.json?page=c2>; rel="next"`}}
+	for _, tc := range []struct {
+		args     []string
+		ids      []int64
+		requests int
+		summary  string
+	}{
+		{nil, []int64{1, 2, 3}, 2, "3 overdue assignment(s) given to others"},
+		{[]string{"--limit", "2"}, []int64{1, 2}, 2, "2 overdue assignment(s) given to others (truncated)"},
+		{[]string{"--limit", "3"}, []int64{1, 2, 3}, 2, "3 overdue assignment(s) given to others"},
+		{[]string{"--limit", "1"}, []int64{1}, 1, "1 overdue assignment(s) given to others (truncated)"},
+	} {
+		t.Run(fmt.Sprint(tc.args), func(t *testing.T) {
+			route := stubRoute{
+				method: http.MethodGet, path: path, status: http.StatusOK,
+				bodies:  []string{`[{"id":1,"content":"One"},{"id":2,"content":"Two"}]`, `[{"id":2,"content":"Two"},{"id":3,"content":"Three"}]`},
+				headers: []http.Header{link, {}},
+			}
+			app, transport, out := setupPersonalFeedApp(t, route)
+
+			require.NoError(t, executeRecordingCommand(NewAssignmentsCmd(), app, append([]string{"given", "--overdue"}, tc.args...)...))
+
+			calls := transport.recorded()
+			require.Len(t, calls, tc.requests)
+			if tc.requests == 2 {
+				assert.Equal(t, "page=c2", calls[1].Query)
+			}
+			var envelope struct {
+				Data    []basecamp.MyAssignment `json:"data"`
+				Summary string                  `json:"summary"`
+			}
+			require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+			ids := make([]int64, 0, len(envelope.Data))
+			for _, item := range envelope.Data {
+				ids = append(ids, item.ID)
+			}
+			assert.Equal(t, tc.ids, ids)
+			assert.Equal(t, tc.summary, envelope.Summary)
+		})
+	}
+}

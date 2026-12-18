@@ -62,6 +62,11 @@ type stubRoute struct {
 
 	// header, when set, adds response headers (Retry-After on a 429).
 	header http.Header
+
+	// headers, when set alongside bodies, adds headers[i] to the i-th
+	// response, repeating the last past the end: a Link header that names the
+	// next page on every page but the last.
+	headers []http.Header
 }
 
 // pagedBody picks the response for a page-aware route.
@@ -112,14 +117,22 @@ func (t *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error
 	for index, route := range t.routes {
 		if route.method == req.Method && route.path == req.URL.Path {
 			responseBody := route.body
+			var pageHeader http.Header
 			switch {
 			case route.bodies != nil:
-				responseBody = route.bodies[t.nextBody(index, len(route.bodies))]
+				n := t.nextBody(index, len(route.bodies))
+				responseBody = route.bodies[n]
+				if len(route.headers) > 0 {
+					pageHeader = route.headers[min(n, len(route.headers)-1)]
+				}
 			case route.pages != nil:
 				responseBody = pagedBody(route, req.URL.Query().Get("page"))
 			}
 			header := http.Header{"Content-Type": []string{"application/json"}}
 			for name, values := range route.header {
+				header[name] = values
+			}
+			for name, values := range pageHeader {
 				header[name] = values
 			}
 			return &http.Response{
