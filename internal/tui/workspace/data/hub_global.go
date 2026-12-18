@@ -445,6 +445,7 @@ func (h *Hub) BonfireRooms() *Pool[[]BonfireRoomConfig] {
 func (h *Hub) BonfireLines(room RoomID) *Pool[ChatLinesResult] {
 	key := fmt.Sprintf("bonfire-lines:%s", room.Key())
 	p := RealmPool(h.Global(), key, func() *Pool[ChatLinesResult] {
+		poller := &chatLinesPoller{}
 		return NewPool(key, PoolConfig{
 			FreshTTL: 5 * time.Second,
 			StaleTTL: 30 * time.Second,
@@ -455,19 +456,7 @@ func (h *Hub) BonfireLines(room RoomID) *Pool[ChatLinesResult] {
 			if client == nil {
 				return ChatLinesResult{}, fmt.Errorf("no client for account %s", room.AccountID)
 			}
-			result, err := client.Campfires().ListLines(ctx, room.ChatID, nil)
-			if err != nil {
-				return ChatLinesResult{}, err
-			}
-			infos := mapChatLines(result.Lines)
-			// API returns newest-first; reverse for chronological display
-			for i, j := 0, len(infos)-1; i < j; i, j = i+1, j-1 {
-				infos[i], infos[j] = infos[j], infos[i]
-			}
-			return ChatLinesResult{
-				Lines:      infos,
-				TotalCount: result.Meta.TotalCount,
-			}, nil
+			return poller.poll(ctx, client.Campfires(), room.ChatID)
 		})
 	})
 	p.SetMetrics(h.metrics)
