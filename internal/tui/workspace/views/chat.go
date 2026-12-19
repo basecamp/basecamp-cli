@@ -427,18 +427,12 @@ func (v *Chat) handleOlderLinesLoaded(msg workspace.ChatLinesLoadedMsg) tea.Cmd 
 		return nil
 	}
 
-	// Prepend older lines (oldest first, like our existing lines)
+	// Prepend older lines (oldest first, like our existing lines), moving the
+	// view down by as much as they add so the reader keeps their place.
 	v.lines = append(msg.Lines, v.lines...)
-
-	// Remember how many content lines we had before
-	oldContentLines := strings.Count(v.viewport.View(), "\n") + 1
+	offset, total := v.viewport.YOffset(), v.viewport.TotalLineCount()
 	v.renderMessages()
-	// After prepending, keep the scroll position so the user sees the same content
-	newContentLines := len(strings.Split(v.viewport.View(), "\n"))
-	added := newContentLines - oldContentLines
-	if added > 0 {
-		v.viewport.SetYOffset(added)
-	}
+	v.viewport.SetYOffset(offset + v.viewport.TotalLineCount() - total)
 	return nil
 }
 
@@ -549,6 +543,7 @@ func (v *Chat) sendLine(content string, isHTML bool) tea.Cmd {
 		isHTML:  isHTML,
 		sentAt:  time.Now(),
 	})
+	v.viewport.GotoBottom()
 	v.renderMessages()
 
 	chatID := v.chatID
@@ -678,8 +673,11 @@ func (v *Chat) renderMessages() {
 		b.WriteString("\n")
 	}
 
+	// A reader at the bottom follows the newest lines; one scrolled back
+	// keeps their place.
+	following := v.viewport.AtBottom()
 	v.viewport.SetContent(b.String())
-	if !v.loadingMore {
+	if following {
 		v.viewport.GotoBottom()
 	}
 	v.lastRenderedWidth = v.width
@@ -800,8 +798,12 @@ func (v *Chat) resizeViewport() {
 	if vpHeight < 1 {
 		vpHeight = 1
 	}
+	following := v.viewport.AtBottom()
 	v.viewport.SetWidth(v.width)
 	v.viewport.SetHeight(vpHeight)
+	if following {
+		v.viewport.GotoBottom()
+	}
 	v.composer.SetSize(v.width, inputHeight)
 }
 

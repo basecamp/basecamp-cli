@@ -2,6 +2,7 @@ package views
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -357,7 +358,7 @@ func TestSameTimeGroup(t *testing.T) {
 func chatTestLines(from, to int64) []data.ChatLineInfo {
 	lines := make([]data.ChatLineInfo, 0, to-from+1)
 	for id := from; id <= to; id++ {
-		lines = append(lines, data.ChatLineInfo{ID: id, Body: "line", Creator: "Alice", CreatedAt: "9:00am"})
+		lines = append(lines, data.ChatLineInfo{ID: id, Body: fmt.Sprintf("line %d", id), Creator: "Alice", CreatedAt: "9:00am"})
 	}
 	return lines
 }
@@ -393,7 +394,7 @@ func TestChat_PoolUpdateKeepsLinesScrolledBackToWhileScrolledUp(t *testing.T) {
 	assert.True(t, v.hasMore)
 
 	// Back at the bottom, the view follows the pool's window and stays its size.
-	require.True(t, v.viewport.AtBottom())
+	v.viewport.GotoBottom()
 	pool.Set(data.ChatLinesResult{Lines: chatTestLines(13, 22), Older: "page-2"})
 	v.Update(data.PoolUpdatedMsg{Key: pool.Key()})
 	assert.Equal(t, chatLineIDs(chatTestLines(13, 22)), chatLineIDs(v.lines))
@@ -487,4 +488,68 @@ func runChatCmd(cmd tea.Cmd) []tea.Msg {
 		msgs = append(msgs, runChatCmd(c)...)
 	}
 	return msgs
+}
+
+func scrollingChat(lines []data.ChatLineInfo) *Chat {
+	v := &Chat{
+		pool:     testChatPool(),
+		styles:   tui.NewStyles(),
+		width:    80,
+		viewport: viewport.New(viewport.WithWidth(80), viewport.WithHeight(6)),
+		lines:    lines,
+		older:    "page-3",
+		hasMore:  true,
+	}
+	v.renderMessages()
+	return v
+}
+
+func TestChat_PollsKeepAScrolledBackReadersPlace(t *testing.T) {
+	v := scrollingChat(chatTestLines(1, 20)) // 1-11 read by scrolling back
+	v.viewport.SetYOffset(10)
+	shown := v.viewport.View()
+	require.Contains(t, shown, "line 4")
+
+	v.pool.Set(data.ChatLinesResult{Lines: chatTestLines(12, 21), Older: "page-2"})
+	v.Update(data.PoolUpdatedMsg{Key: v.pool.Key()})
+	v.pool.Set(data.ChatLinesResult{Lines: chatTestLines(13, 22), Older: "page-2"})
+	v.Update(data.PoolUpdatedMsg{Key: v.pool.Key()})
+
+	assert.Equal(t, 10, v.viewport.YOffset())
+	assert.Equal(t, shown, v.viewport.View())
+	assert.Equal(t, chatLineIDs(chatTestLines(1, 22)), chatLineIDs(v.lines), "the lines scrolled back to stay")
+	assert.Equal(t, "page-3", v.older)
+}
+
+func TestChat_PollsFollowAReaderAtTheBottom(t *testing.T) {
+	v := scrollingChat(chatTestLines(11, 20))
+	require.True(t, v.viewport.AtBottom())
+
+	v.pool.Set(data.ChatLinesResult{Lines: chatTestLines(12, 21), Older: "page-2"})
+	v.Update(data.PoolUpdatedMsg{Key: v.pool.Key()})
+	assert.True(t, v.viewport.AtBottom())
+	assert.Contains(t, v.viewport.View(), "line 21")
+
+	// A shorter viewport, as when the composer grows, still follows.
+	v.height = 5
+	v.composer = widget.NewComposer(v.styles, widget.WithMode(widget.ComposerQuick))
+	v.resizeViewport()
+	v.pool.Set(data.ChatLinesResult{Lines: chatTestLines(13, 22), Older: "page-2"})
+	v.Update(data.PoolUpdatedMsg{Key: v.pool.Key()})
+	assert.True(t, v.viewport.AtBottom())
+	assert.Contains(t, v.viewport.View(), "line 22")
+}
+
+func TestChat_OlderLinesKeepTheReadersPlace(t *testing.T) {
+	v := scrollingChat(chatTestLines(10, 20))
+	v.viewport.GotoTop()
+	v.loadingMore = true // as scrolling to the top starts a read
+	v.renderMessages()
+	shown := strings.Split(v.viewport.View(), "\n")
+	require.Contains(t, shown[2], "Alice", "line 10 begins below the loading notice")
+
+	v.Update(workspace.ChatLinesLoadedMsg{Lines: chatTestLines(5, 9), From: "page-3", Before: 10, Older: "page-4", Prepend: true})
+	require.Equal(t, chatLineIDs(chatTestLines(5, 20)), chatLineIDs(v.lines))
+	assert.Equal(t, shown[2:], strings.Split(v.viewport.View(), "\n")[2:], "line 10 stays where it was")
+	assert.False(t, v.viewport.AtBottom())
 }
