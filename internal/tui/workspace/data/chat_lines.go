@@ -24,9 +24,15 @@ const chatOlderPages = 5
 // It keeps the lines it last returned itself rather than reading the pool,
 // whose snapshot is emptied once its stale window passes and on Clear: the
 // lines it held are still the place to merge into.
+//
+// window, when set, is how many of the newest lines it keeps. The River never
+// reads back past a room's newest lines, so it keeps chatLinesDepth rather
+// than all a first read gathers (four pages, up to 195 lines). Older still
+// leads on from the last line read, past those let go; nothing reads it there.
 type chatLinesPoller struct {
-	mu   sync.Mutex
-	held ChatLinesResult
+	mu     sync.Mutex
+	held   ChatLinesResult
+	window int
 }
 
 func (p *chatLinesPoller) poll(ctx context.Context, campfires *basecamp.CampfiresService, chatID int64) (ChatLinesResult, error) {
@@ -47,6 +53,9 @@ func (p *chatLinesPoller) poll(ctx context.Context, campfires *basecamp.Campfire
 		// moved back one line for each line that arrived. Dropping as many of
 		// the oldest keeps the window the same size and its end on that point.
 		merged.Lines = merged.Lines[len(merged.Lines)-len(p.held.Lines):]
+	}
+	if p.window > 0 && len(merged.Lines) > p.window {
+		merged.Lines = merged.Lines[len(merged.Lines)-p.window:]
 	}
 	// The pool hands what it returns to views, which change their lines in
 	// place (an optimistic boost count); the next poll reads its own copy.
