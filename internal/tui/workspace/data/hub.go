@@ -720,12 +720,15 @@ func mapCardInfo(c basecamp.Card) CardInfo {
 }
 
 // ChatLines returns a project-scoped pool of chat lines with polling config.
-// The pool stores ChatLinesResult (lines + TotalCount) for pagination support.
-// Pagination (fetchOlderLines) and writes (sendLine) remain view-owned.
+// The pool stores ChatLinesResult (lines, TotalCount and the continuation to
+// older lines). A poll reads the first page and merges it (chatLinesPoller);
+// reading older lines (fetchOlderLines) and writes (sendLine) remain
+// view-owned.
 func (h *Hub) ChatLines(projectID, chatID int64) *Pool[ChatLinesResult] {
 	realm := h.EnsureProject(projectID)
 	key := fmt.Sprintf("chat-lines:%d:%d", projectID, chatID)
 	p := RealmPool(realm, key, func() *Pool[ChatLinesResult] {
+		poller := &chatLinesPoller{}
 		return NewPool(key, PoolConfig{
 			FreshTTL: 4 * time.Second, // expire before PollBase fires
 			StaleTTL: 5 * time.Minute, // serve stale during re-fetch
@@ -733,20 +736,7 @@ func (h *Hub) ChatLines(projectID, chatID int64) *Pool[ChatLinesResult] {
 			PollBg:   30 * time.Second,
 			PollMax:  2 * time.Minute,
 		}, func(ctx context.Context) (ChatLinesResult, error) {
-			client := h.accountClient()
-			result, err := client.Campfires().ListLines(ctx, chatID, nil)
-			if err != nil {
-				return ChatLinesResult{}, err
-			}
-			infos := mapChatLines(result.Lines)
-			// API returns newest-first; reverse for chronological display
-			for i, j := 0, len(infos)-1; i < j; i, j = i+1, j-1 {
-				infos[i], infos[j] = infos[j], infos[i]
-			}
-			return ChatLinesResult{
-				Lines:      infos,
-				TotalCount: result.Meta.TotalCount,
-			}, nil
+			return poller.poll(ctx, h.accountClient().Campfires(), chatID)
 		})
 	})
 	p.SetMetrics(h.metrics)

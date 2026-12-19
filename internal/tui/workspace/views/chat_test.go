@@ -353,3 +353,88 @@ func TestSameTimeGroup(t *testing.T) {
 	assert.False(t, sameTimeGroup(now, now.Add(-1*time.Minute)), "negative delta should not group")
 	assert.False(t, sameTimeGroup(time.Time{}, now), "zero time should not group")
 }
+
+func chatTestLines(from, to int64) []data.ChatLineInfo {
+	lines := make([]data.ChatLineInfo, 0, to-from+1)
+	for id := from; id <= to; id++ {
+		lines = append(lines, data.ChatLineInfo{ID: id, Body: "line", Creator: "Alice", CreatedAt: "9:00am"})
+	}
+	return lines
+}
+
+func chatLineIDs(lines []data.ChatLineInfo) []int64 {
+	ids := make([]int64, 0, len(lines))
+	for _, line := range lines {
+		ids = append(ids, line.ID)
+	}
+	return ids
+}
+
+func TestChat_PoolUpdateKeepsLinesScrolledBackToWhileScrolledUp(t *testing.T) {
+	pool := testChatPool()
+	v := &Chat{
+		pool:     pool,
+		styles:   tui.NewStyles(),
+		width:    80,
+		viewport: viewport.New(viewport.WithWidth(80), viewport.WithHeight(5)),
+		lines:    chatTestLines(1, 20), // 1-11 read by scrolling back
+		older:    "page-3",
+		hasMore:  true,
+		lastID:   20,
+	}
+	v.renderMessages()
+	v.viewport.GotoTop()
+	require.False(t, v.viewport.AtBottom())
+
+	pool.Set(data.ChatLinesResult{Lines: chatTestLines(12, 21), Older: "page-2"})
+	v.Update(data.PoolUpdatedMsg{Key: pool.Key()})
+	assert.Equal(t, chatLineIDs(chatTestLines(1, 21)), chatLineIDs(v.lines))
+	assert.Equal(t, "page-3", v.older, "scrolling back goes on from the oldest line shown")
+	assert.True(t, v.hasMore)
+
+	// Back at the bottom, the view follows the pool's window and stays its size.
+	require.True(t, v.viewport.AtBottom())
+	pool.Set(data.ChatLinesResult{Lines: chatTestLines(13, 22), Older: "page-2"})
+	v.Update(data.PoolUpdatedMsg{Key: pool.Key()})
+	assert.Equal(t, chatLineIDs(chatTestLines(13, 22)), chatLineIDs(v.lines))
+	assert.Equal(t, "page-2", v.older)
+
+	// A poll too far behind starts over: the lines held no longer join.
+	v.viewport.GotoTop()
+	pool.Set(data.ChatLinesResult{Lines: chatTestLines(500, 510), Older: "page-5"})
+	v.Update(data.PoolUpdatedMsg{Key: pool.Key()})
+	assert.Equal(t, chatLineIDs(chatTestLines(500, 510)), chatLineIDs(v.lines))
+	assert.Equal(t, "page-5", v.older)
+}
+
+func TestChat_OlderLinesPrependOnlyWhereTheReadBegan(t *testing.T) {
+	v := &Chat{
+		pool:        testChatPool(),
+		styles:      tui.NewStyles(),
+		viewport:    viewport.New(viewport.WithWidth(80), viewport.WithHeight(20)),
+		lines:       chatTestLines(10, 20),
+		older:       "page-5",
+		hasMore:     true,
+		loadingMore: true,
+	}
+
+	v.Update(workspace.ChatLinesLoadedMsg{Lines: chatTestLines(1, 9), From: "page-4", Before: 10, Older: "page-9", Prepend: true})
+	assert.Equal(t, chatLineIDs(chatTestLines(10, 20)), chatLineIDs(v.lines), "read from a continuation since replaced")
+	assert.False(t, v.loadingMore)
+
+	// A poll that started over can land on the same continuation URL: the
+	// oldest line shown is what tells the windows apart.
+	v.Update(workspace.ChatLinesLoadedMsg{Lines: chatTestLines(1, 8), From: "page-5", Before: 9, Older: "", Prepend: true})
+	assert.Equal(t, chatLineIDs(chatTestLines(10, 20)), chatLineIDs(v.lines), "read back from a line no longer the oldest shown")
+	assert.Equal(t, "page-5", v.older)
+	assert.True(t, v.hasMore)
+
+	v.Update(workspace.ChatLinesLoadedMsg{Lines: chatTestLines(5, 9), From: "page-5", Before: 10, Older: "page-6", Prepend: true})
+	assert.Equal(t, chatLineIDs(chatTestLines(5, 20)), chatLineIDs(v.lines))
+	assert.Equal(t, "page-6", v.older)
+	assert.True(t, v.hasMore)
+
+	v.Update(workspace.ChatLinesLoadedMsg{From: "page-6", Before: 5, Prepend: true})
+	assert.Equal(t, chatLineIDs(chatTestLines(5, 20)), chatLineIDs(v.lines))
+	assert.False(t, v.hasMore, "the chat's first line has been read")
+}

@@ -83,10 +83,13 @@ type ChatLineInfo struct {
 
 // ChatLinesResult holds the lines plus pagination metadata from a
 // chat fetch. This compound type is the Pool's data value so that
-// views can access TotalCount for pagination without a side-channel.
+// views can page back without a side-channel.
 type ChatLinesResult struct {
 	Lines      []ChatLineInfo
 	TotalCount int
+	// Older is the continuation to the lines before Lines, for
+	// ReadOlderChatLines; empty when Lines reach the chat's first line.
+	Older string
 }
 
 // MessageInfo represents a message board post.
