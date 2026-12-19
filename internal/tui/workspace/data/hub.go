@@ -721,8 +721,8 @@ func mapCardInfo(c basecamp.Card) CardInfo {
 
 // ChatLines returns a project-scoped pool of chat lines with polling config.
 // The pool stores ChatLinesResult (lines, TotalCount and the continuation to
-// older lines). A poll reads the first page and merges it (chatLinesPoller);
-// reading older lines (fetchOlderLines) and writes (sendLine) remain
+// older lines). A poll reads the first page and merges it (chatLinesPoller),
+// and a refresh rereads the whole window (RereadChatWindow); reading older lines (fetchOlderLines) and writes (sendLine) remain
 // view-owned.
 func (h *Hub) ChatLines(projectID, chatID int64) *Pool[ChatLinesResult] {
 	realm := h.EnsureProject(projectID)

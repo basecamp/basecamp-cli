@@ -438,3 +438,53 @@ func TestChat_OlderLinesPrependOnlyWhereTheReadBegan(t *testing.T) {
 	assert.Equal(t, chatLineIDs(chatTestLines(5, 20)), chatLineIDs(v.lines))
 	assert.False(t, v.hasMore, "the chat's first line has been read")
 }
+
+func TestChat_RefreshRereadsTheWindow(t *testing.T) {
+	var rereads []bool
+	pool := data.NewPool[data.ChatLinesResult](
+		"chat:test",
+		data.PoolConfig{FreshTTL: time.Hour},
+		func(ctx context.Context) (data.ChatLinesResult, error) {
+			rereads = append(rereads, data.RereadsChatWindow(ctx))
+			return data.ChatLinesResult{Lines: chatTestLines(1, 3)}, nil
+		},
+	)
+	v := testPollingChat()
+	v.pool = pool
+	v.viewport = viewport.New(viewport.WithWidth(80), viewport.WithHeight(5))
+
+	_, cmd := v.Update(workspace.RefreshMsg{})
+	for _, msg := range runChatCmd(cmd) {
+		v.Update(msg)
+	}
+	assert.Equal(t, []bool{true}, rereads, "a refresh rereads the window")
+
+	// A refresh that finds a poll reading waits for it, then rereads.
+	poll := pool.Fetch(context.Background())
+	require.NotNil(t, poll)
+	v.Update(workspace.RefreshMsg{})
+	assert.True(t, v.rereadPending)
+	_, cmd = v.Update(poll())
+	require.NotNil(t, cmd)
+	assert.False(t, v.rereadPending)
+	runChatCmd(cmd)
+	assert.Equal(t, []bool{true, false, true}, rereads)
+}
+
+// runChatCmd runs cmd and every command a batch of it holds, returning the
+// messages they produce.
+func runChatCmd(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	msg := cmd()
+	batch, ok := msg.(tea.BatchMsg)
+	if !ok {
+		return []tea.Msg{msg}
+	}
+	var msgs []tea.Msg
+	for _, c := range batch {
+		msgs = append(msgs, runChatCmd(c)...)
+	}
+	return msgs
+}

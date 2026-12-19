@@ -101,6 +101,10 @@ type Chat struct {
 	hasMore     bool   // whether older messages exist
 	loadingMore bool   // currently fetching older page
 
+	// rereadPending holds a refresh that found a poll already reading, to
+	// reread the window once that poll lands.
+	rereadPending bool
+
 	// Loading
 	spinner spinner.Model
 	loading bool
@@ -259,10 +263,15 @@ func (v *Chat) Update(msg tea.Msg) (workspace.View, tea.Cmd) {
 				v.renderMessages()
 				v.loading = false
 			}
+			var reread tea.Cmd
+			if v.rereadPending {
+				reread = v.rereadWindow()
+			}
 			if snap.State == data.StateError {
 				v.loading = false
-				return v, workspace.ReportError(snap.Err, "loading chat")
+				return v, tea.Batch(reread, workspace.ReportError(snap.Err, "loading chat"))
 			}
+			return v, reread
 		}
 		return v, nil
 
@@ -296,7 +305,7 @@ func (v *Chat) Update(msg tea.Msg) (workspace.View, tea.Cmd) {
 	case workspace.RefreshMsg:
 		v.pool.Invalidate()
 		v.loading = true
-		return v, tea.Batch(v.spinner.Tick, v.pool.Fetch(v.session.Hub().ProjectContext()))
+		return v, tea.Batch(v.spinner.Tick, v.rereadWindow())
 
 	case workspace.BoostCreatedMsg:
 		// Optimistically update the boost count in the lines
@@ -870,6 +879,15 @@ func (v *Chat) oldestLineID() int64 {
 		return 0
 	}
 	return v.lines[0].ID
+}
+
+// rereadWindow fetches the chat's whole window again, not just its first
+// page, so edits, deletions and boosts further back show. A poll already
+// reading holds it until that poll lands.
+func (v *Chat) rereadWindow() tea.Cmd {
+	cmd := v.pool.Fetch(data.RereadChatWindow(v.session.Hub().ProjectContext()))
+	v.rereadPending = cmd == nil
+	return cmd
 }
 
 func (v *Chat) fetchOlderLines() tea.Cmd {

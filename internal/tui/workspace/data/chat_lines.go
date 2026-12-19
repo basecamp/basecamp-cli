@@ -33,7 +33,11 @@ func (p *chatLinesPoller) poll(ctx context.Context, campfires *basecamp.Campfire
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	fresh, err := readNewestChatLines(ctx, campfires, chatID, p.held.Lines)
+	held := p.held.Lines
+	if RereadsChatWindow(ctx) {
+		held = nil
+	}
+	fresh, err := readNewestChatLines(ctx, campfires, chatID, held)
 	if err != nil {
 		return ChatLinesResult{}, err
 	}
@@ -49,6 +53,22 @@ func (p *chatLinesPoller) poll(ctx context.Context, campfires *basecamp.Campfire
 	p.held = merged
 	p.held.Lines = slices.Clone(merged.Lines)
 	return merged, nil
+}
+
+type chatWindowRereadKey struct{}
+
+// RereadChatWindow marks a fetch of a chat's lines as a reread of its whole
+// window, as its first read gathered it, rather than a poll of its first
+// page: an edit, deletion or boost further back than that page shows only on
+// a reread. A refresh asks for one; polls never do.
+func RereadChatWindow(ctx context.Context) context.Context {
+	return context.WithValue(ctx, chatWindowRereadKey{}, true)
+}
+
+// RereadsChatWindow reports whether ctx asks for a reread of the window.
+func RereadsChatWindow(ctx context.Context) bool {
+	reread, _ := ctx.Value(chatWindowRereadKey{}).(bool)
+	return reread
 }
 
 // readNewestChatLines reads a chat's first page and, while that doesn't reach
