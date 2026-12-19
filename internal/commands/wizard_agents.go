@@ -62,6 +62,10 @@ type agentSetupOutcome struct {
 	Detected int
 	Checks   []agentCheck
 	Issues   []agentIssue
+
+	// SkillErr is why the shared skill could not be installed. Doctor checks
+	// the skill only once it exists, so this error is the one report of it.
+	SkillErr error
 }
 
 // snapshotAgentChecks captures every check across the given agents in one pass.
@@ -330,11 +334,11 @@ func runClaudeSetup(cmd *cobra.Command, styles *tui.Styles) error {
 func automaticAgents(cmd *cobra.Command, styles *tui.Styles) (agentSetupOutcome, error) {
 	agents := harness.DetectedAgents()
 	if len(agents) == 0 {
-		return agentSetupOutcome{}, nil
+		return installSharedSkillOnly(), nil
 	}
 
 	preChecks := snapshotAgentChecks(agents)
-	if detectedAgentsReady(preChecks) {
+	if detectedAgentsReady(agents, preChecks) {
 		return agentSetupOutcome{Detected: len(agents), Checks: preChecks}, nil
 	}
 
@@ -355,12 +359,19 @@ func installDetectedAgentsQuietly(cmd *cobra.Command, styles *tui.Styles, agents
 func wizardAgents(cmd *cobra.Command, styles *tui.Styles) (agentSetupOutcome, error) {
 	agents := harness.DetectedAgents()
 	if len(agents) == 0 {
-		return agentSetupOutcome{}, nil
+		outcome := installSharedSkillOnly()
+		if outcome.SkillErr != nil {
+			w := cmd.OutOrStdout()
+			fmt.Fprintln(w, styles.Warning.Render(fmt.Sprintf("  Skill install failed: %s", outcome.SkillErr)))
+			fmt.Fprintln(w, styles.Muted.Render("  Run: basecamp setup agents"))
+			fmt.Fprintln(w)
+		}
+		return outcome, nil
 	}
 
 	w := cmd.OutOrStdout()
 	preChecks := snapshotAgentChecks(agents)
-	if detectedAgentsReady(preChecks) {
+	if detectedAgentsReady(agents, preChecks) {
 		for _, agent := range agents {
 			fmt.Fprintln(w, styles.RenderStatus(true, agent.Name+" connected"))
 		}
@@ -414,10 +425,23 @@ func wizardAgents(cmd *cobra.Command, styles *tui.Styles) (agentSetupOutcome, er
 	return installDetectedAgents(cmd, styles, agents)
 }
 
+// sharedSkillIssue is the issue a failed shared-skill install records.
+var sharedSkillIssue = agentIssue{Check: "Agent skill", Hint: "Run: basecamp setup agents"}
+
+// installSharedSkillOnly installs the shared ~/.agents skill when no coding
+// agent is detected, so one installed later finds it waiting. No agent is
+// not a problem; only a failed install is.
+func installSharedSkillOnly() agentSetupOutcome {
+	if _, err := installSkillFiles(); err != nil {
+		return agentSetupOutcome{SkillErr: err, Issues: []agentIssue{sharedSkillIssue}}
+	}
+	return agentSetupOutcome{}
+}
+
 // detectedAgentsReady reports whether every detected integration and the shared
 // skill are ready to use.
-func detectedAgentsReady(checks []agentCheck) bool {
-	return baselineSkillInstalled() && len(harness.StalePluginKeys()) == 0 && len(issuesFromChecks(checks)) == 0
+func detectedAgentsReady(agents []harness.AgentInfo, checks []agentCheck) bool {
+	return baselineSkillInstalled() && len(staleClaudePlugins(agents)) == 0 && len(issuesFromChecks(checks)) == 0
 }
 
 // installDetectedAgents installs the shared skill and every supplied agent integration.
@@ -425,9 +449,10 @@ func installDetectedAgents(cmd *cobra.Command, styles *tui.Styles, agents []harn
 	w := cmd.OutOrStdout()
 	var issues []agentIssue
 
-	if _, err := installSkillFiles(); err != nil {
-		fmt.Fprintln(w, styles.Warning.Render(fmt.Sprintf("  Skill install failed: %s", err)))
-		issues = append(issues, agentIssue{Check: "Agent skill", Hint: "Run: basecamp setup agents"})
+	_, skillErr := installSkillFiles()
+	if skillErr != nil {
+		fmt.Fprintln(w, styles.Warning.Render(fmt.Sprintf("  Skill install failed: %s", skillErr)))
+		issues = append(issues, sharedSkillIssue)
 	} else {
 		fmt.Fprintln(w, styles.RenderStatus(true, "Agent skill installed"))
 	}
@@ -444,10 +469,24 @@ func installDetectedAgents(cmd *cobra.Command, styles *tui.Styles, agents []harn
 
 	postChecks := snapshotAgentChecks(agents)
 	issues = append(issues, issuesFromChecks(postChecks)...)
-	issues = append(issues, claudeStaleIssues()...)
+	if len(staleClaudePlugins(agents)) > 0 {
+		issues = append(issues, claudeStaleIssues()...)
+	}
 
 	fmt.Fprintln(w)
-	return agentSetupOutcome{Detected: len(agents), Checks: postChecks, Issues: issues}, nil
+	return agentSetupOutcome{Detected: len(agents), Checks: postChecks, Issues: issues, SkillErr: skillErr}, nil
+}
+
+// staleClaudePlugins returns Claude Code's stale Basecamp plugin entries when
+// Claude Code is among the agents. A leftover ~/.claude whose CLI is gone is
+// not set up, so its entries are nothing setup can clean or should report.
+func staleClaudePlugins(agents []harness.AgentInfo) []harness.StalePlugin {
+	for _, agent := range agents {
+		if agent.ID == "claude" {
+			return harness.StalePluginKeys()
+		}
+	}
+	return nil
 }
 
 // claudeStaleIssues reports leftover stale plugin entries as an issue so the
