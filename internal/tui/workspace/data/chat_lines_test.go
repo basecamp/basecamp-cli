@@ -185,6 +185,106 @@ func TestChatLinesPollReadsOneRequest(t *testing.T) {
 	assert.Equal(t, 1, server.count())
 }
 
+func TestChatLinesRereadTakesChangesPastTheFirstPage(t *testing.T) {
+	server := newChatServer(250)
+	campfires := chatServerCampfires(t, server, nil)
+	ctx := context.Background()
+	poller := &chatLinesPoller{}
+	_, err := poller.poll(ctx, campfires, 700)
+	require.NoError(t, err)
+	assert.Equal(t, 4, server.count())
+
+	// Further back than the first page's 15 lines.
+	server.edit(150, "edited")
+	server.remove(120)
+	server.reset()
+	polled, err := poller.poll(ctx, campfires, 700)
+	require.NoError(t, err)
+	assert.Equal(t, 1, server.count(), "a poll reads only the first page")
+	assert.Contains(t, lineIDs(polled.Lines), int64(120))
+	assert.Equal(t, "line 150", chatLineBody(polled.Lines, 150))
+
+	server.reset()
+	reread, err := poller.poll(RereadChatWindow(ctx), campfires, 700)
+	require.NoError(t, err)
+	assert.Equal(t, 4, server.count(), "a reread reads the window as the first read did")
+	assert.NotContains(t, lineIDs(reread.Lines), int64(120))
+	assert.Equal(t, "edited", chatLineBody(reread.Lines, 150))
+	assert.Len(t, reread.Lines, 195)
+	assert.Equal(t, int64(55), reread.Lines[0].ID, "the window reaches back one line past the deletion")
+	assertAscendingUnique(t, reread.Lines)
+
+	server.add(1)
+	server.reset()
+	polled, err = poller.poll(ctx, campfires, 700)
+	require.NoError(t, err)
+	assert.Equal(t, 1, server.count(), "polls after a reread read the first page again")
+	assert.Equal(t, int64(251), polled.Lines[len(polled.Lines)-1].ID)
+	assert.Equal(t, "edited", chatLineBody(polled.Lines, 150))
+	assert.Len(t, polled.Lines, 195)
+}
+
+func TestChatLinesPollKeepsTheRiversWindow(t *testing.T) {
+	server := newChatServer(250)
+	campfires := chatServerCampfires(t, server, nil)
+	ctx := context.Background()
+	poller := &chatLinesPoller{window: chatLinesDepth}
+
+	first, err := poller.poll(ctx, campfires, 700)
+	require.NoError(t, err)
+	assert.Equal(t, 4, server.count())
+	assert.Equal(t, idRange(151, 250), lineIDs(first.Lines), "the newest hundred of the 195 read")
+
+	server.add(5)
+	server.reset()
+	polled, err := poller.poll(ctx, campfires, 700)
+	require.NoError(t, err)
+	assert.Equal(t, 1, server.count())
+	assert.Equal(t, idRange(156, 255), lineIDs(polled.Lines))
+
+	server.add(20) // more than the first page's 15
+	server.reset()
+	polled, err = poller.poll(ctx, campfires, 700)
+	require.NoError(t, err)
+	assert.Equal(t, 2, server.count())
+	assert.Equal(t, idRange(176, 275), lineIDs(polled.Lines))
+
+	server.add(300)
+	server.reset()
+	polled, err = poller.poll(ctx, campfires, 700)
+	require.NoError(t, err)
+	assert.Equal(t, 4, server.count(), "too far behind: a full read, as the first")
+	assert.Equal(t, idRange(476, 575), lineIDs(polled.Lines))
+}
+
+func TestHubKeepsAHundredLinesOnlyForTheRiver(t *testing.T) {
+	server := newChatServer(250)
+	sdk := basecamp.NewClient(&basecamp.Config{BaseURL: "https://3.basecampapi.com"}, hubCheckinsTestTokenProvider{},
+		basecamp.WithTransport(server),
+		basecamp.WithMaxRetries(1),
+	)
+	h := NewHub(NewMultiStore(sdk), "")
+	h.EnsureAccount("99999")
+	ctx := context.Background()
+
+	river := h.BonfireLines(RoomID{AccountID: "99999", ProjectID: 42, ChatID: 700})
+	river.Fetch(ctx)()
+	assert.Len(t, river.Get().Data.Lines, 100)
+
+	chat := h.ChatLines(42, 700)
+	chat.Fetch(ctx)()
+	assert.Len(t, chat.Get().Data.Lines, 195, "the chat view keeps all its first read gathers")
+}
+
+func chatLineBody(lines []ChatLineInfo, id int64) string {
+	for _, line := range lines {
+		if line.ID == id {
+			return line.Body
+		}
+	}
+	return ""
+}
+
 func TestChatLinesPollKeepsItsOwnCopy(t *testing.T) {
 	server := newChatServer(250)
 	campfires := chatServerCampfires(t, server, nil)

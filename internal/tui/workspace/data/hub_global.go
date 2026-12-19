@@ -445,7 +445,7 @@ func (h *Hub) BonfireRooms() *Pool[[]BonfireRoomConfig] {
 func (h *Hub) BonfireLines(room RoomID) *Pool[ChatLinesResult] {
 	key := fmt.Sprintf("bonfire-lines:%s", room.Key())
 	p := RealmPool(h.Global(), key, func() *Pool[ChatLinesResult] {
-		poller := &chatLinesPoller{}
+		poller := &chatLinesPoller{window: chatLinesDepth}
 		return NewPool(key, PoolConfig{
 			FreshTTL: 5 * time.Second,
 			StaleTTL: 30 * time.Second,

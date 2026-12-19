@@ -24,16 +24,26 @@ const chatOlderPages = 5
 // It keeps the lines it last returned itself rather than reading the pool,
 // whose snapshot is emptied once its stale window passes and on Clear: the
 // lines it held are still the place to merge into.
+//
+// window, when set, is how many of the newest lines it keeps. The River never
+// reads back past a room's newest lines, so it keeps chatLinesDepth rather
+// than all a first read gathers (four pages, up to 195 lines). Older still
+// leads on from the last line read, past those let go; nothing reads it there.
 type chatLinesPoller struct {
-	mu   sync.Mutex
-	held ChatLinesResult
+	mu     sync.Mutex
+	held   ChatLinesResult
+	window int
 }
 
 func (p *chatLinesPoller) poll(ctx context.Context, campfires *basecamp.CampfiresService, chatID int64) (ChatLinesResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	fresh, err := readNewestChatLines(ctx, campfires, chatID, p.held.Lines)
+	held := p.held.Lines
+	if RereadsChatWindow(ctx) {
+		held = nil
+	}
+	fresh, err := readNewestChatLines(ctx, campfires, chatID, held)
 	if err != nil {
 		return ChatLinesResult{}, err
 	}
@@ -44,11 +54,30 @@ func (p *chatLinesPoller) poll(ctx context.Context, campfires *basecamp.Campfire
 		// the oldest keeps the window the same size and its end on that point.
 		merged.Lines = merged.Lines[len(merged.Lines)-len(p.held.Lines):]
 	}
+	if p.window > 0 && len(merged.Lines) > p.window {
+		merged.Lines = merged.Lines[len(merged.Lines)-p.window:]
+	}
 	// The pool hands what it returns to views, which change their lines in
 	// place (an optimistic boost count); the next poll reads its own copy.
 	p.held = merged
 	p.held.Lines = slices.Clone(merged.Lines)
 	return merged, nil
+}
+
+type chatWindowRereadKey struct{}
+
+// RereadChatWindow marks a fetch of a chat's lines as a reread of its whole
+// window, as its first read gathered it, rather than a poll of its first
+// page: an edit, deletion or boost further back than that page shows only on
+// a reread. A refresh asks for one; polls never do.
+func RereadChatWindow(ctx context.Context) context.Context {
+	return context.WithValue(ctx, chatWindowRereadKey{}, true)
+}
+
+// RereadsChatWindow reports whether ctx asks for a reread of the window.
+func RereadsChatWindow(ctx context.Context) bool {
+	reread, _ := ctx.Value(chatWindowRereadKey{}).(bool)
+	return reread
 }
 
 // readNewestChatLines reads a chat's first page and, while that doesn't reach
