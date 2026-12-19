@@ -39,6 +39,7 @@ ARG basecamp boosts update 00 <boost-id|url>
 ARG basecamp boosts update 01 <content>
 ARG basecamp bubble-up add 00 <id|url>
 ARG basecamp bubble-up remove 00 <id|url>
+ARG basecamp bubble-up show 00 <id|url>
 ARG basecamp calendars show 00 <id|url>
 ARG basecamp calendars update 00 <id|url>
 ARG basecamp calendars update 01 <color>
@@ -66,6 +67,8 @@ ARG basecamp cards create 01 [body]
 ARG basecamp cards done 00 <id|url>
 ARG basecamp cards move 00 <id|url>
 ARG basecamp cards mv 00 <id|url>
+ARG basecamp cards reassign 00 <id|url>
+ARG basecamp cards reassign 01 <person>
 ARG basecamp cards restore 00 <id|url>
 ARG basecamp cards show 00 <id|url>
 ARG basecamp cards step complete 00 <step_id|url>
@@ -327,8 +330,10 @@ ARG basecamp msgs unpin 00 <id|url>
 ARG basecamp msgs update 00 <id|url>
 ARG basecamp notes set 00 [content]
 ARG basecamp notifications read 00 <id>...
+ARG basecamp notifications snooze 00 <duration>
 ARG basecamp notifications unread 00 <id>...
 ARG basecamp people add 00 <person-id>...
+ARG basecamp people assignable 00 <project>
 ARG basecamp people clients add 00 <id|email|name>...
 ARG basecamp people clients invite 00 <invitee>...
 ARG basecamp people clients remove 00 <id|email|name>...
@@ -337,6 +342,8 @@ ARG basecamp people out-of-office 00 [me]
 ARG basecamp people remove 00 <person-id>...
 ARG basecamp people show 00 <id|name>
 ARG basecamp people update 00 [me]
+ARG basecamp ping groups 00 <person>
+ARG basecamp ping groups 01 <person>...
 ARG basecamp ping messages 00 <ping>
 ARG basecamp ping post 00 <ping>
 ARG basecamp ping post 01 <message>
@@ -345,6 +352,8 @@ ARG basecamp ping start 00 <person>...
 ARG basecamp ping upload 00 <ping>
 ARG basecamp ping upload 01 <file>
 ARG basecamp ping with 00 <person>...
+ARG basecamp pings groups 00 <person>
+ARG basecamp pings groups 01 <person>...
 ARG basecamp pings messages 00 <ping>
 ARG basecamp pings post 00 <ping>
 ARG basecamp pings post 01 <message>
@@ -359,6 +368,7 @@ ARG basecamp profile set-default 00 <name>
 ARG basecamp profile show 00 [name]
 ARG basecamp project create 00 <name>
 ARG basecamp project delete 00 <id>
+ARG basecamp project join 00 <id>
 ARG basecamp project logo set 00 <file>
 ARG basecamp project show 00 <id>
 ARG basecamp project star 00 <id>
@@ -369,6 +379,7 @@ ARG basecamp project wallpaper mode 00 <fill|tile>
 ARG basecamp project wallpaper set 00 <file>
 ARG basecamp projects create 00 <name>
 ARG basecamp projects delete 00 <id>
+ARG basecamp projects join 00 <id>
 ARG basecamp projects logo set 00 <file>
 ARG basecamp projects show 00 <id>
 ARG basecamp projects star 00 <id>
@@ -430,6 +441,8 @@ ARG basecamp timesheet entry show 00 <id|url>
 ARG basecamp timesheet entry update 00 <id|url>
 ARG basecamp timesheet item 00 <id>
 ARG basecamp timesheet recording 00 <id>
+ARG basecamp tlgroup color 00 <id>
+ARG basecamp tlgroup color 01 <color>
 ARG basecamp tlgroup copy 00 <id|url>
 ARG basecamp tlgroup create 00 <name>
 ARG basecamp tlgroup move 00 <id>
@@ -440,6 +453,8 @@ ARG basecamp tlgroup show 00 <id>
 ARG basecamp tlgroup ungroup 00 <id>
 ARG basecamp tlgroup update 00 <id>
 ARG basecamp tlgroup update 01 <name>
+ARG basecamp tlgroups color 00 <id>
+ARG basecamp tlgroups color 01 <color>
 ARG basecamp tlgroups copy 00 <id|url>
 ARG basecamp tlgroups create 00 <name>
 ARG basecamp tlgroups move 00 <id>
@@ -460,6 +475,8 @@ ARG basecamp todolist restore 00 <id|url>
 ARG basecamp todolist show 00 <id|url>
 ARG basecamp todolist trash 00 <id|url>
 ARG basecamp todolist update 00 <id|url>
+ARG basecamp todolistgroup color 00 <id>
+ARG basecamp todolistgroup color 01 <color>
 ARG basecamp todolistgroup copy 00 <id|url>
 ARG basecamp todolistgroup create 00 <name>
 ARG basecamp todolistgroup move 00 <id>
@@ -470,6 +487,8 @@ ARG basecamp todolistgroup show 00 <id>
 ARG basecamp todolistgroup ungroup 00 <id>
 ARG basecamp todolistgroup update 00 <id>
 ARG basecamp todolistgroup update 01 <name>
+ARG basecamp todolistgroups color 00 <id>
+ARG basecamp todolistgroups color 01 <color>
 ARG basecamp todolistgroups copy 00 <id|url>
 ARG basecamp todolistgroups create 00 <name>
 ARG basecamp todolistgroups move 00 <id>
@@ -609,9 +628,11 @@ CMD basecamp api post
 CMD basecamp api put
 CMD basecamp assign
 CMD basecamp assignments
+CMD basecamp assignments by-project
 CMD basecamp assignments completed
 CMD basecamp assignments deprioritize
 CMD basecamp assignments due
+CMD basecamp assignments given
 CMD basecamp assignments list
 CMD basecamp assignments prioritize
 CMD basecamp assignments reorder
@@ -654,6 +675,7 @@ CMD basecamp boosts update
 CMD basecamp bubble-up
 CMD basecamp bubble-up add
 CMD basecamp bubble-up remove
+CMD basecamp bubble-up show
 CMD basecamp calendars
 CMD basecamp calendars show
 CMD basecamp calendars update
@@ -686,6 +708,7 @@ CMD basecamp cards done
 CMD basecamp cards list
 CMD basecamp cards move
 CMD basecamp cards mv
+CMD basecamp cards reassign
 CMD basecamp cards restore
 CMD basecamp cards show
 CMD basecamp cards step
@@ -1077,10 +1100,15 @@ CMD basecamp notes show
 CMD basecamp notifications
 CMD basecamp notifications bubbleups
 CMD basecamp notifications list
+CMD basecamp notifications off
+CMD basecamp notifications on
 CMD basecamp notifications read
+CMD basecamp notifications settings
+CMD basecamp notifications snooze
 CMD basecamp notifications unread
 CMD basecamp people
 CMD basecamp people add
+CMD basecamp people assignable
 CMD basecamp people clients
 CMD basecamp people clients add
 CMD basecamp people clients disable
@@ -1096,6 +1124,7 @@ CMD basecamp people remove
 CMD basecamp people show
 CMD basecamp people update
 CMD basecamp ping
+CMD basecamp ping groups
 CMD basecamp ping list
 CMD basecamp ping messages
 CMD basecamp ping post
@@ -1105,6 +1134,7 @@ CMD basecamp ping start
 CMD basecamp ping upload
 CMD basecamp ping with
 CMD basecamp pings
+CMD basecamp pings groups
 CMD basecamp pings list
 CMD basecamp pings messages
 CMD basecamp pings post
@@ -1124,6 +1154,7 @@ CMD basecamp project create
 CMD basecamp project delete
 CMD basecamp project directory
 CMD basecamp project home
+CMD basecamp project join
 CMD basecamp project list
 CMD basecamp project logo
 CMD basecamp project logo remove
@@ -1142,6 +1173,7 @@ CMD basecamp projects create
 CMD basecamp projects delete
 CMD basecamp projects directory
 CMD basecamp projects home
+CMD basecamp projects join
 CMD basecamp projects list
 CMD basecamp projects logo
 CMD basecamp projects logo remove
@@ -1229,6 +1261,7 @@ CMD basecamp timesheet project
 CMD basecamp timesheet recording
 CMD basecamp timesheet report
 CMD basecamp tlgroup
+CMD basecamp tlgroup color
 CMD basecamp tlgroup copy
 CMD basecamp tlgroup create
 CMD basecamp tlgroup list
@@ -1239,6 +1272,7 @@ CMD basecamp tlgroup show
 CMD basecamp tlgroup ungroup
 CMD basecamp tlgroup update
 CMD basecamp tlgroups
+CMD basecamp tlgroups color
 CMD basecamp tlgroups copy
 CMD basecamp tlgroups create
 CMD basecamp tlgroups list
@@ -1261,6 +1295,7 @@ CMD basecamp todolist show
 CMD basecamp todolist trash
 CMD basecamp todolist update
 CMD basecamp todolistgroup
+CMD basecamp todolistgroup color
 CMD basecamp todolistgroup copy
 CMD basecamp todolistgroup create
 CMD basecamp todolistgroup list
@@ -1271,6 +1306,7 @@ CMD basecamp todolistgroup show
 CMD basecamp todolistgroup ungroup
 CMD basecamp todolistgroup update
 CMD basecamp todolistgroups
+CMD basecamp todolistgroups color
 CMD basecamp todolistgroups copy
 CMD basecamp todolistgroups create
 CMD basecamp todolistgroups list
@@ -1943,6 +1979,28 @@ FLAG basecamp assignments --stats type=bool
 FLAG basecamp assignments --styled type=bool
 FLAG basecamp assignments --todolist type=string
 FLAG basecamp assignments --verbose type=count
+FLAG basecamp assignments by-project --account type=string
+FLAG basecamp assignments by-project --agent type=bool
+FLAG basecamp assignments by-project --cache-dir type=string
+FLAG basecamp assignments by-project --count type=bool
+FLAG basecamp assignments by-project --help type=bool
+FLAG basecamp assignments by-project --hints type=bool
+FLAG basecamp assignments by-project --ids-only type=bool
+FLAG basecamp assignments by-project --in type=string
+FLAG basecamp assignments by-project --jq type=string
+FLAG basecamp assignments by-project --json type=bool
+FLAG basecamp assignments by-project --limit type=int
+FLAG basecamp assignments by-project --markdown type=bool
+FLAG basecamp assignments by-project --md type=bool
+FLAG basecamp assignments by-project --no-hints type=bool
+FLAG basecamp assignments by-project --no-stats type=bool
+FLAG basecamp assignments by-project --profile type=string
+FLAG basecamp assignments by-project --project type=string
+FLAG basecamp assignments by-project --quiet type=bool
+FLAG basecamp assignments by-project --stats type=bool
+FLAG basecamp assignments by-project --styled type=bool
+FLAG basecamp assignments by-project --todolist type=string
+FLAG basecamp assignments by-project --verbose type=count
 FLAG basecamp assignments completed --account type=string
 FLAG basecamp assignments completed --agent type=bool
 FLAG basecamp assignments completed --cache-dir type=string
@@ -1953,6 +2011,7 @@ FLAG basecamp assignments completed --ids-only type=bool
 FLAG basecamp assignments completed --in type=string
 FLAG basecamp assignments completed --jq type=string
 FLAG basecamp assignments completed --json type=bool
+FLAG basecamp assignments completed --limit type=int
 FLAG basecamp assignments completed --markdown type=bool
 FLAG basecamp assignments completed --md type=bool
 FLAG basecamp assignments completed --no-hints type=bool
@@ -2006,6 +2065,31 @@ FLAG basecamp assignments due --stats type=bool
 FLAG basecamp assignments due --styled type=bool
 FLAG basecamp assignments due --todolist type=string
 FLAG basecamp assignments due --verbose type=count
+FLAG basecamp assignments given --account type=string
+FLAG basecamp assignments given --agent type=bool
+FLAG basecamp assignments given --cache-dir type=string
+FLAG basecamp assignments given --completed type=bool
+FLAG basecamp assignments given --count type=bool
+FLAG basecamp assignments given --help type=bool
+FLAG basecamp assignments given --hints type=bool
+FLAG basecamp assignments given --ids-only type=bool
+FLAG basecamp assignments given --in type=string
+FLAG basecamp assignments given --jq type=string
+FLAG basecamp assignments given --json type=bool
+FLAG basecamp assignments given --limit type=int
+FLAG basecamp assignments given --markdown type=bool
+FLAG basecamp assignments given --md type=bool
+FLAG basecamp assignments given --no-hints type=bool
+FLAG basecamp assignments given --no-stats type=bool
+FLAG basecamp assignments given --overdue type=bool
+FLAG basecamp assignments given --page type=int32
+FLAG basecamp assignments given --profile type=string
+FLAG basecamp assignments given --project type=string
+FLAG basecamp assignments given --quiet type=bool
+FLAG basecamp assignments given --stats type=bool
+FLAG basecamp assignments given --styled type=bool
+FLAG basecamp assignments given --todolist type=string
+FLAG basecamp assignments given --verbose type=count
 FLAG basecamp assignments list --account type=string
 FLAG basecamp assignments list --agent type=bool
 FLAG basecamp assignments list --cache-dir type=string
@@ -2921,6 +3005,27 @@ FLAG basecamp bubble-up remove --stats type=bool
 FLAG basecamp bubble-up remove --styled type=bool
 FLAG basecamp bubble-up remove --todolist type=string
 FLAG basecamp bubble-up remove --verbose type=count
+FLAG basecamp bubble-up show --account type=string
+FLAG basecamp bubble-up show --agent type=bool
+FLAG basecamp bubble-up show --cache-dir type=string
+FLAG basecamp bubble-up show --count type=bool
+FLAG basecamp bubble-up show --help type=bool
+FLAG basecamp bubble-up show --hints type=bool
+FLAG basecamp bubble-up show --ids-only type=bool
+FLAG basecamp bubble-up show --in type=string
+FLAG basecamp bubble-up show --jq type=string
+FLAG basecamp bubble-up show --json type=bool
+FLAG basecamp bubble-up show --markdown type=bool
+FLAG basecamp bubble-up show --md type=bool
+FLAG basecamp bubble-up show --no-hints type=bool
+FLAG basecamp bubble-up show --no-stats type=bool
+FLAG basecamp bubble-up show --profile type=string
+FLAG basecamp bubble-up show --project type=string
+FLAG basecamp bubble-up show --quiet type=bool
+FLAG basecamp bubble-up show --stats type=bool
+FLAG basecamp bubble-up show --styled type=bool
+FLAG basecamp bubble-up show --todolist type=string
+FLAG basecamp bubble-up show --verbose type=count
 FLAG basecamp calendars --account type=string
 FLAG basecamp calendars --agent type=bool
 FLAG basecamp calendars --cache-dir type=string
@@ -3686,6 +3791,29 @@ FLAG basecamp cards mv --to-project type=string
 FLAG basecamp cards mv --to-wormhole type=string
 FLAG basecamp cards mv --todolist type=string
 FLAG basecamp cards mv --verbose type=count
+FLAG basecamp cards reassign --account type=string
+FLAG basecamp cards reassign --agent type=bool
+FLAG basecamp cards reassign --cache-dir type=string
+FLAG basecamp cards reassign --card-table type=string
+FLAG basecamp cards reassign --count type=bool
+FLAG basecamp cards reassign --help type=bool
+FLAG basecamp cards reassign --hints type=bool
+FLAG basecamp cards reassign --ids-only type=bool
+FLAG basecamp cards reassign --in type=string
+FLAG basecamp cards reassign --jq type=string
+FLAG basecamp cards reassign --json type=bool
+FLAG basecamp cards reassign --markdown type=bool
+FLAG basecamp cards reassign --md type=bool
+FLAG basecamp cards reassign --no-hints type=bool
+FLAG basecamp cards reassign --no-stats type=bool
+FLAG basecamp cards reassign --profile type=string
+FLAG basecamp cards reassign --project type=string
+FLAG basecamp cards reassign --quiet type=bool
+FLAG basecamp cards reassign --stats type=bool
+FLAG basecamp cards reassign --styled type=bool
+FLAG basecamp cards reassign --to type=string
+FLAG basecamp cards reassign --todolist type=string
+FLAG basecamp cards reassign --verbose type=count
 FLAG basecamp cards restore --account type=string
 FLAG basecamp cards restore --agent type=bool
 FLAG basecamp cards restore --cache-dir type=string
@@ -13249,6 +13377,48 @@ FLAG basecamp notifications list --stats type=bool
 FLAG basecamp notifications list --styled type=bool
 FLAG basecamp notifications list --todolist type=string
 FLAG basecamp notifications list --verbose type=count
+FLAG basecamp notifications off --account type=string
+FLAG basecamp notifications off --agent type=bool
+FLAG basecamp notifications off --cache-dir type=string
+FLAG basecamp notifications off --count type=bool
+FLAG basecamp notifications off --help type=bool
+FLAG basecamp notifications off --hints type=bool
+FLAG basecamp notifications off --ids-only type=bool
+FLAG basecamp notifications off --in type=string
+FLAG basecamp notifications off --jq type=string
+FLAG basecamp notifications off --json type=bool
+FLAG basecamp notifications off --markdown type=bool
+FLAG basecamp notifications off --md type=bool
+FLAG basecamp notifications off --no-hints type=bool
+FLAG basecamp notifications off --no-stats type=bool
+FLAG basecamp notifications off --profile type=string
+FLAG basecamp notifications off --project type=string
+FLAG basecamp notifications off --quiet type=bool
+FLAG basecamp notifications off --stats type=bool
+FLAG basecamp notifications off --styled type=bool
+FLAG basecamp notifications off --todolist type=string
+FLAG basecamp notifications off --verbose type=count
+FLAG basecamp notifications on --account type=string
+FLAG basecamp notifications on --agent type=bool
+FLAG basecamp notifications on --cache-dir type=string
+FLAG basecamp notifications on --count type=bool
+FLAG basecamp notifications on --help type=bool
+FLAG basecamp notifications on --hints type=bool
+FLAG basecamp notifications on --ids-only type=bool
+FLAG basecamp notifications on --in type=string
+FLAG basecamp notifications on --jq type=string
+FLAG basecamp notifications on --json type=bool
+FLAG basecamp notifications on --markdown type=bool
+FLAG basecamp notifications on --md type=bool
+FLAG basecamp notifications on --no-hints type=bool
+FLAG basecamp notifications on --no-stats type=bool
+FLAG basecamp notifications on --profile type=string
+FLAG basecamp notifications on --project type=string
+FLAG basecamp notifications on --quiet type=bool
+FLAG basecamp notifications on --stats type=bool
+FLAG basecamp notifications on --styled type=bool
+FLAG basecamp notifications on --todolist type=string
+FLAG basecamp notifications on --verbose type=count
 FLAG basecamp notifications read --account type=string
 FLAG basecamp notifications read --agent type=bool
 FLAG basecamp notifications read --cache-dir type=string
@@ -13271,6 +13441,49 @@ FLAG basecamp notifications read --stats type=bool
 FLAG basecamp notifications read --styled type=bool
 FLAG basecamp notifications read --todolist type=string
 FLAG basecamp notifications read --verbose type=count
+FLAG basecamp notifications settings --account type=string
+FLAG basecamp notifications settings --agent type=bool
+FLAG basecamp notifications settings --cache-dir type=string
+FLAG basecamp notifications settings --count type=bool
+FLAG basecamp notifications settings --help type=bool
+FLAG basecamp notifications settings --hints type=bool
+FLAG basecamp notifications settings --ids-only type=bool
+FLAG basecamp notifications settings --in type=string
+FLAG basecamp notifications settings --jq type=string
+FLAG basecamp notifications settings --json type=bool
+FLAG basecamp notifications settings --markdown type=bool
+FLAG basecamp notifications settings --md type=bool
+FLAG basecamp notifications settings --no-hints type=bool
+FLAG basecamp notifications settings --no-stats type=bool
+FLAG basecamp notifications settings --pings-first type=bool
+FLAG basecamp notifications settings --profile type=string
+FLAG basecamp notifications settings --project type=string
+FLAG basecamp notifications settings --quiet type=bool
+FLAG basecamp notifications settings --stats type=bool
+FLAG basecamp notifications settings --styled type=bool
+FLAG basecamp notifications settings --todolist type=string
+FLAG basecamp notifications settings --verbose type=count
+FLAG basecamp notifications snooze --account type=string
+FLAG basecamp notifications snooze --agent type=bool
+FLAG basecamp notifications snooze --cache-dir type=string
+FLAG basecamp notifications snooze --count type=bool
+FLAG basecamp notifications snooze --help type=bool
+FLAG basecamp notifications snooze --hints type=bool
+FLAG basecamp notifications snooze --ids-only type=bool
+FLAG basecamp notifications snooze --in type=string
+FLAG basecamp notifications snooze --jq type=string
+FLAG basecamp notifications snooze --json type=bool
+FLAG basecamp notifications snooze --markdown type=bool
+FLAG basecamp notifications snooze --md type=bool
+FLAG basecamp notifications snooze --no-hints type=bool
+FLAG basecamp notifications snooze --no-stats type=bool
+FLAG basecamp notifications snooze --profile type=string
+FLAG basecamp notifications snooze --project type=string
+FLAG basecamp notifications snooze --quiet type=bool
+FLAG basecamp notifications snooze --stats type=bool
+FLAG basecamp notifications snooze --styled type=bool
+FLAG basecamp notifications snooze --todolist type=string
+FLAG basecamp notifications snooze --verbose type=count
 FLAG basecamp notifications unread --account type=string
 FLAG basecamp notifications unread --agent type=bool
 FLAG basecamp notifications unread --cache-dir type=string
@@ -13335,6 +13548,31 @@ FLAG basecamp people add --stats type=bool
 FLAG basecamp people add --styled type=bool
 FLAG basecamp people add --todolist type=string
 FLAG basecamp people add --verbose type=count
+FLAG basecamp people assignable --account type=string
+FLAG basecamp people assignable --agent type=bool
+FLAG basecamp people assignable --cache-dir type=string
+FLAG basecamp people assignable --count type=bool
+FLAG basecamp people assignable --groups type=bool
+FLAG basecamp people assignable --help type=bool
+FLAG basecamp people assignable --hints type=bool
+FLAG basecamp people assignable --ids-only type=bool
+FLAG basecamp people assignable --in type=string
+FLAG basecamp people assignable --jq type=string
+FLAG basecamp people assignable --json type=bool
+FLAG basecamp people assignable --markdown type=bool
+FLAG basecamp people assignable --md type=bool
+FLAG basecamp people assignable --mentionable type=bool
+FLAG basecamp people assignable --no-agents type=bool
+FLAG basecamp people assignable --no-clients type=bool
+FLAG basecamp people assignable --no-hints type=bool
+FLAG basecamp people assignable --no-stats type=bool
+FLAG basecamp people assignable --profile type=string
+FLAG basecamp people assignable --project type=string
+FLAG basecamp people assignable --quiet type=bool
+FLAG basecamp people assignable --stats type=bool
+FLAG basecamp people assignable --styled type=bool
+FLAG basecamp people assignable --todolist type=string
+FLAG basecamp people assignable --verbose type=count
 FLAG basecamp people clients --account type=string
 FLAG basecamp people clients --agent type=bool
 FLAG basecamp people clients --cache-dir type=string
@@ -13669,6 +13907,27 @@ FLAG basecamp ping --stats type=bool
 FLAG basecamp ping --styled type=bool
 FLAG basecamp ping --todolist type=string
 FLAG basecamp ping --verbose type=count
+FLAG basecamp ping groups --account type=string
+FLAG basecamp ping groups --agent type=bool
+FLAG basecamp ping groups --cache-dir type=string
+FLAG basecamp ping groups --count type=bool
+FLAG basecamp ping groups --help type=bool
+FLAG basecamp ping groups --hints type=bool
+FLAG basecamp ping groups --ids-only type=bool
+FLAG basecamp ping groups --in type=string
+FLAG basecamp ping groups --jq type=string
+FLAG basecamp ping groups --json type=bool
+FLAG basecamp ping groups --markdown type=bool
+FLAG basecamp ping groups --md type=bool
+FLAG basecamp ping groups --no-hints type=bool
+FLAG basecamp ping groups --no-stats type=bool
+FLAG basecamp ping groups --profile type=string
+FLAG basecamp ping groups --project type=string
+FLAG basecamp ping groups --quiet type=bool
+FLAG basecamp ping groups --stats type=bool
+FLAG basecamp ping groups --styled type=bool
+FLAG basecamp ping groups --todolist type=string
+FLAG basecamp ping groups --verbose type=count
 FLAG basecamp ping list --account type=string
 FLAG basecamp ping list --agent type=bool
 FLAG basecamp ping list --cache-dir type=string
@@ -13867,6 +14126,27 @@ FLAG basecamp pings --stats type=bool
 FLAG basecamp pings --styled type=bool
 FLAG basecamp pings --todolist type=string
 FLAG basecamp pings --verbose type=count
+FLAG basecamp pings groups --account type=string
+FLAG basecamp pings groups --agent type=bool
+FLAG basecamp pings groups --cache-dir type=string
+FLAG basecamp pings groups --count type=bool
+FLAG basecamp pings groups --help type=bool
+FLAG basecamp pings groups --hints type=bool
+FLAG basecamp pings groups --ids-only type=bool
+FLAG basecamp pings groups --in type=string
+FLAG basecamp pings groups --jq type=string
+FLAG basecamp pings groups --json type=bool
+FLAG basecamp pings groups --markdown type=bool
+FLAG basecamp pings groups --md type=bool
+FLAG basecamp pings groups --no-hints type=bool
+FLAG basecamp pings groups --no-stats type=bool
+FLAG basecamp pings groups --profile type=string
+FLAG basecamp pings groups --project type=string
+FLAG basecamp pings groups --quiet type=bool
+FLAG basecamp pings groups --stats type=bool
+FLAG basecamp pings groups --styled type=bool
+FLAG basecamp pings groups --todolist type=string
+FLAG basecamp pings groups --verbose type=count
 FLAG basecamp pings list --account type=string
 FLAG basecamp pings list --agent type=bool
 FLAG basecamp pings list --cache-dir type=string
@@ -14288,6 +14568,27 @@ FLAG basecamp project home --stats type=bool
 FLAG basecamp project home --styled type=bool
 FLAG basecamp project home --todolist type=string
 FLAG basecamp project home --verbose type=count
+FLAG basecamp project join --account type=string
+FLAG basecamp project join --agent type=bool
+FLAG basecamp project join --cache-dir type=string
+FLAG basecamp project join --count type=bool
+FLAG basecamp project join --help type=bool
+FLAG basecamp project join --hints type=bool
+FLAG basecamp project join --ids-only type=bool
+FLAG basecamp project join --in type=string
+FLAG basecamp project join --jq type=string
+FLAG basecamp project join --json type=bool
+FLAG basecamp project join --markdown type=bool
+FLAG basecamp project join --md type=bool
+FLAG basecamp project join --no-hints type=bool
+FLAG basecamp project join --no-stats type=bool
+FLAG basecamp project join --profile type=string
+FLAG basecamp project join --project type=string
+FLAG basecamp project join --quiet type=bool
+FLAG basecamp project join --stats type=bool
+FLAG basecamp project join --styled type=bool
+FLAG basecamp project join --todolist type=string
+FLAG basecamp project join --verbose type=count
 FLAG basecamp project list --account type=string
 FLAG basecamp project list --agent type=bool
 FLAG basecamp project list --all type=bool
@@ -14682,6 +14983,27 @@ FLAG basecamp projects home --stats type=bool
 FLAG basecamp projects home --styled type=bool
 FLAG basecamp projects home --todolist type=string
 FLAG basecamp projects home --verbose type=count
+FLAG basecamp projects join --account type=string
+FLAG basecamp projects join --agent type=bool
+FLAG basecamp projects join --cache-dir type=string
+FLAG basecamp projects join --count type=bool
+FLAG basecamp projects join --help type=bool
+FLAG basecamp projects join --hints type=bool
+FLAG basecamp projects join --ids-only type=bool
+FLAG basecamp projects join --in type=string
+FLAG basecamp projects join --jq type=string
+FLAG basecamp projects join --json type=bool
+FLAG basecamp projects join --markdown type=bool
+FLAG basecamp projects join --md type=bool
+FLAG basecamp projects join --no-hints type=bool
+FLAG basecamp projects join --no-stats type=bool
+FLAG basecamp projects join --profile type=string
+FLAG basecamp projects join --project type=string
+FLAG basecamp projects join --quiet type=bool
+FLAG basecamp projects join --stats type=bool
+FLAG basecamp projects join --styled type=bool
+FLAG basecamp projects join --todolist type=string
+FLAG basecamp projects join --verbose type=count
 FLAG basecamp projects list --account type=string
 FLAG basecamp projects list --agent type=bool
 FLAG basecamp projects list --all type=bool
@@ -16713,6 +17035,28 @@ FLAG basecamp tlgroup --stats type=bool
 FLAG basecamp tlgroup --styled type=bool
 FLAG basecamp tlgroup --todolist type=string
 FLAG basecamp tlgroup --verbose type=count
+FLAG basecamp tlgroup color --account type=string
+FLAG basecamp tlgroup color --agent type=bool
+FLAG basecamp tlgroup color --cache-dir type=string
+FLAG basecamp tlgroup color --count type=bool
+FLAG basecamp tlgroup color --help type=bool
+FLAG basecamp tlgroup color --hints type=bool
+FLAG basecamp tlgroup color --ids-only type=bool
+FLAG basecamp tlgroup color --in type=string
+FLAG basecamp tlgroup color --jq type=string
+FLAG basecamp tlgroup color --json type=bool
+FLAG basecamp tlgroup color --list type=string
+FLAG basecamp tlgroup color --markdown type=bool
+FLAG basecamp tlgroup color --md type=bool
+FLAG basecamp tlgroup color --no-hints type=bool
+FLAG basecamp tlgroup color --no-stats type=bool
+FLAG basecamp tlgroup color --profile type=string
+FLAG basecamp tlgroup color --project type=string
+FLAG basecamp tlgroup color --quiet type=bool
+FLAG basecamp tlgroup color --stats type=bool
+FLAG basecamp tlgroup color --styled type=bool
+FLAG basecamp tlgroup color --todolist type=string
+FLAG basecamp tlgroup color --verbose type=count
 FLAG basecamp tlgroup copy --account type=string
 FLAG basecamp tlgroup copy --agent type=bool
 FLAG basecamp tlgroup copy --cache-dir type=string
@@ -16948,6 +17292,28 @@ FLAG basecamp tlgroups --stats type=bool
 FLAG basecamp tlgroups --styled type=bool
 FLAG basecamp tlgroups --todolist type=string
 FLAG basecamp tlgroups --verbose type=count
+FLAG basecamp tlgroups color --account type=string
+FLAG basecamp tlgroups color --agent type=bool
+FLAG basecamp tlgroups color --cache-dir type=string
+FLAG basecamp tlgroups color --count type=bool
+FLAG basecamp tlgroups color --help type=bool
+FLAG basecamp tlgroups color --hints type=bool
+FLAG basecamp tlgroups color --ids-only type=bool
+FLAG basecamp tlgroups color --in type=string
+FLAG basecamp tlgroups color --jq type=string
+FLAG basecamp tlgroups color --json type=bool
+FLAG basecamp tlgroups color --list type=string
+FLAG basecamp tlgroups color --markdown type=bool
+FLAG basecamp tlgroups color --md type=bool
+FLAG basecamp tlgroups color --no-hints type=bool
+FLAG basecamp tlgroups color --no-stats type=bool
+FLAG basecamp tlgroups color --profile type=string
+FLAG basecamp tlgroups color --project type=string
+FLAG basecamp tlgroups color --quiet type=bool
+FLAG basecamp tlgroups color --stats type=bool
+FLAG basecamp tlgroups color --styled type=bool
+FLAG basecamp tlgroups color --todolist type=string
+FLAG basecamp tlgroups color --verbose type=count
 FLAG basecamp tlgroups copy --account type=string
 FLAG basecamp tlgroups copy --agent type=bool
 FLAG basecamp tlgroups copy --cache-dir type=string
@@ -17469,6 +17835,28 @@ FLAG basecamp todolistgroup --stats type=bool
 FLAG basecamp todolistgroup --styled type=bool
 FLAG basecamp todolistgroup --todolist type=string
 FLAG basecamp todolistgroup --verbose type=count
+FLAG basecamp todolistgroup color --account type=string
+FLAG basecamp todolistgroup color --agent type=bool
+FLAG basecamp todolistgroup color --cache-dir type=string
+FLAG basecamp todolistgroup color --count type=bool
+FLAG basecamp todolistgroup color --help type=bool
+FLAG basecamp todolistgroup color --hints type=bool
+FLAG basecamp todolistgroup color --ids-only type=bool
+FLAG basecamp todolistgroup color --in type=string
+FLAG basecamp todolistgroup color --jq type=string
+FLAG basecamp todolistgroup color --json type=bool
+FLAG basecamp todolistgroup color --list type=string
+FLAG basecamp todolistgroup color --markdown type=bool
+FLAG basecamp todolistgroup color --md type=bool
+FLAG basecamp todolistgroup color --no-hints type=bool
+FLAG basecamp todolistgroup color --no-stats type=bool
+FLAG basecamp todolistgroup color --profile type=string
+FLAG basecamp todolistgroup color --project type=string
+FLAG basecamp todolistgroup color --quiet type=bool
+FLAG basecamp todolistgroup color --stats type=bool
+FLAG basecamp todolistgroup color --styled type=bool
+FLAG basecamp todolistgroup color --todolist type=string
+FLAG basecamp todolistgroup color --verbose type=count
 FLAG basecamp todolistgroup copy --account type=string
 FLAG basecamp todolistgroup copy --agent type=bool
 FLAG basecamp todolistgroup copy --cache-dir type=string
@@ -17704,6 +18092,28 @@ FLAG basecamp todolistgroups --stats type=bool
 FLAG basecamp todolistgroups --styled type=bool
 FLAG basecamp todolistgroups --todolist type=string
 FLAG basecamp todolistgroups --verbose type=count
+FLAG basecamp todolistgroups color --account type=string
+FLAG basecamp todolistgroups color --agent type=bool
+FLAG basecamp todolistgroups color --cache-dir type=string
+FLAG basecamp todolistgroups color --count type=bool
+FLAG basecamp todolistgroups color --help type=bool
+FLAG basecamp todolistgroups color --hints type=bool
+FLAG basecamp todolistgroups color --ids-only type=bool
+FLAG basecamp todolistgroups color --in type=string
+FLAG basecamp todolistgroups color --jq type=string
+FLAG basecamp todolistgroups color --json type=bool
+FLAG basecamp todolistgroups color --list type=string
+FLAG basecamp todolistgroups color --markdown type=bool
+FLAG basecamp todolistgroups color --md type=bool
+FLAG basecamp todolistgroups color --no-hints type=bool
+FLAG basecamp todolistgroups color --no-stats type=bool
+FLAG basecamp todolistgroups color --profile type=string
+FLAG basecamp todolistgroups color --project type=string
+FLAG basecamp todolistgroups color --quiet type=bool
+FLAG basecamp todolistgroups color --stats type=bool
+FLAG basecamp todolistgroups color --styled type=bool
+FLAG basecamp todolistgroups color --todolist type=string
+FLAG basecamp todolistgroups color --verbose type=count
 FLAG basecamp todolistgroups copy --account type=string
 FLAG basecamp todolistgroups copy --agent type=bool
 FLAG basecamp todolistgroups copy --cache-dir type=string
@@ -21588,9 +21998,11 @@ SUB basecamp api post
 SUB basecamp api put
 SUB basecamp assign
 SUB basecamp assignments
+SUB basecamp assignments by-project
 SUB basecamp assignments completed
 SUB basecamp assignments deprioritize
 SUB basecamp assignments due
+SUB basecamp assignments given
 SUB basecamp assignments list
 SUB basecamp assignments prioritize
 SUB basecamp assignments reorder
@@ -21633,6 +22045,7 @@ SUB basecamp boosts update
 SUB basecamp bubble-up
 SUB basecamp bubble-up add
 SUB basecamp bubble-up remove
+SUB basecamp bubble-up show
 SUB basecamp calendars
 SUB basecamp calendars show
 SUB basecamp calendars update
@@ -21665,6 +22078,7 @@ SUB basecamp cards done
 SUB basecamp cards list
 SUB basecamp cards move
 SUB basecamp cards mv
+SUB basecamp cards reassign
 SUB basecamp cards restore
 SUB basecamp cards show
 SUB basecamp cards step
@@ -22056,10 +22470,15 @@ SUB basecamp notes show
 SUB basecamp notifications
 SUB basecamp notifications bubbleups
 SUB basecamp notifications list
+SUB basecamp notifications off
+SUB basecamp notifications on
 SUB basecamp notifications read
+SUB basecamp notifications settings
+SUB basecamp notifications snooze
 SUB basecamp notifications unread
 SUB basecamp people
 SUB basecamp people add
+SUB basecamp people assignable
 SUB basecamp people clients
 SUB basecamp people clients add
 SUB basecamp people clients disable
@@ -22075,6 +22494,7 @@ SUB basecamp people remove
 SUB basecamp people show
 SUB basecamp people update
 SUB basecamp ping
+SUB basecamp ping groups
 SUB basecamp ping list
 SUB basecamp ping messages
 SUB basecamp ping post
@@ -22084,6 +22504,7 @@ SUB basecamp ping start
 SUB basecamp ping upload
 SUB basecamp ping with
 SUB basecamp pings
+SUB basecamp pings groups
 SUB basecamp pings list
 SUB basecamp pings messages
 SUB basecamp pings post
@@ -22103,6 +22524,7 @@ SUB basecamp project create
 SUB basecamp project delete
 SUB basecamp project directory
 SUB basecamp project home
+SUB basecamp project join
 SUB basecamp project list
 SUB basecamp project logo
 SUB basecamp project logo remove
@@ -22121,6 +22543,7 @@ SUB basecamp projects create
 SUB basecamp projects delete
 SUB basecamp projects directory
 SUB basecamp projects home
+SUB basecamp projects join
 SUB basecamp projects list
 SUB basecamp projects logo
 SUB basecamp projects logo remove
@@ -22208,6 +22631,7 @@ SUB basecamp timesheet project
 SUB basecamp timesheet recording
 SUB basecamp timesheet report
 SUB basecamp tlgroup
+SUB basecamp tlgroup color
 SUB basecamp tlgroup copy
 SUB basecamp tlgroup create
 SUB basecamp tlgroup list
@@ -22218,6 +22642,7 @@ SUB basecamp tlgroup show
 SUB basecamp tlgroup ungroup
 SUB basecamp tlgroup update
 SUB basecamp tlgroups
+SUB basecamp tlgroups color
 SUB basecamp tlgroups copy
 SUB basecamp tlgroups create
 SUB basecamp tlgroups list
@@ -22240,6 +22665,7 @@ SUB basecamp todolist show
 SUB basecamp todolist trash
 SUB basecamp todolist update
 SUB basecamp todolistgroup
+SUB basecamp todolistgroup color
 SUB basecamp todolistgroup copy
 SUB basecamp todolistgroup create
 SUB basecamp todolistgroup list
@@ -22250,6 +22676,7 @@ SUB basecamp todolistgroup show
 SUB basecamp todolistgroup ungroup
 SUB basecamp todolistgroup update
 SUB basecamp todolistgroups
+SUB basecamp todolistgroups color
 SUB basecamp todolistgroups copy
 SUB basecamp todolistgroups create
 SUB basecamp todolistgroups list

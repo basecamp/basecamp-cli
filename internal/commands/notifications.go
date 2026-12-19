@@ -23,7 +23,8 @@ func NewNotificationsCmd() *cobra.Command {
 Shows unread and read notifications, plus resurfaced items: Bubble Ups
 (and Scheduled Bubble Ups) on Basecamp 5, Memories on Basecamp 4.
 Use 'read' to mark notifications as read, 'bubbleups' to page through
-all current and scheduled Bubble Ups.`,
+all current and scheduled Bubble Ups. 'settings', 'on', 'off' and 'snooze'
+read and change whether notifications reach you.`,
 		Args: cobra.NoArgs,
 		Annotations: map[string]string{
 			"agent_notes": "Account-wide notifications — no --in <project> needed.\n" +
@@ -31,7 +32,8 @@ all current and scheduled Bubble Ups.`,
 				"Use 'read' with notification IDs to mark as read.\n" +
 				"The server returns at most 100 unreads: unreads_capped: true means the list reached that cap, so there may be more; treat 100 as a lower bound.\n" +
 				"'basecamp notifications list --page N' pages through read notifications only; every page repeats the same unreads.\n" +
-				"Use 'bubbleups' (BC5) for the full bubble-ups list; 'list --limit-bubble-ups' caps inline bubble-ups at 2.",
+				"Use 'bubbleups' (BC5) for the full bubble-ups list; 'list --limit-bubble-ups' caps inline bubble-ups at 2.\n" +
+				"'settings' shows whether notifications are on (state, refresh_at); 'on', 'off' and 'snooze <duration>' change it, and each answers the settings.",
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runNotificationsList(cmd, 0, false)
@@ -43,6 +45,10 @@ all current and scheduled Bubble Ups.`,
 		newNotificationsReadCmd(),
 		newNotificationsUnreadCmd(),
 		newNotificationsBubbleupsCmd(),
+		newNotificationsSettingsCmd(),
+		newNotificationsOnCmd(),
+		newNotificationsOffCmd(),
+		newNotificationsSnoozeCmd(),
 	)
 
 	return cmd

@@ -154,3 +154,50 @@ func TestBubbleUpVerbsRejectANonID(t *testing.T) {
 		requireBookmarksUsageError(t, err)
 	}
 }
+
+func bubbleUpStatusRoute(id int64, body string) stubRoute {
+	return stubRoute{method: http.MethodGet, path: bubbleUpRecordingPath(id), status: http.StatusOK, body: body}
+}
+
+func TestBubbleUpShowReadsTheStatus(t *testing.T) {
+	app, transport, out := setupPersonalFeedApp(t, bubbleUpStatusRoute(42, `{"bubbled":true,"bubble_up_at":null}`))
+
+	require.NoError(t, executeRecordingCommand(NewBubbleUpCmd(), app, "show", "42"))
+
+	call := transport.last(t)
+	assert.Equal(t, http.MethodGet, call.Method)
+	assert.Equal(t, bubbleUpRecordingPath(42), call.Path)
+
+	var envelope struct {
+		Data    map[string]any `json:"data"`
+		Summary string         `json:"summary"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+	assert.Equal(t, true, envelope.Data["bubbled"])
+	assert.Nil(t, envelope.Data["bubble_up_at"])
+	assert.Equal(t, "Recording 42 is bubbled up", envelope.Summary)
+}
+
+// A scheduled bubble-up is not bubbled yet; the summary names when it will be.
+func TestBubbleUpShowReportsASchedule(t *testing.T) {
+	app, _, out := setupPersonalFeedApp(t, bubbleUpStatusRoute(42, `{"bubbled":false,"bubble_up_at":"2026-12-17T09:00:00Z"}`))
+
+	require.NoError(t, executeRecordingCommand(NewBubbleUpCmd(), app, "show", "42"))
+
+	var envelope struct {
+		Data    map[string]any `json:"data"`
+		Summary string         `json:"summary"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+	assert.Equal(t, false, envelope.Data["bubbled"])
+	assert.Equal(t, "2026-12-17T09:00:00Z", envelope.Data["bubble_up_at"])
+	assert.Equal(t, "Recording 42 bubbles up at 2026-12-17T09:00:00Z", envelope.Summary)
+}
+
+func TestBubbleUpShowRejectsNonPositiveID(t *testing.T) {
+	app, transport, _ := setupPersonalFeedApp(t)
+
+	err := executeRecordingCommand(NewBubbleUpCmd(), app, "show", "0")
+	requireBookmarksUsageError(t, err)
+	assert.Empty(t, transport.recorded())
+}
