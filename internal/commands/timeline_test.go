@@ -96,8 +96,8 @@ func TestTimelineDateRefusals(t *testing.T) {
 	}
 }
 
-// The feed is in the person's Basecamp time zone, which can be a day ahead of
-// this machine's, so the machine's tomorrow may already have activity.
+// The feed's days are UTC, which can be a day ahead of this machine's, so the
+// machine's tomorrow may already have activity.
 func TestTimelineDateAllowsADayAheadOfThisMachine(t *testing.T) {
 	transport := &progressTransport{}
 	app, _ := newTestAppWithTransport(t, transport)

@@ -28,8 +28,8 @@ func NewTimelineCmd() *cobra.Command {
 		Long: `View activity timelines for the account, a project, or a person.
 
 By default, shows one day of the account-wide activity feed: today, or the day
-given with --date. --all fetches every event of that day, not earlier days; to
-cover several days, run it once per day. If you've filtered the activity page
+given with --date. Days start and end at midnight UTC. --all fetches every event
+of that day, not earlier days; to cover several days, run it once per day. If you've filtered the activity page
 on the web, the same filter applies here.
 
 Use --in to view a specific project's timeline.
@@ -82,9 +82,9 @@ func timelineListOpts(limit, page int, all bool) *basecamp.TimelineListOptions {
 
 // timelineDay parses --date. Basecamp reads a day it can't parse as today,
 // so anything that isn't a date is refused here, as is a future day, which
-// has no activity; dateparse reads a weekday name as the next one. The feed
-// is in the person's Basecamp time zone, which can be a day ahead of this
-// machine's, so this machine's tomorrow is allowed.
+// has no activity; dateparse reads a weekday name as the next one. The feed's
+// days are UTC, which can be a day ahead of this machine's, so this machine's
+// tomorrow is allowed.
 func timelineDay(date string, now time.Time) (basecamp.Date, error) {
 	if date == "" {
 		return basecamp.Date{}, nil
@@ -156,8 +156,8 @@ func runTimeline(cmd *cobra.Command, args []string, project, person, date string
 		return convertSDKError(err)
 	}
 
-	// Undated, the day is today in the person's Basecamp time zone, which
-	// this machine's clock can't name, so neither can the day before it.
+	// Undated, the day is today in UTC as Basecamp's clock has it, so leave
+	// the day unnamed, and the day before it, rather than guess from this one.
 	summary := fmt.Sprintf("%d events today", len(result.Events))
 	earlier := output.Breadcrumb{Action: "earlier", Cmd: "basecamp timeline --date <YYYY-MM-DD>", Description: "View an earlier day"}
 	if !day.IsZero() {

@@ -607,7 +607,7 @@ const timelineLookbackDays = 7
 
 // fetchTimelineEvents fetches timeline events from a single account.
 // Basecamp serves the activity feed one day per request, so this asks for
-// today undated, which is today in the person's Basecamp time zone, then
+// today undated, which is today in UTC, whatever this machine's date, then
 // steps back a day at a time from today on this machine until the feed is
 // full. Starting the dated walk at this machine's today, not yesterday, keeps
 // a day from being skipped when Basecamp's date is ahead; when the dates
