@@ -612,6 +612,8 @@ const timelineLookbackDays = 7
 // full. Starting the dated walk at this machine's today, not yesterday, keeps
 // a day from being skipped when Basecamp's date is ahead; when the dates
 // agree that day comes back twice, so an event already seen is skipped.
+// A failed request ends the walk but keeps the days already read; it is an
+// error only when they held nothing.
 func fetchTimelineEvents(ctx context.Context, client *basecamp.AccountClient, acct AccountInfo) ([]TimelineEventInfo, error) {
 	var events []basecamp.TimelineEvent
 	seen := make(map[int64]bool)
@@ -623,7 +625,10 @@ func fetchTimelineEvents(ctx context.Context, client *basecamp.AccountClient, ac
 		}
 		result, err := client.Timeline().Progress(ctx, opts)
 		if err != nil {
-			return nil, err
+			if len(events) == 0 {
+				return nil, err
+			}
+			break
 		}
 		for _, e := range result.Events {
 			if !seen[e.ID] {

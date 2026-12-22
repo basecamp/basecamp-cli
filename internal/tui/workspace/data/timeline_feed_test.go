@@ -19,6 +19,7 @@ import (
 type activityDaysTransport struct {
 	today string
 	days  map[string][]int64
+	fails string // the date whose request is refused
 	asked []string
 }
 
@@ -30,6 +31,9 @@ func (m *activityDaysTransport) RoundTrip(req *http.Request) (*http.Response, er
 	}
 	date := req.URL.Query().Get("date")
 	m.asked = append(m.asked, date)
+	if m.fails != "" && date == m.fails {
+		return &http.Response{StatusCode: 403, Body: io.NopCloser(strings.NewReader(`{}`)), Header: header, Request: req}, nil
+	}
 	if date == "" {
 		date = m.today
 	}
@@ -47,6 +51,13 @@ func fetchActivityDays(t *testing.T, transport *activityDaysTransport) []int64 {
 
 func fetchActivityDaysAt(t *testing.T, transport *activityDaysTransport, now time.Time) []int64 {
 	t.Helper()
+	ids, err := tryActivityDaysAt(t, transport, now)
+	require.NoError(t, err)
+	return ids
+}
+
+func tryActivityDaysAt(t *testing.T, transport *activityDaysTransport, now time.Time) ([]int64, error) {
+	t.Helper()
 	originalNow := hubNow
 	hubNow = func() time.Time { return now }
 	t.Cleanup(func() { hubNow = originalNow })
@@ -56,12 +67,11 @@ func fetchActivityDaysAt(t *testing.T, transport *activityDaysTransport, now tim
 		basecamp.WithMaxRetries(1),
 	)
 	events, err := fetchTimelineEvents(context.Background(), sdk.ForAccount("99999"), AccountInfo{ID: "99999", Name: "Acme"})
-	require.NoError(t, err)
 	ids := make([]int64, 0, len(events))
 	for _, e := range events {
 		ids = append(ids, e.ID)
 	}
-	return ids
+	return ids, err
 }
 
 func TestFetchTimelineEventsReachesPastMidnight(t *testing.T) {
@@ -114,6 +124,25 @@ func TestFetchTimelineEventsMissesNoDayWhenBasecampIsAhead(t *testing.T) {
 	}}
 
 	assert.Equal(t, []int64{1, 2, 3}, fetchActivityDays(t, transport))
+}
+
+func TestFetchTimelineEventsKeepsTheDaysReadBeforeAFailure(t *testing.T) {
+	transport := &activityDaysTransport{today: "2026-10-23", fails: "2026-10-21", days: map[string][]int64{
+		"2026-10-23": {1},
+		"2026-10-22": {2},
+		"2026-10-20": {3},
+	}}
+
+	assert.Equal(t, []int64{1, 2}, fetchActivityDays(t, transport))
+	assert.Equal(t, []string{"", "2026-10-23", "2026-10-22", "2026-10-21"}, transport.asked)
+}
+
+func TestFetchTimelineEventsReportsAFailureWithNothingRead(t *testing.T) {
+	transport := &activityDaysTransport{today: "2026-10-23", fails: "2026-10-22"}
+
+	_, err := tryActivityDaysAt(t, transport, time.Date(2026, 10, 23, 0, 30, 0, 0, time.Local))
+
+	assert.Error(t, err)
 }
 
 // Chile starts daylight saving at midnight on 2026-09-06, so that day has no
