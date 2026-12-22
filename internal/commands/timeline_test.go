@@ -21,6 +21,7 @@ import (
 // progressTransport records the query of each progress.json request.
 type progressTransport struct {
 	queries []url.Values
+	next    bool // answer as if another page follows
 }
 
 func (p *progressTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -29,6 +30,9 @@ func (p *progressTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		return &http.Response{StatusCode: http.StatusNotFound, Header: header, Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}, nil
 	}
 	p.queries = append(p.queries, req.URL.Query())
+	if p.next {
+		header.Set("Link", `<https://3.basecampapi.com/99999/reports/progress.json?page=99>; rel="next"`)
+	}
 	return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader(`[]`)), Request: req}, nil
 }
 
@@ -105,6 +109,44 @@ func TestTimelineReadsARange(t *testing.T) {
 	}
 }
 
+func TestTimelinePagePointsToTheNext(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		next bool
+		want string
+	}{
+		"range":     {[]string{"--since", "2026-08-01", "--until", "2026-08-30", "--page", "3"}, true, "basecamp timeline --since 2026-08-01 --until 2026-08-30 --page 4"},
+		"day":       {[]string{"--date", "2026-08-30", "--page", "3"}, true, "basecamp timeline --date 2026-08-30 --page 4"},
+		"today":     {[]string{"--page", "3"}, true, "basecamp timeline --page 4"},
+		"last page": {[]string{"--date", "2026-08-30", "--page", "3"}, false, "basecamp timeline --date 2026-08-29"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			transport := &progressTransport{next: tc.next}
+			app, buf := newTestAppWithTransport(t, transport)
+			app.Flags.Hints = true
+
+			require.NoError(t, executeCommand(NewTimelineCmd(), app, tc.args...))
+
+			require.Len(t, transport.queries, 1)
+			assert.Equal(t, "3", transport.queries[0].Get("page"))
+			_, breadcrumb := summaryAndFirstBreadcrumb(t, buf)
+			assert.Equal(t, tc.want, breadcrumb)
+		})
+	}
+}
+
+func TestTimelineNextPageKeepsTheProfileAndAccount(t *testing.T) {
+	app, buf := newTestAppWithTransport(t, &progressTransport{next: true})
+	app.Flags.Hints = true
+	app.Config.ActiveProfile = "work"
+	app.Config.Sources = map[string]string{"account_id": string(config.SourceFlag)}
+
+	require.NoError(t, executeCommand(NewTimelineCmd(), app, "--date", "2026-08-30", "--page", "3"))
+
+	_, breadcrumb := summaryAndFirstBreadcrumb(t, buf)
+	assert.Equal(t, "basecamp timeline --date 2026-08-30 --profile work --account 99999 --page 4", breadcrumb)
+}
+
 func TestTimelineDateRefusals(t *testing.T) {
 	for name, args := range map[string][]string{
 		"not a date":   {"--date", "someday"},
@@ -128,6 +170,7 @@ func TestTimelineDateRefusals(t *testing.T) {
 		"range for project":   {"--since", "2026-08-01", "--in", "123"},
 		"range for person":    {"--since", "2026-08-01", "--person", "123"},
 		"range for me":        {"--since", "2026-08-01", "me"},
+		"negative page":       {"--page", "-1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			transport := &progressTransport{}

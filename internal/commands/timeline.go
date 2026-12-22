@@ -32,13 +32,13 @@ given with --date. To cover several days, give the first with --since and the
 last with --until, up to three months apart; without --until, the range runs
 through today. Days, today and yesterday included, start and end at midnight UTC.
 Shows the latest 100 events unless you pass --limit, or --all for every event of
-the day or range.
+the day or range. To read a busy range in pieces, use --page 1, --page 2 and so on.
 
 Use --in to view a specific project's timeline.
 Use "me" or --person to view a person's activity timeline.
 Those two don't take dates: they start at the latest event, and --all
 fetches their whole history.`,
-		Annotations: map[string]string{"agent_notes": "Account-wide by default, and then one day: today, or --date YYYY-MM-DD. For several days, use --since YYYY-MM-DD --until YYYY-MM-DD (both included, up to three months apart) with --all, or only the latest 100 events come back. In a range that includes today, new activity can make an event appear twice: skip repeated ids, or end the range yesterday. --in <project> and --person <id> don't take dates; there --all is the whole history."},
+		Annotations: map[string]string{"agent_notes": "Account-wide by default, and then one day: today, or --date YYYY-MM-DD. For several days, use --since YYYY-MM-DD --until YYYY-MM-DD (both included, up to three months apart) with --all, or only the latest 100 events come back. If the notice counts thousands, read --page 1, 2, 3 and so on instead of --all, until a page comes back empty. In a range that includes today, new activity can make an event appear twice: skip repeated ids, or end the range yesterday. --in <project> and --person <id> don't take dates; there --all is the whole history."},
 		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runTimeline(cmd, args, project, person, days, limit, page, all)
@@ -50,7 +50,7 @@ fetches their whole history.`,
 	cmd.Flags().StringVar(&person, "person", "", "Person ID or name")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "Maximum number of events to fetch (0 = default 100)")
 	cmd.Flags().BoolVar(&all, "all", false, "Fetch all events (no limit); the account-wide feed still covers only the day or range asked for")
-	cmd.Flags().IntVar(&page, "page", 0, "Fetch a single page (use --all for every page)")
+	cmd.Flags().IntVar(&page, "page", 0, "Fetch only this page, starting at 1 (use --all for every page)")
 	cmd.Flags().StringVar(&days.date, "date", "", "Day of the account-wide feed to read (YYYY-MM-DD, today, yesterday)")
 	cmd.Flags().StringVar(&days.since, "since", "", "First day of a range of the account-wide feed to read (YYYY-MM-DD, today, yesterday)")
 	cmd.Flags().StringVar(&days.until, "until", "", "Last day of the range, included; needs --since (default today)")
@@ -65,8 +65,8 @@ func validateTimelinePagination(limit, page int, all bool) error {
 	if page > 0 && (all || limit > 0) {
 		return output.ErrUsage("--page cannot be combined with --all or --limit")
 	}
-	if page > 1 {
-		return output.ErrUsage("only --page 1 is supported; use --all to fetch everything")
+	if page < 0 {
+		return output.ErrUsage("--page must be 1 or more")
 	}
 	return nil
 }
@@ -184,20 +184,21 @@ func runTimeline(cmd *cobra.Command, args []string, project, person string, days
 	// Priority: positional "me" > --person flag > --project flag > default (account-wide)
 
 	opts := timelineListOpts(limit, page, all)
+	scopeArgs := scope.args(app.Config.AccountID)
 
 	// Check for "me" positional argument
 	if len(args) > 0 && args[0] == "me" {
-		return runPersonTimeline(cmd, "me", opts)
+		return runPersonTimeline(cmd, "me", opts, scopeArgs)
 	}
 
 	// Check for --person flag
 	if person != "" {
-		return runPersonTimeline(cmd, person, opts)
+		return runPersonTimeline(cmd, person, opts, scopeArgs)
 	}
 
 	// Check for --project flag
 	if project != "" {
-		return runProjectTimeline(cmd, project, opts)
+		return runProjectTimeline(cmd, project, opts, scopeArgs)
 	}
 
 	// Default: account-wide activity feed
@@ -207,14 +208,13 @@ func runTimeline(cmd *cobra.Command, args []string, project, person string, days
 		return convertSDKError(err)
 	}
 
-	scopeArgs := scope.args(app.Config.AccountID)
 	summary, earlier := describeProgress(progress, len(result.Events))
 	earlier.Cmd += scopeArgs
+	breadcrumbs := append(nextTimelinePage(progressCommand(progress)+scopeArgs, page, result.Meta), earlier)
 
 	respOpts := []output.ResponseOption{
 		output.WithSummary(summary),
-		output.WithBreadcrumbs(
-			earlier,
+		output.WithBreadcrumbs(append(breadcrumbs,
 			output.Breadcrumb{
 				Action:      "project",
 				Cmd:         "basecamp timeline --in <project>" + scopeArgs,
@@ -225,7 +225,7 @@ func runTimeline(cmd *cobra.Command, args []string, project, person string, days
 				Cmd:         "basecamp timeline me" + scopeArgs,
 				Description: "View your activity",
 			},
-		),
+		)...),
 	}
 
 	if notice := output.TruncationNoticeWithTotal(len(result.Events), result.Meta.TotalCount); notice != "" {
@@ -233,6 +233,34 @@ func runTimeline(cmd *cobra.Command, args []string, project, person string, days
 	}
 
 	return app.OK(result.Events, respOpts...)
+}
+
+// nextTimelinePage points from a page read with --page to the one after it, if
+// there is one.
+func nextTimelinePage(command string, page int, meta basecamp.ListMeta) []output.Breadcrumb {
+	if page == 0 || !meta.Truncated {
+		return nil
+	}
+	return []output.Breadcrumb{{
+		Action:      "next",
+		Cmd:         fmt.Sprintf("%s --page %d", command, page+1),
+		Description: "View the next page",
+	}}
+}
+
+// progressCommand is the command that reads the same day or range again.
+func progressCommand(progress *basecamp.ProgressOptions) string {
+	command := "basecamp timeline"
+	if !progress.Date.IsZero() {
+		command += fmt.Sprintf(" --date %s", progress.Date)
+	}
+	if !progress.Since.IsZero() {
+		command += fmt.Sprintf(" --since %s", progress.Since)
+	}
+	if !progress.Until.IsZero() {
+		command += fmt.Sprintf(" --until %s", progress.Until)
+	}
+	return command
 }
 
 // describeProgress sums up the day or range that was read, and points to the
@@ -262,7 +290,7 @@ func describeProgress(progress *basecamp.ProgressOptions, count int) (string, ou
 	}
 }
 
-func runProjectTimeline(cmd *cobra.Command, project string, opts *basecamp.TimelineListOptions) error {
+func runProjectTimeline(cmd *cobra.Command, project string, opts *basecamp.TimelineListOptions, scopeArgs string) error {
 	app := appctx.FromContext(cmd.Context())
 
 	// Resolve project name to ID
@@ -293,18 +321,19 @@ func runProjectTimeline(cmd *cobra.Command, project string, opts *basecamp.Timel
 
 	respOpts := []output.ResponseOption{
 		output.WithSummary(summary),
-		output.WithBreadcrumbs(
+		output.WithBreadcrumbs(append(
+			nextTimelinePage("basecamp timeline --in "+resolvedProjectID+scopeArgs, opts.Page, timelineResult.Meta),
 			output.Breadcrumb{
 				Action:      "account",
-				Cmd:         "basecamp timeline",
+				Cmd:         "basecamp timeline" + scopeArgs,
 				Description: "View today's account-wide timeline",
 			},
 			output.Breadcrumb{
 				Action:      "project",
-				Cmd:         fmt.Sprintf("basecamp project show %s", resolvedProjectID),
+				Cmd:         fmt.Sprintf("basecamp project show %s", resolvedProjectID) + scopeArgs,
 				Description: "View project details",
 			},
-		),
+		)...),
 	}
 
 	if notice := output.TruncationNoticeWithTotal(len(timelineResult.Events), timelineResult.Meta.TotalCount); notice != "" {
@@ -314,7 +343,7 @@ func runProjectTimeline(cmd *cobra.Command, project string, opts *basecamp.Timel
 	return app.OK(timelineResult.Events, respOpts...)
 }
 
-func runPersonTimeline(cmd *cobra.Command, personArg string, opts *basecamp.TimelineListOptions) error {
+func runPersonTimeline(cmd *cobra.Command, personArg string, opts *basecamp.TimelineListOptions, scopeArgs string) error {
 	app := appctx.FromContext(cmd.Context())
 
 	// Resolve person name/ID
@@ -346,18 +375,19 @@ func runPersonTimeline(cmd *cobra.Command, personArg string, opts *basecamp.Time
 
 	respOpts := []output.ResponseOption{
 		output.WithSummary(summary),
-		output.WithBreadcrumbs(
+		output.WithBreadcrumbs(append(
+			nextTimelinePage("basecamp timeline --person "+resolvedPersonID+scopeArgs, opts.Page, result.Meta),
 			output.Breadcrumb{
 				Action:      "account",
-				Cmd:         "basecamp timeline",
+				Cmd:         "basecamp timeline" + scopeArgs,
 				Description: "View today's account-wide timeline",
 			},
 			output.Breadcrumb{
 				Action:      "person",
-				Cmd:         fmt.Sprintf("basecamp people show %s", resolvedPersonID),
+				Cmd:         fmt.Sprintf("basecamp people show %s", resolvedPersonID) + scopeArgs,
 				Description: "View person details",
 			},
-		),
+		)...),
 	}
 
 	if notice := output.TruncationNoticeWithTotal(len(result.Events), result.Meta.TotalCount); notice != "" {
