@@ -657,6 +657,7 @@ func newMessagesUpdateCmd() *cobra.Command {
 	var category string
 	var noCategory bool
 	var contentVersion string
+	var overwrite bool
 
 	cmd := &cobra.Command{
 		Use:   "update <id|url>",
@@ -664,16 +665,19 @@ func newMessagesUpdateCmd() *cobra.Command {
 		Long: `Update an existing message's title, body, or category.
 
 You can pass either a message ID or a Basecamp URL:
-  basecamp messages update 789 --title "new title"
-  basecamp messages update 789 --body "new body"
+  basecamp messages update 789 --title "new title" --content-version 1069479400
+  basecamp messages update 789 --body "new body" --overwrite
   basecamp messages update 789 --category Announcement
   basecamp messages update 789 --no-category
   basecamp messages update 789 --body "new body" --content-version 1069479400
 
---content-version takes the content_version from the read your change is
-based on (basecamp messages show 789 --json). If the message was edited since
-that read, nothing is saved and the command fails: read it again, reapply your
-change, and pass that read's content_version.
+--title and --body need --content-version or --overwrite. --content-version
+takes the content_version of the read your new text is built from (basecamp
+messages show 789 --json); use that read's version, not one from a new read.
+If the message was edited since, nothing is saved and the command fails: read
+it again, rebuild your change on what it says now, and pass that read's
+content_version. --overwrite replaces the title or body whatever it says now.
+Changing only the category needs neither.
 
 --category takes a message type ID or name: digits alone are an ID, and
 anything else is a name matched against the message's project. List a project's message types with: basecamp messagetypes list --in <project>`,
@@ -706,6 +710,17 @@ anything else is a name matched against the message's project. List a project's 
 			messageID, err := strconv.ParseInt(messageIDStr, 10, 64)
 			if err != nil {
 				return output.ErrUsage("Invalid message ID")
+			}
+
+			// A new title or body replaces what the message says now, which may
+			// hold an edit saved after the caller's read: the caller must say
+			// which read the text is built on, or that it means to overwrite.
+			guarded, err := editGuardFlags(cmd)
+			if err != nil {
+				return err
+			}
+			if (strings.TrimSpace(title) != "" || strings.TrimSpace(body) != "") && !guarded {
+				return editGuardError("message", fmt.Sprintf("basecamp messages show %s --json", messageIDStr))
 			}
 
 			// Syntactic checks first, then "-", then account and network: a
@@ -782,7 +797,8 @@ anything else is a name matched against the message's project. List a project's 
 	cmd.Flags().StringVarP(&body, "body", "b", "", "New body content; use - to read from stdin")
 	cmd.Flags().StringVar(&category, "category", "", "Message type (category) ID or name; digits alone are an ID, anything else a name. See 'basecamp messagetypes list'")
 	cmd.Flags().BoolVar(&noCategory, "no-category", false, "Remove the message's category")
-	cmd.Flags().StringVar(&contentVersion, "content-version", "", "The content_version from the read your change is based on; if the message was edited since, nothing is saved")
+	cmd.Flags().StringVar(&contentVersion, "content-version", "", "The content_version of the read your new title or body is built from; if the message was edited since, nothing is saved")
+	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Replace the title or body whatever the message says now, instead of --content-version")
 
 	allowDash(cmd, "flag:body")
 

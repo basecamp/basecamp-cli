@@ -901,6 +901,32 @@ func contentVersionFlag(cmd *cobra.Command, value string) (string, error) {
 	return value, nil
 }
 
+// editGuardFlags checks the two ways a text change says what it may replace:
+// --content-version, the read it is built on, or --overwrite, whatever is
+// there now. It returns whether either was given; giving both is refused.
+func editGuardFlags(cmd *cobra.Command) (bool, error) {
+	versioned := cmd.Flags().Changed("content-version")
+	overwrite, _ := cmd.Flags().GetBool("overwrite")
+	if versioned && overwrite {
+		return false, output.ErrUsageHint("--content-version and --overwrite cannot be used together",
+			"--content-version refuses the update if someone edited it since your read; --overwrite replaces it regardless. Pick one")
+	}
+	return versioned || overwrite, nil
+}
+
+// editGuardError refuses a text change that gave neither --content-version nor
+// --overwrite. Without one, the update would silently replace an edit someone
+// saved after the caller read the record, so the caller has to say which they
+// mean. readCmd is the command that reads the record and its content_version.
+func editGuardError(noun, readCmd string) error {
+	return output.ErrUsageHint(
+		fmt.Sprintf("Changing a %s's text needs --content-version or --overwrite", noun),
+		fmt.Sprintf("Pass --content-version with the content_version of the read your new text is built from (%s). "+
+			"If you read it earlier, use that read's version, not a new one: Basecamp then refuses the update "+
+			"if someone edited the %s since. Pass --overwrite only to replace it whatever it says now", readCmd, noun),
+	)
+}
+
 // convertUpdateError is convertSDKError for a message or document update, whose
 // content version conflict can name the record and the command that reads it
 // again.

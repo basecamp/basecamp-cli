@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
@@ -89,7 +90,7 @@ func TestMessagesUpdateSendsContentVersion(t *testing.T) {
 func TestMessagesUpdateWithoutContentVersionOmitsIt(t *testing.T) {
 	app, transport := setupMessageUpdateCategoryApp(t, defaultMessageCategories)
 
-	require.NoError(t, executeRecordingCommand(NewMessagesCmd(), app, "update", "789", "--body", "new"))
+	require.NoError(t, executeRecordingCommand(NewMessagesCmd(), app, "update", "789", "--body", "new", "--overwrite"))
 
 	body := sentMessageBody(t, transport, http.MethodPut, messageUpdatePath)
 	assert.NotContains(t, body, "content_version")
@@ -155,10 +156,10 @@ func TestFilesUpdateDocumentClearSendsCallersContentVersion(t *testing.T) {
 // carries one.
 func TestFilesUpdateDocumentWithoutContentVersionOmitsIt(t *testing.T) {
 	for name, args := range map[string][]string{
-		"update typed":  {"update", "999", "--type", "document", "--title", "Updated"},
-		"update probed": {"update", "999", "--title", "Updated"},
-		"clear typed":   {"update", "999", "--type", "document", "--title", ""},
-		"clear probed":  {"update", "999", "--title", ""},
+		"update typed":  {"update", "999", "--type", "document", "--title", "Updated", "--overwrite"},
+		"update probed": {"update", "999", "--title", "Updated", "--overwrite"},
+		"clear typed":   {"update", "999", "--type", "document", "--title", "", "--overwrite"},
+		"clear probed":  {"update", "999", "--title", "", "--overwrite"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			app, transport := setupDocumentUpdateApp(t, documentGetRoute(), documentPutRoute(http.StatusOK, documentPutOK))
@@ -207,7 +208,7 @@ func TestFilesUpdateTypedNonDocumentRefusesContentVersion(t *testing.T) {
 
 			err := executeRecordingCommand(NewFilesCmd(), app, "update", "999", "--type", itemType, "--title", "Renamed", "--content-version", callerVersion)
 
-			requireUsageError(t, err, "--content-version applies only to documents")
+			requireUsageError(t, err, "--content-version and --overwrite apply only to documents")
 			assert.Empty(t, transport.recorded())
 		})
 	}
@@ -231,7 +232,7 @@ func TestFilesUpdateProbedNonDocumentRefusesContentVersion(t *testing.T) {
 
 			err := executeRecordingCommand(NewFilesCmd(), app, "update", "999", "--title", "Renamed", "--content-version", callerVersion)
 
-			requireUsageError(t, err, "--content-version applies only to documents")
+			requireUsageError(t, err, "--content-version and --overwrite apply only to documents")
 			requireNoWrite(t, transport)
 		})
 	}
@@ -249,7 +250,7 @@ func TestFilesUpdateContentVersionUnderAliases(t *testing.T) {
 			assert.Equal(t, callerVersion, body["content_version"])
 
 			err := executeRecordingCommand(newCmd(), app, "update", "999", "--type", "upload", "--title", "Renamed", "--content-version", callerVersion)
-			requireUsageError(t, err, "--content-version applies only to documents")
+			requireUsageError(t, err, "--content-version and --overwrite apply only to documents")
 		})
 	}
 }
@@ -304,6 +305,99 @@ func TestShowCarriesContentVersion(t *testing.T) {
 			}
 			require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
 			assert.Equal(t, fetchedVersion, envelope.Data["content_version"])
+		})
+	}
+}
+
+// A text change must say which read it is built on (--content-version) or that
+// it means to replace what is there (--overwrite). Without either it would
+// silently replace an edit someone saved after the read, so it is refused
+// before anything is read from stdin or sent.
+func TestMessagesUpdateTextNeedsContentVersionOrOverwrite(t *testing.T) {
+	for name, args := range map[string][]string{
+		"title":               {"update", "789", "--title", "New"},
+		"body":                {"update", "789", "--body", "new"},
+		"body from stdin":     {"update", "789", "--body", "-"},
+		"title with category": {"update", "789", "--title", "New", "--category", "Announcement"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, transport := setupMessageUpdateCategoryApp(t, defaultMessageCategories)
+
+			err := executeRecordingCommand(NewMessagesCmd(), app, args...)
+
+			requireUsageError(t, err, "Changing a message's text needs --content-version or --overwrite")
+			requireUsageError(t, err, "the read your new text is built from (basecamp messages show 789 --json)")
+			requireUsageError(t, err, "use that read's version, not a new one")
+			assert.Empty(t, transport.recorded())
+		})
+	}
+}
+
+// A category change touches no text, so it needs neither flag.
+func TestMessagesUpdateCategoryAloneNeedsNoGuard(t *testing.T) {
+	app, transport := setupMessageUpdateCategoryApp(t, defaultMessageCategories)
+
+	require.NoError(t, executeRecordingCommand(NewMessagesCmd(), app, "update", "789", "--category", "Announcement"))
+
+	body := sentMessageBody(t, transport, http.MethodPut, messageUpdatePath)
+	assert.NotContains(t, body, "content_version")
+}
+
+func TestUpdateRefusesContentVersionWithOverwrite(t *testing.T) {
+	for name, tc := range map[string]struct {
+		newCmd func() *cobra.Command
+		args   []string
+	}{
+		"message":  {NewMessagesCmd, []string{"update", "789", "--body", "new", "--content-version", callerVersion, "--overwrite"}},
+		"document": {NewFilesCmd, []string{"update", "999", "--title", "Updated", "--content-version", callerVersion, "--overwrite"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, transport := setupMessageUpdateCategoryApp(t, defaultMessageCategories)
+
+			err := executeRecordingCommand(tc.newCmd(), app, tc.args...)
+
+			requireUsageError(t, err, "--content-version and --overwrite cannot be used together")
+			assert.Empty(t, transport.recorded())
+		})
+	}
+}
+
+// A typed document is held to the guard before any request; a probed one
+// once the probe finds it, before anything is written.
+func TestFilesUpdateDocumentTextNeedsContentVersionOrOverwrite(t *testing.T) {
+	for name, args := range map[string][]string{
+		"title typed":         {"update", "999", "--type", "document", "--title", "Updated"},
+		"content typed":       {"update", "999", "--type", "doc", "--content", "new"},
+		"clear typed":         {"update", "999", "--type", "document", "--title", ""},
+		"content stdin typed": {"update", "999", "--type", "document", "--content", "-"},
+		"title probed":        {"update", "999", "--title", "Updated"},
+		"clear probed":        {"update", "999", "--content", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, transport := setupDocumentUpdateApp(t, documentGetRoute(), documentPutRoute(http.StatusOK, documentPutOK))
+
+			err := executeRecordingCommand(NewFilesCmd(), app, args...)
+
+			requireUsageError(t, err, "Changing a document's text needs --content-version or --overwrite")
+			requireUsageError(t, err, "(basecamp files show 999 --in 123 --json)")
+			requireNoWrite(t, transport)
+			if strings.Contains(name, "typed") {
+				assert.Empty(t, transport.recorded(), "a typed document is refused before any request")
+			}
+		})
+	}
+}
+
+// --overwrite is a document's flag too: an upload or folder refuses it.
+func TestFilesUpdateNonDocumentRefusesOverwrite(t *testing.T) {
+	for _, itemType := range []string{"vault", "upload"} {
+		t.Run(itemType, func(t *testing.T) {
+			app, transport := setupDocumentUpdateApp(t)
+
+			err := executeRecordingCommand(NewFilesCmd(), app, "update", "999", "--type", itemType, "--title", "Renamed", "--overwrite")
+
+			requireUsageError(t, err, "--content-version and --overwrite apply only to documents")
+			assert.Empty(t, transport.recorded())
 		})
 	}
 }

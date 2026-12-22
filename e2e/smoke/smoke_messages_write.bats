@@ -43,8 +43,14 @@ setup_file() {
   local msg_id
   msg_id=$(<"$id_file")
 
+  run_smoke basecamp messages show "$msg_id" -p "$QA_PROJECT" --json
+  assert_success
+  assert_json_not_null '.data.content_version'
+  local version
+  version=$(echo "$output" | jq -r '.data.content_version')
+
   run_smoke basecamp messages update "$msg_id" \
-    --title "Smoke updated $(date +%s)" -p "$QA_PROJECT" --json
+    --title "Smoke updated $(date +%s)" --content-version "$version" -p "$QA_PROJECT" --json
   assert_success
   assert_json_value '.ok' 'true'
 }

@@ -1930,6 +1930,7 @@ func newFilesUpdateCmd(project *string) *cobra.Command {
 	var content string
 	var itemType string
 	var contentVersion string
+	var overwrite bool
 
 	cmd := &cobra.Command{
 		Use:   "update <id|url>",
@@ -1939,15 +1940,17 @@ func newFilesUpdateCmd(project *string) *cobra.Command {
 For documents, updating only --title or only --content preserves the untouched field.
 
 You can pass either an item ID or a Basecamp URL:
-  basecamp files update 789 --title "new title" --in my-project
-  basecamp files update 789 --content "new content" --in my-project
-  basecamp files update 789 --content "new content" --content-version 1069479400 --in my-project
+  basecamp files update 789 --title "new title" --content-version 1069479400 --in my-project
+  basecamp files update 789 --content "new content" --overwrite --in my-project
 
---content-version is for documents only. It takes the content_version from the
-read your change is based on (basecamp files show 789 --json). If the document
-was edited since that read, nothing is saved and the command fails: read it
-again, reapply your change, and pass that read's content_version.`,
-		Annotations: map[string]string{"agent_notes": "Document updates preserve untouched title/content by fetching current state first because BC3 rebuilds documents from permitted params on PUT; explicit clears via --title \"\"/--content \"\" are sent as an explicit \"\" through a whole-document replace, never by omission, so they hold whether BC3 rebuilds the document or keeps what a body leaves out. Upload/vault updates do not clear by omission, so empty-valued flags are rejected CLI-side. --content-version sends only the caller's value, never one from the CLI's own read of the document, and is refused before any write for an upload or folder, which have no content version."},
+A document's --title or --content needs --content-version or --overwrite.
+--content-version takes the content_version of the read your new text is built
+from (basecamp files show 789 --json); use that read's version, not one from a
+new read. If the document was edited since, nothing is saved and the command
+fails: read it again, rebuild your change on what it says now, and pass that
+read's content_version. --overwrite replaces the text whatever it says now.
+Uploads and folders take neither.`,
+		Annotations: map[string]string{"agent_notes": "Document updates preserve untouched title/content by fetching current state first because BC3 rebuilds documents from permitted params on PUT; explicit clears via --title \"\"/--content \"\" are sent as an explicit \"\" through a whole-document replace, never by omission, so they hold whether BC3 rebuilds the document or keeps what a body leaves out. Upload/vault updates do not clear by omission, so empty-valued flags are rejected CLI-side. A document title or content change needs --content-version (the content_version of the read the new text is built from, never a fresh read's) or --overwrite; the CLI sends only the caller's version, never one from its own read of the document. Both flags are refused before any write for an upload or folder, which have no content version."},
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Extract ID and project from URL if provided
@@ -1985,11 +1988,41 @@ again, reapply your change, and pass that read's content_version.`,
 			if cvErr != nil {
 				return cvErr
 			}
-			contentVersionSet := cmd.Flags().Changed("content-version")
-			if contentVersionSet {
+			guarded, err := editGuardFlags(cmd)
+			if err != nil {
+				return err
+			}
+			if guarded {
 				switch itemType {
 				case "vault", "folder", "upload", "file":
 					return contentVersionNotDocumentError(itemType)
+				}
+			}
+			// A document's new title or content replaces what it says now, which
+			// may hold an edit saved after the caller's read. A typed document is
+			// held to that here, before stdin or the network; a probed one once
+			// the probe finds it, still before any write.
+			// Whitespace-only values change nothing (the no-op gate below says
+			// so), and "-" is stdin, unread yet, so it counts as text.
+			docTextChanged := (cmd.Flags().Changed("title") && (title == "" || strings.TrimSpace(title) != "")) ||
+				(cmd.Flags().Changed("content") && (content == "" || content == "-" || strings.TrimSpace(content) != ""))
+			switch itemType {
+			case "document", "doc":
+				if docTextChanged && !guarded {
+					hintProject := *project
+					if hintProject == "" {
+						hintProject = urlProjectID
+					}
+					if app := appctx.FromContext(cmd.Context()); hintProject == "" && app != nil {
+						hintProject = app.Flags.Project
+						if hintProject == "" && app.Config != nil {
+							hintProject = app.Config.ProjectID
+						}
+					}
+					if hintProject == "" {
+						hintProject = "<project>"
+					}
+					return editGuardError("document", documentReadCmd(itemIDStr, hintProject))
 				}
 			}
 
@@ -2126,6 +2159,9 @@ again, reapply your change, and pass that read's content_version.`,
 				// Try document first (most common update case)
 				existingDoc, err := app.Account().Documents().Get(cmd.Context(), itemID)
 				if err == nil {
+					if !guarded {
+						return editGuardError("document", documentReadCmd(itemIDStr, resolvedProjectID))
+					}
 					// existingDoc carries the surviving field into a Replace; its
 					// content_version is never sent in place of the caller's.
 					doc, err := updateDocument(cmd, app, itemID, existingDoc, docTitleSet, docContentSet, title, content, contentVersion)
@@ -2139,7 +2175,7 @@ again, reapply your change, and pass that read's content_version.`,
 					// Try vault
 					_, err = app.Account().Vaults().Get(cmd.Context(), itemID)
 					if err == nil {
-						if contentVersionSet {
+						if guarded {
 							return contentVersionNotDocumentError("vault")
 						}
 						if contentChanged {
@@ -2159,7 +2195,7 @@ again, reapply your change, and pass that read's content_version.`,
 						// Try upload
 						_, err = app.Account().Uploads().Get(cmd.Context(), itemID)
 						if err == nil {
-							if contentVersionSet {
+							if guarded {
 								return contentVersionNotDocumentError("upload")
 							}
 							if !nonDocTitleSet && !nonDocContentSet {
@@ -2213,7 +2249,8 @@ again, reapply your change, and pass that read's content_version.`,
 	cmd.Flags().StringVarP(&title, "title", "t", "", "New title")
 	cmd.Flags().StringVarP(&content, "content", "c", "", "New content; use - to read from stdin")
 	cmd.Flags().StringVar(&itemType, "type", "", "Item type (vault, document, upload)")
-	cmd.Flags().StringVar(&contentVersion, "content-version", "", "Documents only: the content_version from the read your change is based on; if the document was edited since, nothing is saved")
+	cmd.Flags().StringVar(&contentVersion, "content-version", "", "Documents only: the content_version of the read your new title or content is built from; if the document was edited since, nothing is saved")
+	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Documents only: replace the title or content whatever the document says now, instead of --content-version")
 
 	allowDash(cmd, "flag:content")
 
@@ -2221,16 +2258,16 @@ again, reapply your change, and pass that read's content_version.`,
 	return cmd
 }
 
-// contentVersionNotDocumentError refuses --content-version for an item that has
-// no content version: only messages and documents carry one.
+// contentVersionNotDocumentError refuses --content-version and --overwrite for
+// an item that has no content version: only messages and documents carry one.
 func contentVersionNotDocumentError(itemType string) error {
 	noun := "an upload"
 	if itemType == "vault" || itemType == "folder" {
 		noun = "a folder"
 	}
 	return output.ErrUsageHint(
-		fmt.Sprintf("--content-version applies only to documents, and this is %s", noun),
-		"Leave --content-version off to update it",
+		fmt.Sprintf("--content-version and --overwrite apply only to documents, and this is %s", noun),
+		"Leave them off to update it",
 	)
 }
 
