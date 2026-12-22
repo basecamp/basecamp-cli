@@ -75,15 +75,59 @@ func TestTimelineWithoutDateReadsToday(t *testing.T) {
 	assert.Equal(t, "basecamp timeline --date <YYYY-MM-DD>", breadcrumb)
 }
 
+func TestTimelineReadsARange(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args    []string
+		until   string
+		summary string
+	}{
+		"both ends":     {[]string{"--since", "2026-08-01", "--until", "2026-08-30"}, "2026-08-30", "0 events from 2026-08-01 through 2026-08-30"},
+		"one day":       {[]string{"--since", "2026-08-01", "--until", "2026-08-01"}, "2026-08-01", "0 events from 2026-08-01 through 2026-08-01"},
+		"through today": {[]string{"--since", "2026-08-01"}, "", "0 events since 2026-08-01"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			transport := &progressTransport{}
+			app, buf := newTestAppWithTransport(t, transport)
+			app.Flags.Hints = true
+
+			require.NoError(t, executeCommand(NewTimelineCmd(), app, append(tc.args, "--all")...))
+
+			require.Len(t, transport.queries, 1)
+			query := transport.queries[0]
+			assert.Equal(t, "2026-08-01", query.Get("since"))
+			assert.Equal(t, tc.until, query.Get("until"))
+			assert.Equal(t, tc.until != "", query.Has("until"))
+			assert.False(t, query.Has("date"))
+			summary, breadcrumb := summaryAndFirstBreadcrumb(t, buf)
+			assert.Equal(t, tc.summary, summary)
+			assert.Equal(t, "basecamp timeline --date 2026-07-31", breadcrumb)
+		})
+	}
+}
+
 func TestTimelineDateRefusals(t *testing.T) {
 	for name, args := range map[string][]string{
 		"not a date":   {"--date", "someday"},
 		"blank":        {"--date", " "},
 		"empty":        {"--date", ""},
+		"empty for me": {"--date", "", "me"},
+		"since empty":  {"--since", ""},
+		"until empty":  {"--since", "2026-08-01", "--until", ""},
 		"in future":    {"--date", "+2"},
 		"for project":  {"--date", "2026-08-30", "--in", "123"},
 		"for person":   {"--date", "2026-08-30", "me"},
-		"empty for me": {"--date", "", "me"},
+
+		"since not a date":    {"--since", "someday"},
+		"until not a date":    {"--since", "2026-08-01", "--until", "someday"},
+		"until blank":         {"--since", "2026-08-01", "--until", " "},
+		"since in future":     {"--since", "+2"},
+		"until without since": {"--until", "2026-08-30"},
+		"since after until":   {"--since", "2026-08-30", "--until", "2026-08-29"},
+		"date with since":     {"--date", "2026-08-30", "--since", "2026-08-01"},
+		"date with until":     {"--date", "2026-08-30", "--until", "2026-08-31"},
+		"range for project":   {"--since", "2026-08-01", "--in", "123"},
+		"range for person":    {"--since", "2026-08-01", "--person", "123"},
+		"range for me":        {"--since", "2026-08-01", "me"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			transport := &progressTransport{}
@@ -113,12 +157,12 @@ func TestTimelineDayIsUTC(t *testing.T) {
 				"yesterday":  "2026-10-22",
 				"2026-10-24": "2026-10-24",
 			} {
-				day, err := timelineDay(date, now)
+				day, err := timelineDay("--date", date, now)
 				require.NoError(t, err)
 				assert.Equal(t, want, day.String(), date)
 			}
 
-			_, err := timelineDay("2026-10-25", now)
+			_, err := timelineDay("--date", "2026-10-25", now)
 			assert.ErrorContains(t, err, "in the future")
 		})
 	}

@@ -185,7 +185,10 @@ and `--page N` requests one page, but individual endpoints can differ and
 mutually exclusive combinations are rejected.
 
 The account-wide `basecamp timeline` reads one day, even with `--all`. For a
-roundup of several days or weeks, run it once per day with `--date YYYY-MM-DD`.
+roundup of several days or weeks, read them all at once with
+`--since YYYY-MM-DD --until YYYY-MM-DD --all`: both days are included, up to
+three months apart. Busy accounts can have tens of thousands of events: run it
+once without `--all` first, and its `notice` says how many there are.
 
 Named identities use profiles. Select one with global `--profile <name>` or
 `BASECAMP_PROFILE=<name>`; do not silently switch profiles or default accounts.
