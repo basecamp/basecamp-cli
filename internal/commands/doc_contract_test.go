@@ -66,7 +66,10 @@ func TestBasecampSkillStaysDiscoveryFirstAndFocused(t *testing.T) {
 	data, err := os.ReadFile("../../skills/basecamp/SKILL.md")
 	require.NoError(t, err)
 
-	const maxSkillBytes = 16 * 1024
+	// 17 KiB from 16: the rule that a message or document edit sends the
+	// content_version of the read it was built from is a safety rule, and it
+	// needs its whole sentence to say why a fresh read defeats it.
+	const maxSkillBytes = 17 * 1024
 	assert.LessOrEqual(t, len(data), maxSkillBytes,
 		"basecamp skill is a routing and safety guide, not a command reference; use --agent --help")
 
