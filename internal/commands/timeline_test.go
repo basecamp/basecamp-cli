@@ -31,16 +31,17 @@ func (p *progressTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader(`[]`)), Request: req}, nil
 }
 
-func firstBreadcrumb(t *testing.T, buf *bytes.Buffer) string {
+func summaryAndFirstBreadcrumb(t *testing.T, buf *bytes.Buffer) (string, string) {
 	t.Helper()
 	var envelope struct {
+		Summary     string `json:"summary"`
 		Breadcrumbs []struct {
 			Cmd string `json:"cmd"`
 		} `json:"breadcrumbs"`
 	}
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
 	require.NotEmpty(t, envelope.Breadcrumbs)
-	return envelope.Breadcrumbs[0].Cmd
+	return envelope.Summary, envelope.Breadcrumbs[0].Cmd
 }
 
 func TestTimelineDateReadsThatDay(t *testing.T) {
@@ -52,7 +53,9 @@ func TestTimelineDateReadsThatDay(t *testing.T) {
 
 	require.Len(t, transport.queries, 1)
 	assert.Equal(t, "2026-08-30", transport.queries[0].Get("date"))
-	assert.Equal(t, "basecamp timeline --date 2026-08-29", firstBreadcrumb(t, buf))
+	summary, breadcrumb := summaryAndFirstBreadcrumb(t, buf)
+	assert.Equal(t, "0 events on 2026-08-30", summary)
+	assert.Equal(t, "basecamp timeline --date 2026-08-29", breadcrumb)
 }
 
 func TestTimelineWithoutDateReadsToday(t *testing.T) {
@@ -66,7 +69,9 @@ func TestTimelineWithoutDateReadsToday(t *testing.T) {
 	assert.False(t, transport.queries[0].Has("date"))
 	// Undated, the day is Basecamp's today, which this machine's clock can't
 	// name, so the breadcrumb can't name the day before it either.
-	assert.Equal(t, "basecamp timeline --date <YYYY-MM-DD>", firstBreadcrumb(t, buf))
+	summary, breadcrumb := summaryAndFirstBreadcrumb(t, buf)
+	assert.Equal(t, "0 events today", summary)
+	assert.Equal(t, "basecamp timeline --date <YYYY-MM-DD>", breadcrumb)
 }
 
 func TestTimelineDateRefusals(t *testing.T) {
@@ -129,5 +134,6 @@ func TestTimelineDateBreadcrumbAcrossAMidnightClockChange(t *testing.T) {
 
 	require.NoError(t, executeCommand(NewTimelineCmd(), app, "--date", "2026-09-06"))
 
-	assert.Equal(t, "basecamp timeline --date 2026-09-05", firstBreadcrumb(t, buf))
+	_, breadcrumb := summaryAndFirstBreadcrumb(t, buf)
+	assert.Equal(t, "basecamp timeline --date 2026-09-05", breadcrumb)
 }

@@ -27,12 +27,16 @@ func NewTimelineCmd() *cobra.Command {
 		Short: "View activity timeline",
 		Long: `View activity timelines for the account, a project, or a person.
 
-By default, shows today's account-wide activity feed (activity across all projects).
-Basecamp serves that feed one day at a time: use --date to read another day.
+By default, shows one day of the account-wide activity feed: today, or the day
+given with --date. --all fetches every event of that day, not earlier days; to
+cover several days, run it once per day. If you've filtered the activity page
+on the web, the same filter applies here.
 
 Use --in to view a specific project's timeline.
-Use "me" or --person to view a person's activity timeline.`,
-		Annotations: map[string]string{"agent_notes": "Timeline shows activity feed — account-wide by default, one day per call (--date YYYY-MM-DD for an earlier day), or scoped with --in <project> or --person <id>"},
+Use "me" or --person to view a person's activity timeline.
+Those two aren't limited to a day: they start at the latest event, and --all
+fetches their whole history.`,
+		Annotations: map[string]string{"agent_notes": "Account-wide by default, and then one day per call even with --all: today, or --date YYYY-MM-DD. For several days, run it once per day. --in <project> and --person <id> aren't limited to a day; there --all is the whole history."},
 		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runTimeline(cmd, args, project, person, date, limit, page, all)
@@ -43,8 +47,8 @@ Use "me" or --person to view a person's activity timeline.`,
 	cmd.Flags().StringVar(&project, "in", "", "Project ID or name (alias for --project)")
 	cmd.Flags().StringVar(&person, "person", "", "Person ID or name")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "Maximum number of events to fetch (0 = default 100)")
-	cmd.Flags().BoolVar(&all, "all", false, "Fetch all events (no limit)")
-	cmd.Flags().IntVar(&page, "page", 0, "Fetch a single page (use --all for everything)")
+	cmd.Flags().BoolVar(&all, "all", false, "Fetch all events (no limit); the account-wide feed still covers one day")
+	cmd.Flags().IntVar(&page, "page", 0, "Fetch a single page (use --all for every page)")
 	cmd.Flags().StringVar(&date, "date", "", "Day of the account-wide feed to read (YYYY-MM-DD, today, yesterday)")
 
 	return cmd
@@ -224,7 +228,7 @@ func runProjectTimeline(cmd *cobra.Command, project string, opts *basecamp.Timel
 			output.Breadcrumb{
 				Action:      "account",
 				Cmd:         "basecamp timeline",
-				Description: "View account-wide timeline",
+				Description: "View today's account-wide timeline",
 			},
 			output.Breadcrumb{
 				Action:      "project",
@@ -277,7 +281,7 @@ func runPersonTimeline(cmd *cobra.Command, personArg string, opts *basecamp.Time
 			output.Breadcrumb{
 				Action:      "account",
 				Cmd:         "basecamp timeline",
-				Description: "View account-wide timeline",
+				Description: "View today's account-wide timeline",
 			},
 			output.Breadcrumb{
 				Action:      "person",

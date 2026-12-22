@@ -184,6 +184,9 @@ general, `--limit N` caps an auto-paginated result, `--all` walks every page,
 and `--page N` requests one page, but individual endpoints can differ and
 mutually exclusive combinations are rejected.
 
+The account-wide `basecamp timeline` reads one day, even with `--all`. For a
+roundup of several days or weeks, run it once per day with `--date YYYY-MM-DD`.
+
 Named identities use profiles. Select one with global `--profile <name>` or
 `BASECAMP_PROFILE=<name>`; do not silently switch profiles or default accounts.
 

@@ -717,7 +717,7 @@ func showFastSetupExamples(w io.Writer, styles *tui.Styles) {
 	examples := []struct{ cmd, desc string }{
 		{"basecamp projects list", "List your projects"},
 		{"basecamp assignments", "View your assignments"},
-		{"basecamp timeline", "See recent activity"},
+		{"basecamp timeline", "See today's activity"},
 		{`basecamp search "quarterly planning"`, "Search across Basecamp"},
 	}
 
