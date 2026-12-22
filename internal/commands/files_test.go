@@ -220,7 +220,7 @@ func TestFilesUpdateDocumentTitlePreservesExistingContent(t *testing.T) {
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -238,7 +238,7 @@ func TestFilesUpdateDocumentContentPreservesExistingTitle(t *testing.T) {
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "Updated **body**")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "Updated **body**", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -256,7 +256,7 @@ func TestFilesUpdateDocumentEmptyTitleClearsWhilePreservingContent(t *testing.T)
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -276,7 +276,7 @@ func TestFilesUpdateDocumentEmptyContentClearsWhilePreservingTitle(t *testing.T)
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -502,7 +502,7 @@ func TestFilesUpdateDocumentRealTitleWhitespaceContentPreservesExistingContent(t
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title", "--content", "   ")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title", "--content", "   ", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 

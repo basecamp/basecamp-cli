@@ -281,8 +281,14 @@ func (s *Store) Enabled(key string) bool {
 // WantsHint reports whether a failed command's error is one the hint belongs
 // on: an answer from Basecamp itself (a server error, a refused request, a
 // missing resource). Usage mistakes, auth, rate limits and the network are
-// the caller's to fix, so they never carry it.
+// the caller's to fix, so they never carry it. So is a content version
+// conflict: Basecamp refused an update built on a stale read, as it should,
+// and the error already says how to redo it.
 func WantsHint(err error) bool {
+	var conflict *basecamp.ContentVersionConflictError
+	if errors.As(err, &conflict) {
+		return false
+	}
 	var sdkErr *basecamp.Error
 	if !errors.As(err, &sdkErr) {
 		return false
