@@ -73,7 +73,7 @@ func TestTimelineDateRefusals(t *testing.T) {
 	for name, args := range map[string][]string{
 		"not a date":  {"--date", "someday"},
 		"blank":       {"--date", " "},
-		"in future":   {"--date", "tomorrow"},
+		"in future":   {"--date", "+2"},
 		"for project": {"--date", "2026-08-30", "--in", "123"},
 		"for person":  {"--date", "2026-08-30", "me"},
 	} {
@@ -89,6 +89,29 @@ func TestTimelineDateRefusals(t *testing.T) {
 			assert.Empty(t, transport.queries)
 		})
 	}
+}
+
+// The feed is in the person's Basecamp time zone, which can be a day ahead of
+// this machine's, so the machine's tomorrow may already have activity.
+func TestTimelineDateAllowsADayAheadOfThisMachine(t *testing.T) {
+	transport := &progressTransport{}
+	app, _ := newTestAppWithTransport(t, transport)
+
+	require.NoError(t, executeCommand(NewTimelineCmd(), app, "--date", "tomorrow"))
+
+	require.Len(t, transport.queries, 1)
+	assert.NotEmpty(t, transport.queries[0].Get("date"))
+}
+
+func TestTimelineDayStopsADayPastThisMachine(t *testing.T) {
+	now := time.Date(2026, 10, 23, 20, 0, 0, 0, time.Local)
+
+	day, err := timelineDay("2026-10-24", now)
+	require.NoError(t, err)
+	assert.Equal(t, "2026-10-24", day.String())
+
+	_, err = timelineDay("2026-10-25", now)
+	assert.ErrorContains(t, err, "in the future")
 }
 
 // Chile starts daylight saving at midnight on 2026-09-06, so that day has no

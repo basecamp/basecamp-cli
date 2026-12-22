@@ -78,7 +78,9 @@ func timelineListOpts(limit, page int, all bool) *basecamp.TimelineListOptions {
 
 // timelineDay parses --date. Basecamp reads a day it can't parse as today,
 // so anything that isn't a date is refused here, as is a future day, which
-// has no activity; dateparse reads a weekday name as the next one.
+// has no activity; dateparse reads a weekday name as the next one. The feed
+// is in the person's Basecamp time zone, which can be a day ahead of this
+// machine's, so this machine's tomorrow is allowed.
 func timelineDay(date string, now time.Time) (basecamp.Date, error) {
 	if date == "" {
 		return basecamp.Date{}, nil
@@ -87,7 +89,7 @@ func timelineDay(date string, now time.Time) (basecamp.Date, error) {
 	if err != nil || day.IsZero() {
 		return basecamp.Date{}, output.ErrUsageHint(fmt.Sprintf("invalid --date %q", date), "Use YYYY-MM-DD, today or yesterday.")
 	}
-	if day.After(basecamp.DateOf(now)) {
+	if day.After(basecamp.DateOf(now).AddDays(1)) {
 		return basecamp.Date{}, output.ErrUsageHint(fmt.Sprintf("--date %s is in the future", day), "The activity feed has nothing after today.")
 	}
 	return day, nil
