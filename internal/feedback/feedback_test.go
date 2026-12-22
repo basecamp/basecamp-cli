@@ -171,6 +171,10 @@ func TestWantsHint(t *testing.T) {
 	assert.False(t, WantsHint(basecamp.ErrRateLimit(30)))
 	assert.False(t, WantsHint(basecamp.ErrNetwork(errors.New("offline"))))
 	assert.False(t, WantsHint(basecamp.ErrForbidden("no")))
+
+	conflict := &basecamp.ContentVersionConflictError{Err: basecamp.ErrAPI(409, "conflict"), ContentVersion: "2"}
+	assert.False(t, WantsHint(conflict))
+	assert.False(t, WantsHint(errors.Join(errors.New("wrapped"), conflict)))
 }
 
 func TestCategories(t *testing.T) {

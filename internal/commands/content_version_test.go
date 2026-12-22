@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/feedback"
 	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
@@ -271,6 +272,12 @@ func TestConvertSDKErrorMapsContentVersionConflict(t *testing.T) {
 	assert.Contains(t, e.Message, "It was edited since the read whose content_version was sent, so nothing was saved")
 	assert.Contains(t, e.Message, currentVersion)
 	assert.Contains(t, e.Hint, "Read it again, reapply your change")
+
+	// The conflict is Basecamp doing its job, so it never carries the
+	// feedback hint that other API errors do.
+	assert.False(t, feedback.WantsHint(err))
+	assert.False(t, feedback.WantsHint(convertUpdateError(conflict, "message", "basecamp messages show 1 --json")))
+	assert.True(t, feedback.WantsHint(convertSDKError(basecamp.ErrAPI(http.StatusConflict, "some other conflict"))))
 }
 
 // Reads carry content_version through to --json, so a caller has the version
