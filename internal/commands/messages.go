@@ -656,6 +656,7 @@ func newMessagesUpdateCmd() *cobra.Command {
 	var body string
 	var category string
 	var noCategory bool
+	var contentVersion string
 
 	cmd := &cobra.Command{
 		Use:   "update <id|url>",
@@ -667,11 +668,22 @@ You can pass either a message ID or a Basecamp URL:
   basecamp messages update 789 --body "new body"
   basecamp messages update 789 --category Announcement
   basecamp messages update 789 --no-category
+  basecamp messages update 789 --body "new body" --content-version 1069479400
+
+--content-version takes the content_version from the read your change is
+based on (basecamp messages show 789 --json). If the message was edited since
+that read, nothing is saved and the command fails: read it again, reapply your
+change, and pass that read's content_version.
 
 --category takes a message type ID or name: digits alone are an ID, and
 anything else is a name matched against the message's project. List a project's message types with: basecamp messagetypes list --in <project>`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			var err error
+			contentVersion, err = contentVersionFlag(cmd, contentVersion)
+			if err != nil {
+				return err
+			}
 			categoryChanged := cmd.Flags().Changed("category")
 			if categoryChanged && noCategory {
 				return output.ErrUsage("--category and --no-category cannot be used together")
@@ -736,15 +748,16 @@ anything else is a name matched against the message's project. List a project's 
 			html = mentionResult.HTML
 
 			req := &basecamp.UpdateMessageRequest{
-				Subject:       title,
-				Content:       html,
-				CategoryID:    categoryID,
-				ClearCategory: noCategory,
+				Subject:        title,
+				Content:        html,
+				CategoryID:     categoryID,
+				ClearCategory:  noCategory,
+				ContentVersion: contentVersion,
 			}
 
 			message, err := app.Account().Messages().Update(cmd.Context(), messageID, req)
 			if err != nil {
-				return convertSDKError(err)
+				return convertUpdateError(err, "message", fmt.Sprintf("basecamp messages show %s --json", messageIDStr))
 			}
 
 			respOpts := []output.ResponseOption{
@@ -769,6 +782,7 @@ anything else is a name matched against the message's project. List a project's 
 	cmd.Flags().StringVarP(&body, "body", "b", "", "New body content; use - to read from stdin")
 	cmd.Flags().StringVar(&category, "category", "", "Message type (category) ID or name; digits alone are an ID, anything else a name. See 'basecamp messagetypes list'")
 	cmd.Flags().BoolVar(&noCategory, "no-category", false, "Remove the message's category")
+	cmd.Flags().StringVar(&contentVersion, "content-version", "", "The content_version from the read your change is based on; if the message was edited since, nothing is saved")
 
 	allowDash(cmd, "flag:body")
 

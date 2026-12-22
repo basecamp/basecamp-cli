@@ -144,14 +144,14 @@ apply where supported.
   copy: Basecamp files it in the background, so a copy that is still running or
   lost its answer may already exist. Check with `basecamp filings show <id>`
   or the hint it printed.
+- To edit a message or document, pass your read's `content_version` as
+  `--content-version`; on a conflict, reread and reapply, never resend.
 - Follow the installed command's help over examples remembered from earlier CLI
   versions.
 - Before writing to Basecamp, run `basecamp instructions` and follow what it
   prints.
 
 ## Output modes
-
-Choose deliberately:
 
 | Goal | Mode |
 |---|---|
@@ -162,7 +162,7 @@ Choose deliberately:
 
 `--jq` implies JSON and filters the envelope, so data is usually under `.data`.
 With `--agent --jq`, it filters the data-only payload. Use `--md`
-for human-facing listings, but remember that `--md` alone does not suppress
+for human-facing listings, but `--md` alone does not suppress
 interactive prompts. Add enough scope to remove ambiguity or set
 `BASECAMP_NONINTERACTIVE=1`.
 
@@ -236,7 +236,7 @@ page. It is not a pin: `messages pin` only keeps a message at the top of its
 Message Board. `spotlight` is a top-level command, outside every recording
 type's group, and takes the ID or URL of a message, document, file, to-do list,
 to-do, card, card column, check-in question, schedule entry and more.
-`unspotlight` removes it, as "Remove Spotlight" does in Basecamp.
+`unspotlight` removes it.
 
 ```bash
 basecamp spotlight <id|url> --agent
@@ -281,8 +281,8 @@ basecamp projects logo remove --in "<project>" --json
 - Uploads are checked as for the wallpaper. Removing a logo from a project
   that has none succeeds.
 - Each command returns the project. `.data.logo` is `{url}`, and is absent when
-  the project has none; `projects show` carries the same field. Like the
-  wallpaper's, the URL needs authentication.
+  the project has none; `projects show` carries the same field. The URL needs
+  authentication.
 
 ## Gauges
 
@@ -336,9 +336,9 @@ written, blocks touching. A fold stays Markdown, no `--format html`:
 blank lines around, Markdown between.
 
 Rich-text fields support Mermaid diagrams. Put the source in a fenced code block
-with the language `mermaid`, and Basecamp shows the diagram to people reading
-the post; previews, emails, exports and source that doesn't parse show the
-text. Use one where a picture beats prose; pass it on stdin:
+with the language `mermaid`, and Basecamp shows the diagram; previews, emails,
+exports and source that doesn't parse show the text. Use one where a picture
+beats prose; pass it on stdin:
 
 ````bash
 basecamp messages create "Release flow" - --in "<project>" --json <<'EOF'

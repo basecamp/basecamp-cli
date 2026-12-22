@@ -859,6 +859,13 @@ func convertSDKError(err error) error {
 		}
 	}
 
+	// A stale --content-version: before the generic arm, which would report
+	// it as a bare 409 and lose what the caller must do next.
+	var conflict *basecamp.ContentVersionConflictError
+	if errors.As(err, &conflict) {
+		return contentVersionConflictError(conflict, "", "")
+	}
+
 	// Handle structured SDK errors
 	var sdkErr *basecamp.Error
 	if errors.As(err, &sdkErr) {
@@ -872,4 +879,64 @@ func convertSDKError(err error) error {
 		})
 	}
 	return err
+}
+
+// contentVersionFlag returns the --content-version value to send: "" when the
+// flag was not given, so the update goes through unchecked. A flag given empty
+// is refused rather than sent as no version, since whoever passed it meant the
+// update to be checked.
+//
+// The value is only ever the caller's. Never fill it from a read the command
+// makes itself: a version read just to be sent always matches, and the update
+// then overwrites the edit it should have stopped at (basecamp-sdk SPEC §6).
+func contentVersionFlag(cmd *cobra.Command, value string) (string, error) {
+	if !cmd.Flags().Changed("content-version") {
+		return "", nil
+	}
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", output.ErrUsageHint("--content-version cannot be empty",
+			"Pass the content_version from the read your change is based on, or leave the flag off")
+	}
+	return value, nil
+}
+
+// convertUpdateError is convertSDKError for a message or document update, whose
+// content version conflict can name the record and the command that reads it
+// again.
+func convertUpdateError(err error, noun, readCmd string) error {
+	var conflict *basecamp.ContentVersionConflictError
+	if errors.As(err, &conflict) {
+		return contentVersionConflictError(conflict, noun, readCmd)
+	}
+	return convertSDKError(err)
+}
+
+// contentVersionConflictError reports an update whose --content-version is
+// older than what Basecamp holds: nothing was saved. It is not retryable, and
+// the remedy is a new read and a reapplied change, never the same request
+// again. output.Error has no field for structured detail, so the version
+// Basecamp holds now goes in the message.
+func contentVersionConflictError(conflict *basecamp.ContentVersionConflictError, noun, readCmd string) *output.Error {
+	subject := "It"
+	if noun != "" {
+		subject = "The " + noun
+	}
+	hint := "Read it again"
+	if readCmd != "" {
+		hint += " (" + readCmd + ")"
+	}
+	hint += ", reapply your change to what it holds now, and pass that read's content_version with --content-version. Do not resend the same change."
+	code, status := basecamp.CodeAPI, 409
+	if conflict.Err != nil {
+		code, status = conflict.Err.Code, conflict.Err.HTTPStatus
+	}
+	return &output.Error{
+		Code:       code,
+		Message:    fmt.Sprintf("%s was edited since the read whose content_version was sent, so nothing was saved (Basecamp now holds content_version %s)", subject, conflict.ContentVersion),
+		Hint:       hint,
+		HTTPStatus: status,
+		Retryable:  false,
+		Cause:      conflict,
+	}
 }

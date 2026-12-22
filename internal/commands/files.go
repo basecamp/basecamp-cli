@@ -1929,6 +1929,7 @@ func newFilesUpdateCmd(project *string) *cobra.Command {
 	var title string
 	var content string
 	var itemType string
+	var contentVersion string
 
 	cmd := &cobra.Command{
 		Use:   "update <id|url>",
@@ -1939,8 +1940,14 @@ For documents, updating only --title or only --content preserves the untouched f
 
 You can pass either an item ID or a Basecamp URL:
   basecamp files update 789 --title "new title" --in my-project
-  basecamp files update 789 --content "new content" --in my-project`,
-		Annotations: map[string]string{"agent_notes": "Document updates preserve untouched title/content by fetching current state first because BC3 rebuilds documents from permitted params on PUT; explicit clears via --title \"\"/--content \"\" are sent as an explicit \"\" through a whole-document replace, never by omission, so they hold whether BC3 rebuilds the document or keeps what a body leaves out. Upload/vault updates do not clear by omission, so empty-valued flags are rejected CLI-side."},
+  basecamp files update 789 --content "new content" --in my-project
+  basecamp files update 789 --content "new content" --content-version 1069479400 --in my-project
+
+--content-version is for documents only. It takes the content_version from the
+read your change is based on (basecamp files show 789 --json). If the document
+was edited since that read, nothing is saved and the command fails: read it
+again, reapply your change, and pass that read's content_version.`,
+		Annotations: map[string]string{"agent_notes": "Document updates preserve untouched title/content by fetching current state first because BC3 rebuilds documents from permitted params on PUT; explicit clears via --title \"\"/--content \"\" are sent as an explicit \"\" through a whole-document replace, never by omission, so they hold whether BC3 rebuilds the document or keeps what a body leaves out. Upload/vault updates do not clear by omission, so empty-valued flags are rejected CLI-side. --content-version sends only the caller's value, never one from the CLI's own read of the document, and is refused before any write for an upload or folder, which have no content version."},
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Extract ID and project from URL if provided
@@ -1968,6 +1975,22 @@ You can pass either an item ID or a Basecamp URL:
 					fmt.Sprintf("Invalid type: %s", itemType),
 					"Use: vault, document, or upload",
 				)
+			}
+
+			// Uploads and folders have no content version. A typed one is refused
+			// here; an untyped one is refused once the probes below detect it,
+			// still before anything is written.
+			var cvErr error
+			contentVersion, cvErr = contentVersionFlag(cmd, contentVersion)
+			if cvErr != nil {
+				return cvErr
+			}
+			contentVersionSet := cmd.Flags().Changed("content-version")
+			if contentVersionSet {
+				switch itemType {
+				case "vault", "folder", "upload", "file":
+					return contentVersionNotDocumentError(itemType)
+				}
 			}
 
 			// --content is meaningless for a folder, and whether it was given is
@@ -2065,9 +2088,9 @@ You can pass either an item ID or a Basecamp URL:
 					result = vault
 					detectedType = "vault"
 				case "document", "doc":
-					doc, err := updateDocument(cmd, app, itemID, nil, docTitleSet, docContentSet, title, content)
+					doc, err := updateDocument(cmd, app, itemID, nil, docTitleSet, docContentSet, title, content, contentVersion)
 					if err != nil {
-						return convertSDKError(err)
+						return convertUpdateError(err, "document", documentReadCmd(itemIDStr, resolvedProjectID))
 					}
 					result = doc
 					detectedType = "document"
@@ -2103,9 +2126,11 @@ You can pass either an item ID or a Basecamp URL:
 				// Try document first (most common update case)
 				existingDoc, err := app.Account().Documents().Get(cmd.Context(), itemID)
 				if err == nil {
-					doc, err := updateDocument(cmd, app, itemID, existingDoc, docTitleSet, docContentSet, title, content)
+					// existingDoc carries the surviving field into a Replace; its
+					// content_version is never sent in place of the caller's.
+					doc, err := updateDocument(cmd, app, itemID, existingDoc, docTitleSet, docContentSet, title, content, contentVersion)
 					if err != nil {
-						return convertSDKError(err)
+						return convertUpdateError(err, "document", documentReadCmd(itemIDStr, resolvedProjectID))
 					}
 					result = doc
 					detectedType = "document"
@@ -2114,6 +2139,9 @@ You can pass either an item ID or a Basecamp URL:
 					// Try vault
 					_, err = app.Account().Vaults().Get(cmd.Context(), itemID)
 					if err == nil {
+						if contentVersionSet {
+							return contentVersionNotDocumentError("vault")
+						}
 						if contentChanged {
 							return output.ErrUsage("detected a folder/vault; use --title to rename it")
 						}
@@ -2131,6 +2159,9 @@ You can pass either an item ID or a Basecamp URL:
 						// Try upload
 						_, err = app.Account().Uploads().Get(cmd.Context(), itemID)
 						if err == nil {
+							if contentVersionSet {
+								return contentVersionNotDocumentError("upload")
+							}
 							if !nonDocTitleSet && !nonDocContentSet {
 								return noChanges(cmd)
 							}
@@ -2182,6 +2213,7 @@ You can pass either an item ID or a Basecamp URL:
 	cmd.Flags().StringVarP(&title, "title", "t", "", "New title")
 	cmd.Flags().StringVarP(&content, "content", "c", "", "New content; use - to read from stdin")
 	cmd.Flags().StringVar(&itemType, "type", "", "Item type (vault, document, upload)")
+	cmd.Flags().StringVar(&contentVersion, "content-version", "", "Documents only: the content_version from the read your change is based on; if the document was edited since, nothing is saved")
 
 	allowDash(cmd, "flag:content")
 
@@ -2189,7 +2221,26 @@ You can pass either an item ID or a Basecamp URL:
 	return cmd
 }
 
-func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingDoc *basecamp.Document, setTitle, setContent bool, title, content string) (*basecamp.Document, error) {
+// contentVersionNotDocumentError refuses --content-version for an item that has
+// no content version: only messages and documents carry one.
+func contentVersionNotDocumentError(itemType string) error {
+	noun := "an upload"
+	if itemType == "vault" || itemType == "folder" {
+		noun = "a folder"
+	}
+	return output.ErrUsageHint(
+		fmt.Sprintf("--content-version applies only to documents, and this is %s", noun),
+		"Leave --content-version off to update it",
+	)
+}
+
+// documentReadCmd is the command that reads a document again, for the hint on
+// a content version conflict.
+func documentReadCmd(itemIDStr, projectID string) string {
+	return fmt.Sprintf("basecamp files show %s --in %s --json", itemIDStr, projectID)
+}
+
+func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingDoc *basecamp.Document, setTitle, setContent bool, title, content, contentVersion string) (*basecamp.Document, error) {
 	// setTitle/setContent are caller-computed effective flags: they're true when
 	// the user provided either a non-whitespace value or an explicit empty
 	// string. Whitespace-only values arrive as setTitle=false/setContent=false
@@ -2205,6 +2256,12 @@ func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingD
 	// out once updates are partial (bc3#15113). The wire-shape assertions in
 	// TestFilesUpdateDocumentEmptyTitleClearsWhilePreservingContent and
 	// TestFilesUpdateDocumentEmptyContentClearsWhilePreservingTitle pin this.
+	//
+	// contentVersion is the caller's --content-version ("" for none), and both
+	// requests send it as given. existingDoc, and the read below, supply only
+	// the surviving field: their content_version is never sent, since a version
+	// read just to be sent always matches and would overwrite the edit it
+	// should have stopped at.
 	clearTitle := setTitle && title == ""
 	clearContent := setContent && content == ""
 
@@ -2227,7 +2284,7 @@ func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingD
 	}
 
 	if !clearTitle && !clearContent {
-		req := &basecamp.UpdateDocumentRequest{}
+		req := &basecamp.UpdateDocumentRequest{ContentVersion: contentVersion}
 		if setTitle {
 			req.Title = title
 		}
@@ -2245,7 +2302,7 @@ func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingD
 		}
 	}
 
-	req := &basecamp.ReplaceDocumentRequest{Title: basecamp.Ptr(""), Content: basecamp.Ptr("")}
+	req := &basecamp.ReplaceDocumentRequest{Title: basecamp.Ptr(""), Content: basecamp.Ptr(""), ContentVersion: contentVersion}
 	if !clearTitle {
 		effective := existingDoc.Title
 		if setTitle {
