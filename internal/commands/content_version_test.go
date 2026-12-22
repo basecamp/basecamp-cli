@@ -401,3 +401,68 @@ func TestFilesUpdateNonDocumentRefusesOverwrite(t *testing.T) {
 		})
 	}
 }
+
+// The read command a hint suggests runs in a fresh process, so it names the
+// profile and an account given this run, as other follow-ups do
+// (newFollowUpScope). Without them it could read another account.
+func TestContentVersionHintsCarryTheProfileAndAccount(t *testing.T) {
+	const scope = " --profile work --account 99999"
+	scoped := func(app *appctx.App) {
+		app.Config.ActiveProfile = "work"
+		app.Config.Sources = map[string]string{"account_id": "flag"}
+	}
+
+	t.Run("message conflict", func(t *testing.T) {
+		app, _ := setupRecordingTestApp(t, stubRoute{
+			method: http.MethodPut, path: messageUpdatePath, status: http.StatusConflict, body: contentVersionConflictBody,
+			header: http.Header{"X-Request-Id": []string{"req-409"}},
+		})
+		scoped(app)
+		err := executeRecordingCommand(NewMessagesCmd(), app, "update", "789", "--body", "new", "--content-version", callerVersion)
+		requireContentVersionConflict(t, err, "message", "basecamp messages show 789 --json"+scope)
+	})
+	t.Run("message guard", func(t *testing.T) {
+		app, _ := setupMessageUpdateCategoryApp(t, defaultMessageCategories)
+		scoped(app)
+		err := executeRecordingCommand(NewMessagesCmd(), app, "update", "789", "--body", "new")
+		requireUsageError(t, err, "(basecamp messages show 789 --json"+scope+")")
+	})
+	t.Run("document conflict", func(t *testing.T) {
+		put := documentPutRoute(http.StatusConflict, contentVersionConflictBody)
+		put.header = http.Header{"X-Request-Id": []string{"req-409"}}
+		app, _ := setupDocumentUpdateApp(t, documentGetRoute(), put)
+		scoped(app)
+		err := executeRecordingCommand(NewFilesCmd(), app, "update", "999", "--type", "document", "--title", "Updated", "--content-version", callerVersion)
+		requireContentVersionConflict(t, err, "document", "basecamp files show 999 --in 123 --json"+scope)
+	})
+	for name, typeArgs := range map[string][]string{"document guard typed": {"--type", "document"}, "document guard probed": nil} {
+		t.Run(name, func(t *testing.T) {
+			app, _ := setupDocumentUpdateApp(t, documentGetRoute())
+			scoped(app)
+			err := executeRecordingCommand(NewFilesCmd(), app, append([]string{"update", "999", "--title", "Updated"}, typeArgs...)...)
+			requireUsageError(t, err, "(basecamp files show 999 --in 123 --json"+scope+")")
+		})
+	}
+}
+
+// A whitespace-only title or body changes nothing, so it is never sent: a
+// category change beside it must not carry it past the guard and blank the
+// message unchecked.
+func TestMessagesUpdateWhitespaceTextBesideACategoryIsNotSent(t *testing.T) {
+	for name, args := range map[string][]string{
+		"body, no category": {"update", "789", "--no-category", "--body", "   ", "--format", "html"},
+		"title, category":   {"update", "789", "--category", "Announcement", "--title", "  "},
+		"both, no category": {"update", "789", "--no-category", "--title", " ", "--body", "\t"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, transport := setupMessageUpdateCategoryApp(t, defaultMessageCategories)
+
+			require.NoError(t, executeRecordingCommand(NewMessagesCmd(), app, args...))
+
+			body := sentMessageBody(t, transport, http.MethodPut, messageUpdatePath)
+			assert.NotContains(t, body, "content", "a whitespace body is never sent")
+			assert.NotContains(t, body, "subject", "a whitespace title is never sent")
+			assert.Contains(t, body, "category_id")
+		})
+	}
+}

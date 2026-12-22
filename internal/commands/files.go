@@ -1998,6 +1998,11 @@ Uploads and folders take neither.`,
 					return contentVersionNotDocumentError(itemType)
 				}
 			}
+			app := appctx.FromContext(cmd.Context())
+			// Read before ensureAccount, so an account given this run is named
+			// in the read command a hint suggests (see newFollowUpScope).
+			scope := newFollowUpScope(app)
+
 			// A document's new title or content replaces what it says now, which
 			// may hold an edit saved after the caller's read. A typed document is
 			// held to that here, before stdin or the network; a probed one once
@@ -2013,16 +2018,16 @@ Uploads and folders take neither.`,
 					if hintProject == "" {
 						hintProject = urlProjectID
 					}
-					if app := appctx.FromContext(cmd.Context()); hintProject == "" && app != nil {
+					if hintProject == "" {
 						hintProject = app.Flags.Project
-						if hintProject == "" && app.Config != nil {
-							hintProject = app.Config.ProjectID
-						}
+					}
+					if hintProject == "" {
+						hintProject = app.Config.ProjectID
 					}
 					if hintProject == "" {
 						hintProject = "<project>"
 					}
-					return editGuardError("document", documentReadCmd(itemIDStr, hintProject))
+					return editGuardError("document", documentReadCmd(itemIDStr, hintProject, scope.args(app.Config.AccountID)))
 				}
 			}
 
@@ -2077,8 +2082,6 @@ Uploads and folders take neither.`,
 				)
 			}
 
-			app := appctx.FromContext(cmd.Context())
-
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -2123,7 +2126,7 @@ Uploads and folders take neither.`,
 				case "document", "doc":
 					doc, err := updateDocument(cmd, app, itemID, nil, docTitleSet, docContentSet, title, content, contentVersion)
 					if err != nil {
-						return convertUpdateError(err, "document", documentReadCmd(itemIDStr, resolvedProjectID))
+						return convertUpdateError(err, "document", documentReadCmd(itemIDStr, resolvedProjectID, scope.args(app.Config.AccountID)))
 					}
 					result = doc
 					detectedType = "document"
@@ -2160,13 +2163,13 @@ Uploads and folders take neither.`,
 				existingDoc, err := app.Account().Documents().Get(cmd.Context(), itemID)
 				if err == nil {
 					if !guarded {
-						return editGuardError("document", documentReadCmd(itemIDStr, resolvedProjectID))
+						return editGuardError("document", documentReadCmd(itemIDStr, resolvedProjectID, scope.args(app.Config.AccountID)))
 					}
 					// existingDoc carries the surviving field into a Replace; its
 					// content_version is never sent in place of the caller's.
 					doc, err := updateDocument(cmd, app, itemID, existingDoc, docTitleSet, docContentSet, title, content, contentVersion)
 					if err != nil {
-						return convertUpdateError(err, "document", documentReadCmd(itemIDStr, resolvedProjectID))
+						return convertUpdateError(err, "document", documentReadCmd(itemIDStr, resolvedProjectID, scope.args(app.Config.AccountID)))
 					}
 					result = doc
 					detectedType = "document"
@@ -2271,10 +2274,11 @@ func contentVersionNotDocumentError(itemType string) error {
 	)
 }
 
-// documentReadCmd is the command that reads a document again, for the hint on
-// a content version conflict.
-func documentReadCmd(itemIDStr, projectID string) string {
-	return fmt.Sprintf("basecamp files show %s --in %s --json", itemIDStr, projectID)
+// documentReadCmd is the command that reads a document again, for the hints on
+// a content version conflict and a missing guard flag. scopeArgs carries the
+// profile and an account given this run (followUpScope.args).
+func documentReadCmd(itemIDStr, projectID, scopeArgs string) string {
+	return fmt.Sprintf("basecamp files show %s --in %s --json", itemIDStr, projectID) + scopeArgs
 }
 
 func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingDoc *basecamp.Document, setTitle, setContent bool, title, content, contentVersion string) (*basecamp.Document, error) {

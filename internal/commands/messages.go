@@ -712,6 +712,24 @@ anything else is a name matched against the message's project. List a project's 
 				return output.ErrUsage("Invalid message ID")
 			}
 
+			// A whitespace-only title or body changes nothing, so it is never
+			// sent: a category change beside it must not carry it past the guard
+			// below and blank the message unchecked.
+			if strings.TrimSpace(title) == "" {
+				title = ""
+			}
+			if strings.TrimSpace(body) == "" {
+				body = ""
+			}
+
+			app := appctx.FromContext(cmd.Context())
+			// Read before ensureAccount, so an account given this run is named
+			// in the read command a hint suggests (see newFollowUpScope).
+			scope := newFollowUpScope(app)
+			readCmd := func() string {
+				return fmt.Sprintf("basecamp messages show %s --json", messageIDStr) + scope.args(app.Config.AccountID)
+			}
+
 			// A new title or body replaces what the message says now, which may
 			// hold an edit saved after the caller's read: the caller must say
 			// which read the text is built on, or that it means to overwrite.
@@ -719,8 +737,8 @@ anything else is a name matched against the message's project. List a project's 
 			if err != nil {
 				return err
 			}
-			if (strings.TrimSpace(title) != "" || strings.TrimSpace(body) != "") && !guarded {
-				return editGuardError("message", fmt.Sprintf("basecamp messages show %s --json", messageIDStr))
+			if (title != "" || body != "") && !guarded {
+				return editGuardError("message", readCmd())
 			}
 
 			// Syntactic checks first, then "-", then account and network: a
@@ -730,8 +748,12 @@ anything else is a name matched against the message's project. List a project's 
 			if err != nil {
 				return err
 			}
-
-			app := appctx.FromContext(cmd.Context())
+			if strings.TrimSpace(body) == "" {
+				body = ""
+			}
+			if title == "" && body == "" && !categoryChanged && !noCategory {
+				return noChanges(cmd)
+			}
 
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
@@ -772,7 +794,7 @@ anything else is a name matched against the message's project. List a project's 
 
 			message, err := app.Account().Messages().Update(cmd.Context(), messageID, req)
 			if err != nil {
-				return convertUpdateError(err, "message", fmt.Sprintf("basecamp messages show %s --json", messageIDStr))
+				return convertUpdateError(err, "message", readCmd())
 			}
 
 			respOpts := []output.ResponseOption{
