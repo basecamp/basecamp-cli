@@ -2025,7 +2025,7 @@ Uploads and folders take neither.`,
 						hintProject = app.Config.ProjectID
 					}
 					if hintProject == "" {
-						hintProject = "<project>"
+						hintProject = projectPlaceholder
 					}
 					return editGuardError("document", documentReadCmd(itemIDStr, hintProject, scope.args(app.Config.AccountID)))
 				}
@@ -2277,9 +2277,16 @@ func contentVersionNotDocumentError(itemType string) error {
 // documentReadCmd is the command that reads a document again, for the hints on
 // a content version conflict and a missing guard flag. scopeArgs carries the
 // profile and an account given this run (followUpScope.args).
+// The project can be a name as given to --in, so it is shell-quoted; the
+// <project> placeholder, for when none is known, is left for the reader to fill.
 func documentReadCmd(itemIDStr, projectID, scopeArgs string) string {
+	if projectID != projectPlaceholder {
+		projectID = richtext.ShellQuote(projectID)
+	}
 	return fmt.Sprintf("basecamp files show %s --in %s --json", itemIDStr, projectID) + scopeArgs
 }
+
+const projectPlaceholder = "<project>"
 
 func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingDoc *basecamp.Document, setTitle, setContent bool, title, content, contentVersion string) (*basecamp.Document, error) {
 	// setTitle/setContent are caller-computed effective flags: they're true when

@@ -466,3 +466,14 @@ func TestMessagesUpdateWhitespaceTextBesideACategoryIsNotSent(t *testing.T) {
 		})
 	}
 }
+
+// --in can be a project's name, which a pasted read command must keep whole
+// and inert.
+func TestDocumentGuardHintQuotesAProjectName(t *testing.T) {
+	app, transport := setupDocumentUpdateApp(t)
+
+	err := executeRecordingCommand(NewFilesCmd(), app, "update", "999", "--type", "document", "--title", "Updated", "--in", "Q4 plans; rm -rf ~")
+
+	requireUsageError(t, err, "(basecamp files show 999 --in 'Q4 plans; rm -rf ~' --json)")
+	assert.Empty(t, transport.recorded())
+}
