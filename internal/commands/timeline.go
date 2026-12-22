@@ -116,7 +116,7 @@ func runTimeline(cmd *cobra.Command, args []string, project, person string, limi
 	}
 
 	// Default: account-wide activity feed
-	result, err := app.Account().Timeline().Progress(cmd.Context(), opts)
+	result, err := app.Account().Timeline().Progress(cmd.Context(), &basecamp.ProgressOptions{Limit: opts.Limit, Page: opts.Page})
 	if err != nil {
 		return convertSDKError(err)
 	}

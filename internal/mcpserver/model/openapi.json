@@ -8016,7 +8016,7 @@
         }
       },
       "post": {
-        "description": "Create a new line (message) in a campfire",
+        "description": "Create a new line (message) in a campfire\n\nIt is a POST with no idempotency flag, so the SDK sends it once: after a\nlost answer or a 5xx the caller doesn't know whether the line was saved.\nWith a `uuid`, sending the same request again is safe: since BC3 #14017\n(2d578f2), a repeat with the same `uuid` and `content_type`, from the same\nperson in the same Campfire within a day, finds the line the first attempt\ncreated and creates or announces no other. Only the `uuid` is matched, not\nthe content. A plain-text line is still found after an edit made it rich\ntext.\n\nA repeat's `201` carries the one line, whichever attempt saved it, as it\nis now: edited, or even since deleted.\n\nA repeat's `422` can mean the first attempt is still running: bc3 waits up\nto five seconds for it, then refuses the repeat without saving anything.\nSend it again. A `422` also answers blank content or a reply to a line\nthat is gone, which no repeat cures.\n\nWithout a `uuid`, every request creates a line, so a repeat can post it\ntwice.",
         "operationId": "CreateCampfireLine",
         "requestBody": {
           "content": {
@@ -10553,6 +10553,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ContentVersionConflictError 409 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentVersionConflictErrorResponseContent"
                 }
               }
             }
@@ -13620,6 +13630,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ContentVersionConflictError 409 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentVersionConflictErrorResponseContent"
                 }
               }
             }
@@ -25437,6 +25457,56 @@
             "required": true
           },
           {
+            "name": "date",
+            "in": "query",
+            "description": "The day to read (YYYY-MM-DD). The feed serves one day per request and defaults to today, so step this back a day at a time to read history; `page` pages within the day. The server reads an unparseable date as today.",
+            "schema": {
+              "type": "string",
+              "description": "The day to read (YYYY-MM-DD). The feed serves one day per request and defaults to today, so step this back a day at a time to read history; `page` pages within the day. The server reads an unparseable date as today.",
+              "format": "date",
+              "x-go-type": "string"
+            }
+          },
+          {
+            "name": "project_ids[]",
+            "in": "query",
+            "description": "Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not \"all projects\". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned. A saved \"Starred projects\" view makes the server ignore this list unless `filter=everything` is sent.",
+            "style": "form",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "description": "Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not \"all projects\". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned. A saved \"Starred projects\" view makes the server ignore this list unless `filter=everything` is sent."
+            },
+            "explode": true
+          },
+          {
+            "name": "people_ids[]",
+            "in": "query",
+            "description": "Only events created by these people. When omitted, the server applies the people filter the caller last saved in the web's activity view, not \"everyone\". If none of the IDs is a person the caller can see, the response is empty and the server clears that saved filter, so send only IDs the API just returned.",
+            "style": "form",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "description": "Only events created by these people. When omitted, the server applies the people filter the caller last saved in the web's activity view, not \"everyone\". If none of the IDs is a person the caller can see, the response is empty and the server clears that saved filter, so send only IDs the API just returned."
+            },
+            "explode": true
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "description": "The feed's mode: everything|people|projects|starred_projects. Overrides the mode of the caller's saved web activity view for this request only; nothing is saved. When omitted the saved mode applies, and a saved `starred_projects` mode limits the feed to the caller's starred projects and makes the server ignore `project_ids[]`. Send `everything` to read every project the caller can access, still narrowed by any ID list sent, and by the saved list for one omitted. Only `starred_projects` changes the result; the other three read alike. The server reads an unrecognised value as `everything`.",
+            "schema": {
+              "type": "string",
+              "description": "The feed's mode: everything|people|projects|starred_projects. Overrides the mode of the caller's saved web activity view for this request only; nothing is saved. When omitted the saved mode applies, and a saved `starred_projects` mode limits the feed to the caller's starred projects and makes the server ignore `project_ids[]`. Send `everything` to read every project the caller can access, still narrowed by any ID list sent, and by the saved list for one omitted. Only `starred_projects` changes the result; the other three read alike. The server reads an unrecognised value as `everything`."
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
@@ -36805,6 +36875,23 @@
           "url"
         ]
       },
+      "ContentVersionConflictErrorResponseContent": {
+        "type": "object",
+        "description": "409 from UpdateMessage and ReplaceDocument: the message or document was\nedited after the read whose `content_version` the update carried, and nothing\nwas saved (BC3 #15108). Read it again, reapply the change to what is there\nnow, and send that read's version. Resending the same body with the version\nbelow overwrites the edit the conflict protected.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "The version Basecamp holds now."
+          }
+        },
+        "required": [
+          "content_version",
+          "error"
+        ]
+      },
       "CopyRecordingRequestContent": {
         "type": "object",
         "properties": {
@@ -36955,7 +37042,7 @@
           },
           "uuid": {
             "type": "string",
-            "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWithout a `uuid`, every request creates a line."
+            "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWhile the first attempt is still running, a repeat can answer 422; send\nit again. Without a `uuid`, every request creates a line."
           }
         },
         "required": [
@@ -38515,6 +38602,10 @@
             "type": "string",
             "description": "The document's color label in Docs & Files: white, red, orange, yellow,\ngreen, blue, aqua, purple, gray, pink or brown. Null and white both mean\nno label (BC3 #14775).",
             "nullable": true
+          },
+          "content_version": {
+            "type": "string",
+            "description": "Identifies the document's current title and content: it changes when\neither is edited, and not for a comment, boost, pin, or a change of\nsubscribers or status. Send it back with an update to have\nBasecamp refuse the update if someone edited the document in between\n(BC3 #15108). Opaque: compare for equality only."
           }
         },
         "required": [
@@ -39079,6 +39170,10 @@
             "type": "string",
             "description": "Color label in Docs & Files, on the Upload and Document variants: white,\nred, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null\nand white both mean no label (BC3 #14775). Attachments omit it.",
             "nullable": true
+          },
+          "content_version": {
+            "type": "string",
+            "description": "Present on a document (BC3 #15108): see `Document.content_version`."
           }
         }
       },
@@ -41666,6 +41761,10 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "Identifies the message's current subject and content: it changes when\neither is edited, and not for a comment, boost, pin, or a change of\nsubscribers, status or category. Send it back with an update to have\nBasecamp refuse the update if someone edited the message in between\n(BC3 #15108). Opaque: compare for equality only."
           }
         },
         "required": [
@@ -44519,6 +44618,10 @@
           },
           "creator": {
             "$ref": "#/components/schemas/Person"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "Present on a message or document (BC3 #15108): see `Message.content_version`\nand `Document.content_version`."
           }
         },
         "required": [
@@ -44852,6 +44955,10 @@
           },
           "content": {
             "type": "string"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "The `content_version` of the read this update is based on. When the\ndocument's title or content has been edited since, Basecamp answers 409\n(ContentVersionConflictError) and saves nothing. Send the version you read,\nnever one fetched just to send: a fresh version always matches, and the\nupdate then erases the edit it should have stopped at. Omitted, the update\ngoes through unchecked."
           }
         }
       },
@@ -45563,7 +45670,7 @@
               "string",
               "null"
             ],
-            "description": "Always present, always null. `api/searches/show.json.jbuilder` renders the\nrecording's own partial and then unconditionally overwrites `content` with\n`nil` to strip the large HTML body out of the search payload. The key is\ntherefore guaranteed present on every result \u2014 required \u2014 and its value is\nguaranteed null. Read `plain_text_content` instead.",
+            "description": "Always present, always null. `api/searches/show.json.jbuilder` renders the\nrecording's own partial and then unconditionally overwrites `content` with\n`nil` to strip the large HTML body out of the search payload. The key is\ntherefore guaranteed present on every result \u2014 required \u2014 and its value is\nguaranteed null. Read `plain_text_content` instead.\n\nBC3 also renders `content_version` on a message or document result. It is\nleft out here on purpose: a version vouches for the content read with it,\nand a result carries none. Read the message or document before updating it.",
             "x-go-type": "string"
           },
           "description": {
@@ -48233,7 +48340,12 @@
           },
           "category_id": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "x-basecamp-clearable": {}
+          },
+          "content_version": {
+            "type": "string",
+            "description": "The `content_version` of the read this update is based on. When the\nmessage's subject or content has been edited since, Basecamp answers 409\n(ContentVersionConflictError) and saves nothing. Send the version you read,\nnever one fetched just to send: a fresh version always matches, and the\nupdate then erases the edit it should have stopped at. Omitted, the update\ngoes through unchecked."
           }
         }
       },
