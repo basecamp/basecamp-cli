@@ -25468,36 +25468,6 @@
             }
           },
           {
-            "name": "project_ids[]",
-            "in": "query",
-            "description": "Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not \"all projects\". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned. A saved \"Starred projects\" view makes the server ignore this list unless `filter=everything` is sent.",
-            "style": "form",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "integer",
-                "format": "int64"
-              },
-              "description": "Only events in these projects. When omitted, the server applies the project filter the caller last saved in the web's activity view, not \"all projects\". If none of the IDs is a project the caller can access, the response is empty and the server clears that saved filter, so send only IDs the API just returned. A saved \"Starred projects\" view makes the server ignore this list unless `filter=everything` is sent."
-            },
-            "explode": true
-          },
-          {
-            "name": "people_ids[]",
-            "in": "query",
-            "description": "Only events created by these people. When omitted, the server applies the people filter the caller last saved in the web's activity view, not \"everyone\". If none of the IDs is a person the caller can see, the response is empty and the server clears that saved filter, so send only IDs the API just returned.",
-            "style": "form",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "integer",
-                "format": "int64"
-              },
-              "description": "Only events created by these people. When omitted, the server applies the people filter the caller last saved in the web's activity view, not \"everyone\". If none of the IDs is a person the caller can see, the response is empty and the server clears that saved filter, so send only IDs the API just returned."
-            },
-            "explode": true
-          },
-          {
             "name": "filter",
             "in": "query",
             "description": "The feed's mode: everything|people|projects|starred_projects. Overrides the mode of the caller's saved web activity view for this request only; nothing is saved. When omitted the saved mode applies, and a saved `starred_projects` mode limits the feed to the caller's starred projects and makes the server ignore `project_ids[]`. Send `everything` to read every project the caller can access, still narrowed by any ID list sent, and by the saved list for one omitted. Only `starred_projects` changes the result; the other three read alike. The server reads an unrecognised value as `everything`.",
