@@ -76,11 +76,13 @@ func TestTimelineWithoutDateReadsToday(t *testing.T) {
 
 func TestTimelineDateRefusals(t *testing.T) {
 	for name, args := range map[string][]string{
-		"not a date":  {"--date", "someday"},
-		"blank":       {"--date", " "},
-		"in future":   {"--date", "+2"},
-		"for project": {"--date", "2026-08-30", "--in", "123"},
-		"for person":  {"--date", "2026-08-30", "me"},
+		"not a date":   {"--date", "someday"},
+		"blank":        {"--date", " "},
+		"empty":        {"--date", ""},
+		"in future":    {"--date", "+2"},
+		"for project":  {"--date", "2026-08-30", "--in", "123"},
+		"for person":   {"--date", "2026-08-30", "me"},
+		"empty for me": {"--date", "", "me"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			transport := &progressTransport{}

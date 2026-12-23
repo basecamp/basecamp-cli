@@ -29,8 +29,7 @@ func NewTimelineCmd() *cobra.Command {
 
 By default, shows one day of the account-wide activity feed: today, or the day
 given with --date. Days start and end at midnight UTC. --all fetches every event
-of that day, not earlier days; to cover several days, run it once per day. If you've filtered the activity page
-on the web, the same filter applies here.
+of that day, not earlier days; to cover several days, run it once per day.
 
 Use --in to view a specific project's timeline.
 Use "me" or --person to view a person's activity timeline.
@@ -86,9 +85,6 @@ func timelineListOpts(limit, page int, all bool) *basecamp.TimelineListOptions {
 // days are UTC, which can be a day ahead of this machine's, so this machine's
 // tomorrow is allowed.
 func timelineDay(date string, now time.Time) (basecamp.Date, error) {
-	if date == "" {
-		return basecamp.Date{}, nil
-	}
 	day, err := basecamp.ParseDate(dateparse.ParseFrom(date, now))
 	if err != nil || day.IsZero() {
 		return basecamp.Date{}, output.ErrUsageHint(fmt.Sprintf("invalid --date %q", date), "Use YYYY-MM-DD, today or yesterday.")
@@ -103,12 +99,17 @@ func runTimeline(cmd *cobra.Command, args []string, project, person, date string
 	if err := validateTimelinePagination(limit, page, all); err != nil {
 		return err
 	}
-	if date != "" && (project != "" || person != "" || len(args) > 0) {
-		return output.ErrUsage("--date reads the account-wide feed; Basecamp doesn't filter project or person timelines by day")
-	}
-	day, err := timelineDay(date, time.Now())
-	if err != nil {
-		return err
+	var day basecamp.Date
+	// An empty --date is refused, not read as today: it's usually a script's
+	// unset variable.
+	if cmd.Flags().Changed("date") {
+		if project != "" || person != "" || len(args) > 0 {
+			return output.ErrUsage("--date reads the account-wide feed; Basecamp doesn't filter project or person timelines by day")
+		}
+		var err error
+		if day, err = timelineDay(date, time.Now()); err != nil {
+			return err
+		}
 	}
 
 	app := appctx.FromContext(cmd.Context())
