@@ -149,18 +149,24 @@ func TestResolvePreferences(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := &cobra.Command{}
+			// The flags belong to the root, and the command that runs is
+			// usually a leaf below it.
+			root := &cobra.Command{Use: "root"}
+			cmd := &cobra.Command{Use: "leaf"}
+			root.AddCommand(cmd)
 			var stats, noStats, hints, noHints bool
 			var verbose int
-			cmd.PersistentFlags().BoolVar(&stats, "stats", false, "")
-			cmd.PersistentFlags().BoolVar(&noStats, "no-stats", false, "")
-			cmd.PersistentFlags().BoolVar(&hints, "hints", false, "")
-			cmd.PersistentFlags().BoolVar(&noHints, "no-hints", false, "")
-			cmd.PersistentFlags().IntVar(&verbose, "verbose", 0, "")
+			root.PersistentFlags().BoolVar(&stats, "stats", false, "")
+			root.PersistentFlags().BoolVar(&noStats, "no-stats", false, "")
+			root.PersistentFlags().BoolVar(&hints, "hints", false, "")
+			root.PersistentFlags().BoolVar(&noHints, "no-hints", false, "")
+			root.PersistentFlags().IntVar(&verbose, "verbose", 0, "")
 
+			args := make([]string, 0, len(tt.setFlags))
 			for f, v := range tt.setFlags {
-				_ = cmd.PersistentFlags().Set(f, v)
+				args = append(args, "--"+f+"="+v)
 			}
+			require.NoError(t, cmd.ParseFlags(args))
 
 			flags := &tt.flags
 
