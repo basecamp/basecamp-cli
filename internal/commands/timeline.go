@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,7 +35,8 @@ func NewTimelineCmd() *cobra.Command {
 By default, shows one day of the account-wide activity feed: today, or the day
 given with --date. To cover several days, give the first with --since and the
 last with --until, up to three months apart; without --until, the range runs
-through today. Days, today and yesterday included, start and end at midnight UTC.
+through today. --since also takes how far back to go, such as 10d or 4w. Days,
+today and yesterday included, start and end at midnight UTC.
 Shows the latest 100 events unless you pass --limit, or --all for every event of
 the day or range. To read a busy range in pieces, use --page 1, --page 2 and so on.
 
@@ -46,7 +48,7 @@ Use --in to view a specific project's timeline.
 Use "me" or --person to view a person's activity timeline.
 Those two don't take dates: they start at the latest event, and --all
 fetches their whole history.`,
-		Annotations: map[string]string{"agent_notes": "Account-wide by default, and then one day: today, or --date YYYY-MM-DD. For several days, use --since YYYY-MM-DD --until YYYY-MM-DD (both included, up to three months apart) with --all, or only the latest 100 events come back. If the notice counts thousands, read --page 1, 2, 3 and so on instead of --all, until a page comes back empty. In a range that includes today, new activity can make an event appear twice: skip repeated ids, or end the range yesterday. --projects and --people narrow the account-wide feed and combine with the dates, so use them, not --in or --person, for one project's or person's activity over some days. --in <project> and --person <id> don't take dates; there --all is the whole history."},
+		Annotations: map[string]string{"agent_notes": "Account-wide by default, and then one day: today, or --date YYYY-MM-DD. For several days, use --since YYYY-MM-DD --until YYYY-MM-DD (both included, up to three months apart; --since 4w or 10d counts back from today) with --all, or only the latest 100 events come back. If the notice counts thousands, read --page 1, 2, 3 and so on instead of --all, until a page comes back empty. In a range that includes today, new activity can make an event appear twice: skip repeated ids, or end the range yesterday. --projects and --people narrow the account-wide feed and combine with the dates, so use them, not --in or --person, for one project's or person's activity over some days. --in <project> and --person <id> don't take dates; there --all is the whole history."},
 		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runTimeline(cmd, args, project, person, days, filter, limit, page, all)
@@ -60,7 +62,7 @@ fetches their whole history.`,
 	cmd.Flags().BoolVar(&all, "all", false, "Fetch all events (no limit); the account-wide feed still covers only the day or range asked for")
 	cmd.Flags().IntVar(&page, "page", 0, "Fetch only this page, starting at 1 (use --all for every page)")
 	cmd.Flags().StringVar(&days.date, "date", "", "Day of the account-wide feed to read (YYYY-MM-DD, today, yesterday)")
-	cmd.Flags().StringVar(&days.since, "since", "", "First day of a range of the account-wide feed to read (YYYY-MM-DD, today, yesterday)")
+	cmd.Flags().StringVar(&days.since, "since", "", "First day of a range of the account-wide feed to read (YYYY-MM-DD, today, yesterday, or how far back: 10d, 4w)")
 	cmd.Flags().StringSliceVar(&filter.projects, "projects", nil, "Only these projects in the account-wide feed, by ID or name (comma-separated; repeatable)")
 	cmd.Flags().StringSliceVar(&filter.people, "people", nil, "Only what these people did in the account-wide feed, by ID, name, email or me (comma-separated; repeatable)")
 	cmd.Flags().StringVar(&days.until, "until", "", "Last day of the range, included; needs --since (default today)")
@@ -118,7 +120,9 @@ func (d timelineDays) options(now time.Time) (*basecamp.ProgressOptions, error) 
 	if opts.Date, err = timelineDay("--date", d.date, now); err != nil {
 		return nil, err
 	}
-	if opts.Since, err = timelineDay("--since", d.since, now); err != nil {
+	if back, ok := timelineLookback(d.since); ok {
+		opts.Since = basecamp.DateOf(now.UTC()).AddDays(-back)
+	} else if opts.Since, err = timelineDay("--since", d.since, now); err != nil {
 		return nil, err
 	}
 	if opts.Until, err = timelineDay("--until", d.until, now); err != nil {
@@ -128,6 +132,27 @@ func (d timelineDays) options(now time.Time) (*basecamp.ProgressOptions, error) 
 		return nil, output.ErrUsage(fmt.Sprintf("--since %s is after --until %s", opts.Since, opts.Until))
 	}
 	return opts, nil
+}
+
+// timelineLookbackPattern is a number of days or weeks before today. It stops
+// at four digits, far past the three months Basecamp allows, so the number
+// can't overflow.
+var timelineLookbackPattern = regexp.MustCompile(`^([1-9][0-9]{0,3})([dw])$`)
+
+// timelineLookback parses a --since such as 10d or 4w into a number of days.
+func timelineLookback(since string) (int, bool) {
+	match := timelineLookbackPattern.FindStringSubmatch(strings.ToLower(strings.TrimSpace(since)))
+	if match == nil {
+		return 0, false
+	}
+	days, err := strconv.Atoi(match[1])
+	if err != nil {
+		return 0, false
+	}
+	if match[2] == "w" {
+		days *= 7
+	}
+	return days, true
 }
 
 // timelineDay parses a day given to flag. Basecamp reads a day it can't parse as today,

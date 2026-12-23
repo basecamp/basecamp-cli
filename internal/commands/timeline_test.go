@@ -153,6 +153,29 @@ func TestTimelineNextPageKeepsTheProfileAndAccount(t *testing.T) {
 	assert.Equal(t, "basecamp timeline --date 2026-08-30 --profile work --account 99999 --page 4", breadcrumb)
 }
 
+func TestTimelineSinceCountsBackFromTodayInUTC(t *testing.T) {
+	// Still October 22 on this machine.
+	now := time.Date(2026, 10, 22, 20, 30, 0, 0, time.FixedZone("UTC-4", -4*60*60))
+	for since, want := range map[string]string{
+		"1d":  "2026-10-22",
+		"10d": "2026-10-13",
+		"4w":  "2026-09-25",
+		"4W":  "2026-09-25",
+	} {
+		opts, err := timelineDays{since: since}.options(now)
+		require.NoError(t, err, since)
+		assert.Equal(t, want, opts.Since.String(), since)
+	}
+	for _, since := range []string{"0d", "-4w", "4", "w", "4m", "4 weeks", "99999d"} {
+		_, err := timelineDays{since: since}.options(now)
+		assert.Error(t, err, since)
+	}
+	for _, days := range []timelineDays{{date: "4w"}, {since: "4w", until: "1w"}, {since: "1d", until: "2026-10-01"}} {
+		_, err := days.options(now)
+		assert.Error(t, err, days)
+	}
+}
+
 func TestTimelineFilters(t *testing.T) {
 	for name, tc := range map[string]struct {
 		args     []string

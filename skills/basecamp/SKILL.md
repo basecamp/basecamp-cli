@@ -185,14 +185,12 @@ and `--page N` requests one page (most lists accept only page 1), but individual
 mutually exclusive combinations are rejected.
 
 The account-wide `basecamp timeline` reads one day, even with `--all`. For a
-roundup of several days or weeks, read them all at once with
-`--since YYYY-MM-DD --until YYYY-MM-DD --all`: both days are included, up to
+roundup of days or weeks, read them all at once with `--since 4w --all`
+or `--since YYYY-MM-DD --until YYYY-MM-DD --all`: both days are included, up to
 three months apart. Busy accounts can have tens of thousands of events: run it
 once without `--all` first, and its `notice` says how many there are. If that's
-too many for one read, use `--page 1`, `--page 2` and so on instead of `--all`,
-until a page comes back empty. For some projects or people only, add
-`--projects <id|name,...>` or `--people <id|name|me,...>`; `--in` and `--person`
-don't take dates.
+too many, read `--page 1`, `--page 2` and so on until one is empty. `--projects`
+and `--people` narrow the feed; `--in` and `--person` don't take dates.
 
 Named identities use profiles. Select one with global `--profile <name>` or
 `BASECAMP_PROFILE=<name>`; do not silently switch profiles or default accounts.
