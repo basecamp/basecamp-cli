@@ -2367,6 +2367,7 @@ func TestDeleteConfirmableFollowsTheAudienceNotTheDevice(t *testing.T) {
 // text a literal one ("<p> pairs with </p>") would lose them. With a content
 // type, or as prose that only names a tag, it posts exactly as written.
 func TestChatPostRefusesHTMLWithoutAContentType(t *testing.T) {
+	const mentionTagInProse = `Hey <bc-attachment sgid="sgid-jane" content-type="application/vnd.basecamp.mention"></bc-attachment>, build is green`
 	tests := []struct {
 		name            string
 		args            []string
@@ -2377,6 +2378,21 @@ func TestChatPostRefusesHTMLWithoutAContentType(t *testing.T) {
 		{name: "HTML from end to end", args: []string{"<p>Build is green</p><ul><li>#913</li></ul>"}, refused: true},
 		{name: "HTML through --content", args: []string{"--content", "<p>Build is green</p>"}, refused: true},
 		{name: "tags meant literally", args: []string{"<p> pairs with </p>"}, refused: true},
+		{name: "a mention tag inside prose", args: []string{mentionTagInProse}, refused: true},
+		{name: "a mention tag through --content", args: []string{"--content", mentionTagInProse}, refused: true},
+		{
+			name:            "a mention tag sent as rich text",
+			args:            []string{mentionTagInProse, "--content-type", "text/html"},
+			wantContentType: "text/html",
+			wantContent:     mentionTagInProse,
+		},
+		{
+			name:            "a mention tag sent as typed",
+			args:            []string{mentionTagInProse, "--content-type", "text/plain"},
+			wantContentType: "text/plain",
+			wantContent:     mentionTagInProse,
+		},
+		{name: "a mention tag in a code span", args: []string{"write `<bc-attachment sgid=\"x\">` yourself"}, wantContent: "write `<bc-attachment sgid=\"x\">` yourself"},
 		{
 			name:            "HTML sent as rich text",
 			args:            []string{"<p>Build is green</p><ul><li>#913</li></ul>", "--content-type", "text/html"},
