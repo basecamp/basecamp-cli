@@ -576,11 +576,19 @@ func (h *Hub) Timeline() *Pool[[]TimelineEventInfo] {
 					return fetchTimelineEvents(ctx, client, acct)
 				})
 
+			// An account that failed is an error only when no account has
+			// anything to show, so a failure can't pass for no activity.
 			var all []TimelineEventInfo
+			var failed error
 			for _, r := range results {
 				if r.Err == nil {
 					all = append(all, r.Data...)
+				} else if failed == nil {
+					failed = r.Err
 				}
+			}
+			if len(all) == 0 && failed != nil {
+				return nil, failed
 			}
 			sort.Slice(all, func(i, j int) bool {
 				return all[i].CreatedAtTS > all[j].CreatedAtTS

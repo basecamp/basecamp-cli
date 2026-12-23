@@ -140,3 +140,40 @@ func TestFetchTimelineEventsReportsAFailureWithNothingRead(t *testing.T) {
 
 	assert.Error(t, err)
 }
+
+func fetchHubTimeline(t *testing.T, transport http.RoundTripper, accounts ...string) Snapshot[[]TimelineEventInfo] {
+	t.Helper()
+	originalNow := hubNow
+	hubNow = func() time.Time { return time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { hubNow = originalNow })
+
+	ms := NewMultiStore(basecamp.NewClient(&basecamp.Config{BaseURL: "https://3.basecampapi.com"}, hubCheckinsTestTokenProvider{},
+		basecamp.WithTransport(transport),
+		basecamp.WithMaxRetries(1),
+	))
+	infos := make([]AccountInfo, 0, len(accounts))
+	for _, id := range accounts {
+		infos = append(infos, AccountInfo{ID: id, Name: id})
+	}
+	ms.SetAccountsForTest(infos)
+	pool := NewHub(ms, "").Timeline()
+	pool.Fetch(context.Background())()
+	return pool.Get()
+}
+
+func TestHubTimelineReportsAFailureWhenNoAccountHasEvents(t *testing.T) {
+	snap := fetchHubTimeline(t, &activityDaysTransport{fails: "2026-10-22"}, "99999")
+
+	assert.Error(t, snap.Err)
+}
+
+func TestHubTimelineKeepsTheAccountsThatLoaded(t *testing.T) {
+	// The transport serves account 99999 only; 11111 gets a 404.
+	transport := &activityDaysTransport{days: map[string][]int64{"2026-10-23": {1}}}
+
+	snap := fetchHubTimeline(t, transport, "11111", "99999")
+
+	require.NoError(t, snap.Err)
+	require.Len(t, snap.Data, 1)
+	assert.Equal(t, int64(1), snap.Data[0].ID)
+}
