@@ -381,5 +381,5 @@ func TestCatalogKeepsTheActivityFilterOffTheProgressReport(t *testing.T) {
 			}
 		}
 	}
-	assert.ElementsMatch(t, []string{"date", "filter", "page"}, query)
+	assert.ElementsMatch(t, []string{"date", "filter", "page", "since", "until"}, query)
 }

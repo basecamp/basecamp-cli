@@ -21,6 +21,7 @@ import (
 // progressTransport records the query of each progress.json request.
 type progressTransport struct {
 	queries []url.Values
+	next    bool // answer as if another page follows
 }
 
 func (p *progressTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -29,6 +30,9 @@ func (p *progressTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		return &http.Response{StatusCode: http.StatusNotFound, Header: header, Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}, nil
 	}
 	p.queries = append(p.queries, req.URL.Query())
+	if p.next {
+		header.Set("Link", `<https://3.basecampapi.com/99999/reports/progress.json?page=99>; rel="next"`)
+	}
 	return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader(`[]`)), Request: req}, nil
 }
 
@@ -75,15 +79,98 @@ func TestTimelineWithoutDateReadsToday(t *testing.T) {
 	assert.Equal(t, "basecamp timeline --date <YYYY-MM-DD>", breadcrumb)
 }
 
+func TestTimelineReadsARange(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args    []string
+		until   string
+		summary string
+	}{
+		"both ends":     {[]string{"--since", "2026-08-01", "--until", "2026-08-30"}, "2026-08-30", "0 events from 2026-08-01 through 2026-08-30"},
+		"one day":       {[]string{"--since", "2026-08-01", "--until", "2026-08-01"}, "2026-08-01", "0 events from 2026-08-01 through 2026-08-01"},
+		"through today": {[]string{"--since", "2026-08-01"}, "", "0 events since 2026-08-01"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			transport := &progressTransport{}
+			app, buf := newTestAppWithTransport(t, transport)
+			app.Flags.Hints = true
+
+			require.NoError(t, executeCommand(NewTimelineCmd(), app, append(tc.args, "--all")...))
+
+			require.Len(t, transport.queries, 1)
+			query := transport.queries[0]
+			assert.Equal(t, "2026-08-01", query.Get("since"))
+			assert.Equal(t, tc.until, query.Get("until"))
+			assert.Equal(t, tc.until != "", query.Has("until"))
+			assert.False(t, query.Has("date"))
+			summary, breadcrumb := summaryAndFirstBreadcrumb(t, buf)
+			assert.Equal(t, tc.summary, summary)
+			assert.Equal(t, "basecamp timeline --date 2026-07-31", breadcrumb)
+		})
+	}
+}
+
+func TestTimelinePagePointsToTheNext(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		next bool
+		want string
+	}{
+		"range":     {[]string{"--since", "2026-08-01", "--until", "2026-08-30", "--page", "3"}, true, "basecamp timeline --since 2026-08-01 --until 2026-08-30 --page 4"},
+		"day":       {[]string{"--date", "2026-08-30", "--page", "3"}, true, "basecamp timeline --date 2026-08-30 --page 4"},
+		"today":     {[]string{"--page", "3"}, true, "basecamp timeline --page 4"},
+		"last page": {[]string{"--date", "2026-08-30", "--page", "3"}, false, "basecamp timeline --date 2026-08-29"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			transport := &progressTransport{next: tc.next}
+			app, buf := newTestAppWithTransport(t, transport)
+			app.Flags.Hints = true
+
+			require.NoError(t, executeCommand(NewTimelineCmd(), app, tc.args...))
+
+			require.Len(t, transport.queries, 1)
+			assert.Equal(t, "3", transport.queries[0].Get("page"))
+			_, breadcrumb := summaryAndFirstBreadcrumb(t, buf)
+			assert.Equal(t, tc.want, breadcrumb)
+		})
+	}
+}
+
+func TestTimelineNextPageKeepsTheProfileAndAccount(t *testing.T) {
+	app, buf := newTestAppWithTransport(t, &progressTransport{next: true})
+	app.Flags.Hints = true
+	app.Config.ActiveProfile = "work"
+	app.Config.Sources = map[string]string{"account_id": string(config.SourceFlag)}
+
+	require.NoError(t, executeCommand(NewTimelineCmd(), app, "--date", "2026-08-30", "--page", "3"))
+
+	_, breadcrumb := summaryAndFirstBreadcrumb(t, buf)
+	assert.Equal(t, "basecamp timeline --date 2026-08-30 --profile work --account 99999 --page 4", breadcrumb)
+}
+
 func TestTimelineDateRefusals(t *testing.T) {
 	for name, args := range map[string][]string{
 		"not a date":   {"--date", "someday"},
 		"blank":        {"--date", " "},
 		"empty":        {"--date", ""},
+		"empty for me": {"--date", "", "me"},
+		"since empty":  {"--since", ""},
+		"until empty":  {"--since", "2026-08-01", "--until", ""},
 		"in future":    {"--date", "+2"},
 		"for project":  {"--date", "2026-08-30", "--in", "123"},
 		"for person":   {"--date", "2026-08-30", "me"},
-		"empty for me": {"--date", "", "me"},
+
+		"since not a date":    {"--since", "someday"},
+		"until not a date":    {"--since", "2026-08-01", "--until", "someday"},
+		"until blank":         {"--since", "2026-08-01", "--until", " "},
+		"since in future":     {"--since", "+2"},
+		"until without since": {"--until", "2026-08-30"},
+		"since after until":   {"--since", "2026-08-30", "--until", "2026-08-29"},
+		"date with since":     {"--date", "2026-08-30", "--since", "2026-08-01"},
+		"date with until":     {"--date", "2026-08-30", "--until", "2026-08-31"},
+		"range for project":   {"--since", "2026-08-01", "--in", "123"},
+		"range for person":    {"--since", "2026-08-01", "--person", "123"},
+		"range for me":        {"--since", "2026-08-01", "me"},
+		"negative page":       {"--page", "-1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			transport := &progressTransport{}
@@ -113,12 +200,12 @@ func TestTimelineDayIsUTC(t *testing.T) {
 				"yesterday":  "2026-10-22",
 				"2026-10-24": "2026-10-24",
 			} {
-				day, err := timelineDay(date, now)
+				day, err := timelineDay("--date", date, now)
 				require.NoError(t, err)
 				assert.Equal(t, want, day.String(), date)
 			}
 
-			_, err := timelineDay("2026-10-25", now)
+			_, err := timelineDay("--date", "2026-10-25", now)
 			assert.ErrorContains(t, err, "in the future")
 		})
 	}
