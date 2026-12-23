@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/basecamp/basecamp-cli/internal/config"
 	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
@@ -98,27 +99,56 @@ func TestTimelineDateRefusals(t *testing.T) {
 	}
 }
 
-// The feed's days are UTC, which can be a day ahead of this machine's, so the
-// machine's tomorrow may already have activity.
-func TestTimelineDateAllowsADayAheadOfThisMachine(t *testing.T) {
-	transport := &progressTransport{}
-	app, _ := newTestAppWithTransport(t, transport)
+// The feed's days are UTC, so today and yesterday are UTC's, whatever this
+// machine's date. A date one day past UTC's today is already today on machines
+// ahead of UTC, so it's read, not refused.
+func TestTimelineDayIsUTC(t *testing.T) {
+	for name, now := range map[string]time.Time{
+		"machine a day behind": time.Date(2026, 10, 22, 20, 30, 0, 0, time.FixedZone("UTC-4", -4*60*60)),
+		"machine a day ahead":  time.Date(2026, 10, 24, 0, 30, 0, 0, time.FixedZone("UTC+9", 9*60*60)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			for date, want := range map[string]string{
+				"today":      "2026-10-23",
+				"yesterday":  "2026-10-22",
+				"2026-10-24": "2026-10-24",
+			} {
+				day, err := timelineDay(date, now)
+				require.NoError(t, err)
+				assert.Equal(t, want, day.String(), date)
+			}
 
-	require.NoError(t, executeCommand(NewTimelineCmd(), app, "--date", "tomorrow"))
-
-	require.Len(t, transport.queries, 1)
-	assert.NotEmpty(t, transport.queries[0].Get("date"))
+			_, err := timelineDay("2026-10-25", now)
+			assert.ErrorContains(t, err, "in the future")
+		})
+	}
 }
 
-func TestTimelineDayStopsADayPastThisMachine(t *testing.T) {
-	now := time.Date(2026, 10, 23, 20, 0, 0, 0, time.Local)
+func TestTimelineBreadcrumbsKeepTheProfileAndAccount(t *testing.T) {
+	for name, args := range map[string][]string{
+		"undated": nil,
+		"dated":   {"--date", "2026-08-30"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, buf := newTestAppWithTransport(t, &progressTransport{})
+			app.Flags.Hints = true
+			app.Config.ActiveProfile = "work"
+			app.Config.Sources = map[string]string{"account_id": string(config.SourceFlag)}
 
-	day, err := timelineDay("2026-10-24", now)
-	require.NoError(t, err)
-	assert.Equal(t, "2026-10-24", day.String())
+			require.NoError(t, executeCommand(NewTimelineCmd(), app, args...))
 
-	_, err = timelineDay("2026-10-25", now)
-	assert.ErrorContains(t, err, "in the future")
+			var envelope struct {
+				Breadcrumbs []struct {
+					Cmd string `json:"cmd"`
+				} `json:"breadcrumbs"`
+			}
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
+			require.Len(t, envelope.Breadcrumbs, 3)
+			for _, b := range envelope.Breadcrumbs {
+				assert.True(t, strings.HasSuffix(b.Cmd, " --profile work --account 99999"), b.Cmd)
+			}
+		})
+	}
 }
 
 // Chile starts daylight saving at midnight on 2026-09-06, so that day has no

@@ -28,8 +28,9 @@ func NewTimelineCmd() *cobra.Command {
 		Long: `View activity timelines for the account, a project, or a person.
 
 By default, shows one day of the account-wide activity feed: today, or the day
-given with --date. Days start and end at midnight UTC. --all fetches every event
-of that day, not earlier days; to cover several days, run it once per day.
+given with --date. Days, today and yesterday included, start and end at midnight
+UTC. --all fetches every event of that day, not earlier days; to cover several
+days, run it once per day.
 
 Use --in to view a specific project's timeline.
 Use "me" or --person to view a person's activity timeline.
@@ -82,9 +83,11 @@ func timelineListOpts(limit, page int, all bool) *basecamp.TimelineListOptions {
 // timelineDay parses --date. Basecamp reads a day it can't parse as today,
 // so anything that isn't a date is refused here, as is a future day, which
 // has no activity; dateparse reads a weekday name as the next one. The feed's
-// days are UTC, which can be a day ahead of this machine's, so this machine's
-// tomorrow is allowed.
+// days are UTC, so today and yesterday are too, and match the feed read
+// without --date. UTC's tomorrow is allowed, since it's already today on
+// machines ahead of UTC.
 func timelineDay(date string, now time.Time) (basecamp.Date, error) {
+	now = now.UTC()
 	day, err := basecamp.ParseDate(dateparse.ParseFrom(date, now))
 	if err != nil || day.IsZero() {
 		return basecamp.Date{}, output.ErrUsageHint(fmt.Sprintf("invalid --date %q", date), "Use YYYY-MM-DD, today or yesterday.")
@@ -113,6 +116,7 @@ func runTimeline(cmd *cobra.Command, args []string, project, person, date string
 	}
 
 	app := appctx.FromContext(cmd.Context())
+	scope := newFollowUpScope(app)
 
 	if err := ensureAccount(cmd, app); err != nil {
 		return err
@@ -159,13 +163,14 @@ func runTimeline(cmd *cobra.Command, args []string, project, person, date string
 
 	// Undated, the day is today in UTC as Basecamp's clock has it, so leave
 	// the day unnamed, and the day before it, rather than guess from this one.
+	scopeArgs := scope.args(app.Config.AccountID)
 	summary := fmt.Sprintf("%d events today", len(result.Events))
-	earlier := output.Breadcrumb{Action: "earlier", Cmd: "basecamp timeline --date <YYYY-MM-DD>", Description: "View an earlier day"}
+	earlier := output.Breadcrumb{Action: "earlier", Cmd: "basecamp timeline --date <YYYY-MM-DD>" + scopeArgs, Description: "View an earlier day"}
 	if !day.IsZero() {
 		summary = fmt.Sprintf("%d events on %s", len(result.Events), day)
 		earlier = output.Breadcrumb{
 			Action:      "previous",
-			Cmd:         fmt.Sprintf("basecamp timeline --date %s", day.AddDays(-1)),
+			Cmd:         fmt.Sprintf("basecamp timeline --date %s", day.AddDays(-1)) + scopeArgs,
 			Description: "View the day before",
 		}
 	}
@@ -176,12 +181,12 @@ func runTimeline(cmd *cobra.Command, args []string, project, person, date string
 			earlier,
 			output.Breadcrumb{
 				Action:      "project",
-				Cmd:         "basecamp timeline --in <project>",
+				Cmd:         "basecamp timeline --in <project>" + scopeArgs,
 				Description: "View project timeline",
 			},
 			output.Breadcrumb{
 				Action:      "person",
-				Cmd:         "basecamp timeline me",
+				Cmd:         "basecamp timeline me" + scopeArgs,
 				Description: "View your activity",
 			},
 		),
