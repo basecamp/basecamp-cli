@@ -173,7 +173,9 @@ func CheckClaudePlugin() *StatusCheck {
 	}
 }
 
-// CheckClaudeSkillLink checks whether ~/.claude/skills/basecamp contains a valid SKILL.md.
+// CheckClaudeSkillLink checks whether Claude Code can load the basecamp skill,
+// from ~/.claude/skills/basecamp or from the installed plugin, which carries
+// its own copy.
 func CheckClaudeSkillLink() *StatusCheck {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -186,6 +188,13 @@ func CheckClaudeSkillLink() *StatusCheck {
 
 	skillPath := filepath.Join(filepath.Clean(home), ".claude", "skills", "basecamp", "SKILL.md")
 	if _, err := os.Stat(skillPath); err != nil {
+		if pluginProvidesSkill(filepath.Join(filepath.Clean(home), ".claude")) {
+			return &StatusCheck{
+				Name:    "Claude Code Skill",
+				Status:  "pass",
+				Message: "Provided by the plugin",
+			}
+		}
 		if os.IsNotExist(err) {
 			return &StatusCheck{
 				Name:    "Claude Code Skill",
@@ -207,6 +216,78 @@ func CheckClaudeSkillLink() *StatusCheck {
 		Status:  "pass",
 		Message: "Linked",
 	}
+}
+
+// pluginProvidesSkill reports whether the installed plugin gives Claude Code
+// the basecamp skill in the current directory: it is enabled, it is installed
+// for the user or for this project, and its files hold the skill. Only the v2
+// installed_plugins.json records where a plugin's files are, so older formats
+// report false.
+func pluginProvidesSkill(claudeDir string) bool {
+	data, err := os.ReadFile(filepath.Join(claudeDir, "plugins", "installed_plugins.json")) //nolint:gosec // G304: trusted path
+	if err != nil {
+		return false
+	}
+	var installed struct {
+		Plugins map[string][]struct {
+			InstallPath string `json:"installPath"`
+			ProjectPath string `json:"projectPath"`
+		} `json:"plugins"`
+	}
+	if err := json.Unmarshal(data, &installed); err != nil {
+		return false
+	}
+	cwd, _ := os.Getwd()
+	if !pluginEnabled(claudeDir, cwd) {
+		return false
+	}
+	for _, entry := range installed.Plugins[ClaudeExpectedPluginKey] {
+		if entry.InstallPath == "" || (entry.ProjectPath != "" && !sameDir(entry.ProjectPath, cwd)) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(entry.InstallPath, "skills", "basecamp", "SKILL.md")); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// pluginEnabled reports whether Claude Code's settings turn the plugin on in
+// cwd. Disabling a plugin leaves it in installed_plugins.json and changes only
+// these files. The project's settings override the user's, and its local ones
+// override both.
+func pluginEnabled(claudeDir, cwd string) bool {
+	paths := []string{filepath.Join(claudeDir, "settings.json")}
+	if cwd != "" {
+		paths = append(paths,
+			filepath.Join(cwd, ".claude", "settings.json"),
+			filepath.Join(cwd, ".claude", "settings.local.json"))
+	}
+	enabled := false
+	for _, path := range paths {
+		data, err := os.ReadFile(path) //nolint:gosec // G304: Claude Code's own settings paths
+		if err != nil {
+			continue
+		}
+		var settings struct {
+			EnabledPlugins map[string]any `json:"enabledPlugins"`
+		}
+		if err := json.Unmarshal(data, &settings); err != nil {
+			continue
+		}
+		if value, ok := settings.EnabledPlugins[ClaudeExpectedPluginKey]; ok {
+			enabled = value != false
+		}
+	}
+	return enabled
+}
+
+// sameDir reports whether two paths name the same existing directory, however
+// they are spelled.
+func sameDir(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
 // AutoUpdateHint is the user-facing instruction for enabling plugin auto-update.

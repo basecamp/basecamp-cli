@@ -1,6 +1,8 @@
 package harness
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -125,6 +127,88 @@ func TestCheckClaudeSkillLink_BrokenSymlink(t *testing.T) {
 
 	check := CheckClaudeSkillLink()
 	assert.Equal(t, "fail", check.Status)
+}
+
+// installPluginWithSkill lays out ~/.claude as `claude plugin install` does at
+// user scope, and returns the .claude directory and the plugin's files.
+func installPluginWithSkill(t *testing.T) (claudeDir, installPath string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Chdir(t.TempDir())
+	claudeDir = filepath.Join(home, ".claude")
+	installPath = filepath.Join(claudeDir, "plugins", "cache", "37signals", "basecamp-cli", "0.35.0")
+	writeTestFile(t, filepath.Join(installPath, "skills", "basecamp", "SKILL.md"), "test")
+	writeInstalledPlugin(t, claudeDir, map[string]string{"scope": "user", "installPath": installPath})
+	writeEnabledPlugin(t, filepath.Join(claudeDir, "settings.json"), true)
+	return claudeDir, installPath
+}
+
+func writeInstalledPlugin(t *testing.T, claudeDir string, entry map[string]string) {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{
+		"version": 2,
+		"plugins": map[string]any{ClaudeExpectedPluginKey: []any{entry}},
+	})
+	require.NoError(t, err)
+	writeTestFile(t, filepath.Join(claudeDir, "plugins", "installed_plugins.json"), string(data))
+}
+
+func writeEnabledPlugin(t *testing.T, path string, enabled bool) {
+	t.Helper()
+	writeTestFile(t, path, fmt.Sprintf(`{"enabledPlugins":{%q:%t}}`, ClaudeExpectedPluginKey, enabled))
+}
+
+func writeTestFile(t *testing.T, path, content string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+}
+
+func TestCheckClaudeSkillLink_ProvidedByPlugin(t *testing.T) {
+	claudeDir, _ := installPluginWithSkill(t)
+
+	check := CheckClaudeSkillLink()
+	assert.Equal(t, "pass", check.Status)
+	assert.Equal(t, "Provided by the plugin", check.Message)
+
+	// A broken link beside the plugin takes nothing away from it.
+	require.NoError(t, os.MkdirAll(filepath.Join(claudeDir, "skills"), 0o755))
+	require.NoError(t, os.Symlink("/nonexistent/path", filepath.Join(claudeDir, "skills", "basecamp")))
+	assert.Equal(t, "pass", CheckClaudeSkillLink().Status)
+}
+
+func TestCheckClaudeSkillLink_PluginFilesMissing(t *testing.T) {
+	_, installPath := installPluginWithSkill(t)
+	require.NoError(t, os.RemoveAll(installPath))
+
+	assert.Equal(t, "fail", CheckClaudeSkillLink().Status)
+}
+
+func TestCheckClaudeSkillLink_PluginDisabled(t *testing.T) {
+	claudeDir, _ := installPluginWithSkill(t)
+	writeEnabledPlugin(t, filepath.Join(claudeDir, "settings.json"), false)
+	assert.Equal(t, "fail", CheckClaudeSkillLink().Status)
+
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+	writeEnabledPlugin(t, filepath.Join(cwd, ".claude", "settings.json"), true)
+	assert.Equal(t, "pass", CheckClaudeSkillLink().Status, "project settings override the user's")
+
+	writeEnabledPlugin(t, filepath.Join(cwd, ".claude", "settings.local.json"), false)
+	assert.Equal(t, "fail", CheckClaudeSkillLink().Status, "local settings override the project's")
+}
+
+func TestCheckClaudeSkillLink_PluginInstalledForProject(t *testing.T) {
+	claudeDir, installPath := installPluginWithSkill(t)
+	project := t.TempDir()
+	writeInstalledPlugin(t, claudeDir, map[string]string{
+		"scope": "project", "installPath": installPath, "projectPath": project,
+	})
+	assert.Equal(t, "fail", CheckClaudeSkillLink().Status, "outside the project")
+
+	t.Chdir(project)
+	assert.Equal(t, "pass", CheckClaudeSkillLink().Status)
 }
 
 func TestDetectClaude_DirOnly(t *testing.T) {
