@@ -179,6 +179,22 @@ func TestResolvePreferences(t *testing.T) {
 	}
 }
 
+// doctor has a --verbose of its own, which says nothing about the root's.
+func TestResolvePreferencesIgnoresASubcommandsFlagOfTheSameName(t *testing.T) {
+	flags := &appctx.GlobalFlags{}
+	root := &cobra.Command{Use: "root"}
+	root.PersistentFlags().CountVarP(&flags.Verbose, "verbose", "v", "")
+	cmd := &cobra.Command{Use: "leaf"}
+	cmd.Flags().Bool("verbose", false, "")
+	root.AddCommand(cmd)
+	require.NoError(t, cmd.ParseFlags([]string{"--verbose"}))
+
+	verbose := 2
+	resolvePreferences(cmd, &config.Config{Verbose: &verbose}, flags)
+
+	assert.Equal(t, 2, flags.Verbose)
+}
+
 // isolateRootTest sets env vars for hermetic root tests.
 func isolateRootTest(t *testing.T) {
 	t.Helper()

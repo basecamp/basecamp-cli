@@ -946,9 +946,10 @@ func transformCobraError(err error) error {
 // Flags register with default=false so we can detect explicit usage via Changed().
 // When no flag is passed, we check config, then fall back to version.IsDev().
 func resolvePreferences(cmd *cobra.Command, cfg *config.Config, flags *appctx.GlobalFlags) {
-	// Flags, not PersistentFlags: these flags are the root's, and a subcommand's
-	// PersistentFlags doesn't have them.
-	given := cmd.Flags()
+	// Ask the root, whose flags these are: a subcommand's own persistent flags
+	// don't include them, and its full set can have another flag of the same
+	// name, as doctor does with --verbose.
+	given := cmd.Root().PersistentFlags()
 
 	if !given.Changed("stats") && (!given.Changed("no-stats") || !flags.NoStats) {
 		if cfg.Stats != nil {
