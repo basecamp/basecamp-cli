@@ -31,6 +31,10 @@ func TestRateLimiterAllowsRequests(t *testing.T) {
 		RefillRate:       10,
 		TokensPerRequest: 1,
 	})
+	// Hold the clock still: at 10 tokens a second, a slow run refills one before
+	// the last request.
+	now := time.Now()
+	rl.clock = func() time.Time { return now }
 
 	// Should allow up to max tokens requests
 	for i := range 5 {
@@ -39,7 +43,7 @@ func TestRateLimiterAllowsRequests(t *testing.T) {
 		assert.True(t, allowed, "expected request %d to be allowed", i+1)
 	}
 
-	// Next request should be rejected (no time to refill)
+	// Next request should be rejected (no time has passed to refill)
 	allowed, err := rl.Allow()
 	require.NoError(t, err)
 	assert.False(t, allowed, "expected request to be rejected after tokens exhausted")
