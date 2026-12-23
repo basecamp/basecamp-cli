@@ -97,6 +97,71 @@ func (r *Resolver) ResolveMentionByName(ctx context.Context, input string, scope
 	return nil, output.ErrNotFound("Person", input)
 }
 
+// ResolveMentionByFullName resolves an @mention written with spaces, as in
+// "@Jimmy McGill". Nothing marks where such a name ends, so candidates holds
+// every reading of the text, longest first, and only somebody's whole name
+// (ignoring case) counts as a match. It returns the matching candidate's index,
+// or -1 when the words are nobody's full name; the caller then falls back to
+// ResolveMentionByName with name, the mention's first word.
+//
+// People and agents are drawn from the same places as there, and a pingable
+// person named exactly name keeps the project from being consulted, as there.
+// A full name that several share is ambiguous, returned with its index.
+func (r *Resolver) ResolveMentionByFullName(ctx context.Context, name string, candidates []string, scope ProjectScope) (*Person, int, error) {
+	pingable, err := r.getPingable(ctx)
+	if err != nil {
+		return nil, -1, err
+	}
+	if person, i, err := FullNameAmong(candidates, pingable); i >= 0 {
+		return person, i, err
+	}
+	for _, p := range pingable {
+		if strings.EqualFold(p.Name, name) {
+			return nil, -1, nil
+		}
+	}
+
+	agents, err := r.scopedAgents(ctx, scope)
+	if err != nil {
+		// A failed fetch of the project's people is remembered, so the
+		// fallback decides whether the mention can do without them.
+		var scopeErr *ScopeError
+		if errors.As(err, &scopeErr) {
+			return nil, -1, err
+		}
+		return nil, -1, nil
+	}
+	return FullNameAmong(candidates, agents)
+}
+
+// FullNameAmong returns the person whose whole name is the first of candidates
+// to be anyone's, ignoring case, and that candidate's index, or -1 when none is.
+// A name that several people share is ambiguous.
+func FullNameAmong(candidates []string, people []Person) (*Person, int, error) {
+	for i, candidate := range candidates {
+		var matches []Person
+		for _, p := range people {
+			if strings.EqualFold(foldName(p.Name), foldName(candidate)) {
+				matches = append(matches, p)
+			}
+		}
+		switch len(matches) {
+		case 0:
+		case 1:
+			return &matches[0], i, nil
+		default:
+			return nil, i, ambiguousPeople(matches)
+		}
+	}
+	return nil, -1, nil
+}
+
+// foldName evens out the ways one name can be typed: curly or straight
+// apostrophes, and any run of spaces between words.
+func foldName(name string) string {
+	return strings.Join(strings.Fields(strings.ReplaceAll(name, "’", "'")), " ")
+}
+
 func (r *Resolver) scopedAgents(ctx context.Context, scope ProjectScope) ([]Person, error) {
 	if scope == nil {
 		return nil, nil

@@ -36,7 +36,7 @@ func NewChatCmd() *cobra.Command {
 Use 'basecamp chat list' to see chats in a project.
 Use 'basecamp chat messages' to view recent messages.
 Use 'basecamp chat post "message"' to post a message.`,
-		Annotations: map[string]string{"agent_notes": "Projects may have multiple chats — use --room to target a specific one\nContent is sent as plain text by default; use --content-type text/html for rich text. HTML from end to end (opens and closes with a block tag such as <p>) is refused without a --content-type: pass text/html, or text/plain to send it as typed\nChat is project-scoped, no cross-project chat queries\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First.Last for fuzzy matching (auto-promotes to text/html)\nUse --content-type text/plain to bypass mention resolution"},
+		Annotations: map[string]string{"agent_notes": "Projects may have multiple chats — use --room to target a specific one\nContent is sent as plain text by default; use --content-type text/html for rich text. HTML from end to end (opens and closes with a block tag such as <p>) is refused without a --content-type: pass text/html, or text/plain to send it as typed\nChat is project-scoped, no cross-project chat queries\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching (auto-promotes to text/html)\nUse --content-type text/plain to bypass mention resolution"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -359,7 +359,7 @@ and closing with a block tag such as <p>, <ul> or <div>, is refused without a
 --content-type rather than posted with its tags showing: pass text/html to send
 it as rich text, or text/plain to send it exactly as typed.
 
-@mentions (@Name or @First.Last) are resolved automatically and the
+@mentions (@Name, @First Last or @First.Last) are resolved automatically and the
 content type is promoted to text/html when mentions are present.
 
 Use - as the message argument to read the message from stdin:

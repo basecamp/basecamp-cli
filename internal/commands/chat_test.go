@@ -919,6 +919,23 @@ func TestChatPostMentionPromotesToHTML(t *testing.T) {
 		"content should contain bc-attachment mention tag")
 }
 
+// TestChatPostMentionTakesAFullNameWithASpace verifies that "@Jane Smith" is one
+// mention, with no last name left behind as text.
+func TestChatPostMentionTakesAFullNameWithASpace(t *testing.T) {
+	t.Setenv("BASECAMP_NO_KEYRING", "1")
+
+	transport := &mockChatMentionTransport{}
+	app, _ := newTestAppWithTransport(t, transport)
+
+	require.NoError(t, executeChatCommand(NewChatCmd(), app, "post", "Hey @Jane Smith, just testing"))
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(transport.capturedBody, &body))
+	content, _ := body["content"].(string)
+	assert.Contains(t, content, ">@Jane Smith</bc-attachment>, just testing")
+	assert.Equal(t, 1, strings.Count(content, "Smith"))
+}
+
 // TestChatPostPlainTextOptOut verifies that --content-type text/plain
 // bypasses mention resolution and sends content as-is.
 func TestChatPostPlainTextOptOut(t *testing.T) {
