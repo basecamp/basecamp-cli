@@ -123,10 +123,11 @@ type codexPluginState struct {
 
 func init() {
 	RegisterAgent(AgentInfo{
-		Name:       "Codex",
-		ID:         "codex",
-		Detect:     DetectCodex,
-		FindBinary: FindCodexBinary,
+		Name:        "Codex",
+		ID:          "codex",
+		Detect:      DetectCodex,
+		FindBinary:  FindCodexBinary,
+		NeedsBinary: true,
 		Checks: func() []*StatusCheck {
 			return []*StatusCheck{CheckCodexPlugin()}
 		},
@@ -155,9 +156,10 @@ func FindCodexBinary() string {
 	if err != nil || home == "" {
 		return ""
 	}
-	candidate := filepath.Join(filepath.Clean(home), ".local", "bin", "codex")
-	if _, err := os.Stat(candidate); err == nil {
-		return candidate
+	// Held to the PATH lookup's standard, as SkillAgent.FindBinary is: a
+	// directory or non-executable file of that name is not the binary.
+	if path, err := exec.LookPath(filepath.Join(filepath.Clean(home), ".local", "bin", "codex")); err == nil {
+		return path
 	}
 	return ""
 }

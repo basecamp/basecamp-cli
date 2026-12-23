@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -510,6 +511,23 @@ func TestShowFastSuccessWithoutAgents(t *testing.T) {
 	assert.Contains(t, buf.String(), "AI coding agents: none detected")
 }
 
+// A shared skill that could not be installed is named with its own remedy:
+// doctor checks the skill only once it exists, so pointing there says nothing.
+func TestShowFastAgentStatusNamesSkillFailure(t *testing.T) {
+	styles := tui.NewStylesWithTheme(tui.ResolveTheme(false))
+	var buf bytes.Buffer
+	showFastAgentStatus(&buf, styles, agentSetupOutcome{
+		SkillErr: errors.New("creating skill directory: not a directory"),
+		Issues:   []agentIssue{sharedSkillIssue},
+	})
+
+	out := buf.String()
+	assert.Contains(t, out, "Agent skill could not be installed — run: basecamp setup agents")
+	assert.Contains(t, out, "not a directory")
+	assert.NotContains(t, out, "basecamp doctor")
+	assert.NotContains(t, out, "none detected")
+}
+
 func TestShowFastSuccessHidesAgentDetails(t *testing.T) {
 	styles := tui.NewStylesWithTheme(tui.ResolveTheme(false))
 	var buf bytes.Buffer
@@ -718,6 +736,45 @@ func TestBaselineSkillInstalled(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("test"), 0o644))
 
 	assert.True(t, baselineSkillInstalled(), "should be true when SKILL.md exists")
+}
+
+// TestInstallSharedSkillOnlyWithoutAgents verifies that setup with no coding
+// agent installs the shared skill, creating ~/.agents, and reports no issue.
+func TestInstallSharedSkillOnlyWithoutAgents(t *testing.T) {
+	emptyHome(t)
+
+	outcome := installSharedSkillOnly()
+
+	assert.Empty(t, outcome.Issues)
+	assert.Equal(t, "complete", statusFromOutcome(outcome))
+	assert.True(t, baselineSkillInstalled(), "shared skill should be installed with no agents")
+}
+
+// TestStaleClaudePluginsNeedClaude verifies that stale entries in a leftover
+// ~/.claude count only when Claude Code is one of the agents being set up.
+func TestStaleClaudePluginsNeedClaude(t *testing.T) {
+	home := emptyHome(t)
+	pluginsDir := filepath.Join(home, ".claude", "plugins")
+	require.NoError(t, os.MkdirAll(pluginsDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(pluginsDir, "installed_plugins.json"),
+		[]byte(`{"version":2,"plugins":{"basecamp@basecamp":[{"scope":"user","version":"0.1.0"}]}}`), 0o644))
+
+	grok := harness.AgentInfo{ID: "grok"}
+	assert.Empty(t, staleClaudePlugins([]harness.AgentInfo{grok}))
+	assert.NotEmpty(t, staleClaudePlugins([]harness.AgentInfo{grok, {ID: "claude"}}))
+}
+
+// TestInstallSharedSkillOnlyKeepsFailure verifies that a failed shared-skill
+// install keeps its error for the summary to report.
+func TestInstallSharedSkillOnlyKeepsFailure(t *testing.T) {
+	home := emptyHome(t)
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".agents"), []byte("blocker"), 0o644))
+
+	outcome := installSharedSkillOnly()
+
+	require.Error(t, outcome.SkillErr)
+	assert.Equal(t, []agentIssue{sharedSkillIssue}, outcome.Issues)
+	assert.Equal(t, "incomplete", statusFromOutcome(outcome))
 }
 
 // TestSetupClaudeNonInteractiveRepairsSkillLink verifies that non-interactive

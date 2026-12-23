@@ -17,6 +17,13 @@ type AgentInfo struct {
 	// applies; nil means the agent has no executable to look for.
 	FindBinary func() string
 
+	// NeedsBinary says setup cannot connect the agent without its executable:
+	// a plugin agent installs through its own CLI. Such an agent whose home
+	// directory outlived its binary is not reported as detected, so setup,
+	// doctor and the login nudge leave it alone rather than fail on it. A
+	// shared-skill agent needs only the skill and leaves this false.
+	NeedsBinary bool
+
 	// Diagnostics returns the full doctor check suite, including checks that
 	// are too slow or noisy for the wizard (e.g. version comparisons).
 	// When nil, doctor falls back to Checks.
@@ -45,7 +52,8 @@ func RegisterAgent(info AgentInfo) {
 	registry = append(registry, info)
 }
 
-// DetectedAgents returns all agents whose Detect function returns true.
+// DetectedAgents returns all agents whose Detect function returns true, less
+// any that needs its executable (NeedsBinary) and has none on disk.
 // Copies the registry under the lock before calling Detect callbacks
 // to avoid holding the lock during potentially slow I/O.
 func DetectedAgents() []AgentInfo {
@@ -56,7 +64,7 @@ func DetectedAgents() []AgentInfo {
 
 	var detected []AgentInfo
 	for _, a := range snapshot {
-		if a.Detect != nil && a.Detect() {
+		if a.Detect != nil && a.Detect() && (!a.NeedsBinary || a.FindBinary == nil || a.FindBinary() != "") {
 			detected = append(detected, a)
 		}
 	}

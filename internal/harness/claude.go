@@ -16,11 +16,12 @@ import (
 
 func init() {
 	RegisterAgent(AgentInfo{
-		Name:       "Claude Code",
-		ID:         "claude",
-		Detect:     DetectClaude,
-		FindBinary: FindClaudeBinary,
-		Checks:     claudeChecks,
+		Name:        "Claude Code",
+		ID:          "claude",
+		Detect:      DetectClaude,
+		FindBinary:  FindClaudeBinary,
+		NeedsBinary: true,
+		Checks:      claudeChecks,
 		Diagnostics: func(_ context.Context) []*StatusCheck {
 			return append(claudeChecks(), CheckClaudePluginVersion())
 		},
@@ -100,9 +101,10 @@ func FindClaudeBinary() string {
 	if err != nil || home == "" {
 		return ""
 	}
-	candidate := filepath.Join(filepath.Clean(home), ".local", "bin", "claude")
-	if _, err := os.Stat(candidate); err == nil {
-		return candidate
+	// Held to the PATH lookup's standard, as SkillAgent.FindBinary is: a
+	// directory or non-executable file of that name is not the binary.
+	if p, err := exec.LookPath(filepath.Join(filepath.Clean(home), ".local", "bin", "claude")); err == nil {
+		return p
 	}
 	return ""
 }
