@@ -3,6 +3,7 @@ package commands
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -83,6 +84,26 @@ func readStdinContent(cmd *cobra.Command, what string) (string, error) {
 		return "", output.ErrUsage(fmt.Sprintf("stdin for %s is empty", what))
 	}
 	return content, nil
+}
+
+// readFileContent reads content from a named file under the same cap as "-", so
+// which side of the "-" the bytes arrive on never changes whether they are
+// accepted. what names the flag that carried the path.
+func readFileContent(file, what string) (string, error) {
+	f, err := os.Open(file) //nolint:gosec // G304: reading the file the caller named is the point
+	if err != nil {
+		return "", output.ErrUsage(fmt.Sprintf("failed to read %s: %v", file, err))
+	}
+	defer f.Close()
+
+	data, err := io.ReadAll(io.LimitReader(f, maxStdinContent+1))
+	if err != nil {
+		return "", output.ErrUsage(fmt.Sprintf("failed to read %s: %v", file, err))
+	}
+	if len(data) > maxStdinContent {
+		return "", output.ErrUsage(fmt.Sprintf("%s %s exceeds %d bytes", what, file, maxStdinContent))
+	}
+	return string(data), nil
 }
 
 // stdinEscapeHint lists the ways to satisfy a "-" from an interactive

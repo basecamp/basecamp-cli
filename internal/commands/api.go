@@ -76,10 +76,11 @@ func newAPIPostCmd() *cobra.Command {
 		Short: "POST request to API",
 		Long: `Make a raw POST request to any Basecamp API endpoint.
 
-Use --data - to read the JSON body from stdin:
+Use --data @file to read the JSON body from a file, or --data - to read the JSON body from stdin:
   printf '{"content":"Buy milk"}' | basecamp api post buckets/1/todolists/2/todos.json --data -`,
 		Example: `  basecamp api post buckets/123/todolists/456/todos.json -d '{"content":"Buy milk"}'
-  basecamp api post buckets/123/message_boards/789/messages.json -d '{"subject":"Hello","content":"<p>World</p>"}'`,
+  basecamp api post buckets/123/message_boards/789/messages.json -d '{"subject":"Hello","content":"<p>World</p>"}'
+  basecamp api post buckets/123/todolists/456/todos.json -d @todo.json`,
 		Args: apiPathArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no data
@@ -95,7 +96,7 @@ Use --data - to read the JSON body from stdin:
 				return err
 			}
 
-			data, err := resolveContentValue(cmd, data, -1, "--data")
+			data, err := resolveAPIData(cmd, data)
 			if err != nil {
 				return err
 			}
@@ -131,7 +132,7 @@ Use --data - to read the JSON body from stdin:
 		},
 	}
 
-	cmd.Flags().StringVarP(&data, "data", "d", "", "JSON request body (required); use - to read from stdin")
+	cmd.Flags().StringVarP(&data, "data", "d", "", "JSON request body (required); use @file to read from a file, or - for stdin")
 
 	allowDash(cmd, "flag:data")
 
@@ -146,10 +147,11 @@ func newAPIPutCmd() *cobra.Command {
 		Short: "PUT request to API",
 		Long: `Make a raw PUT request to any Basecamp API endpoint.
 
-Use --data - to read the JSON body from stdin:
+Use --data @file to read the JSON body from a file, or --data - to read the JSON body from stdin:
   printf '{"content":"Updated"}' | basecamp api put buckets/1/todos/2.json --data -`,
-		Example: `  basecamp api put buckets/123/todos/456.json -d '{"content":"Updated todo"}'`,
-		Args:    apiPathArgs,
+		Example: `  basecamp api put buckets/123/todos/456.json -d '{"content":"Updated todo"}'
+  basecamp api put buckets/123/todos/456.json -d @todo.json`,
+		Args: apiPathArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no data
 			if data == "" {
@@ -164,7 +166,7 @@ Use --data - to read the JSON body from stdin:
 				return err
 			}
 
-			data, err := resolveContentValue(cmd, data, -1, "--data")
+			data, err := resolveAPIData(cmd, data)
 			if err != nil {
 				return err
 			}
@@ -200,7 +202,7 @@ Use --data - to read the JSON body from stdin:
 		},
 	}
 
-	cmd.Flags().StringVarP(&data, "data", "d", "", "JSON request body (required); use - to read from stdin")
+	cmd.Flags().StringVarP(&data, "data", "d", "", "JSON request body (required); use @file to read from a file, or - for stdin")
 
 	allowDash(cmd, "flag:data")
 
@@ -236,6 +238,33 @@ func newAPIDeleteCmd() *cobra.Command {
 			)
 		},
 	}
+}
+
+// resolveAPIData resolves a --data value to the JSON text to send: "@file" reads
+// the named file and "-" reads stdin, as does "@-" for callers used to curl.
+// No JSON document starts with "@", so the prefix never hides a literal body.
+func resolveAPIData(cmd *cobra.Command, data string) (string, error) {
+	file, ok := strings.CutPrefix(data, "@")
+	switch {
+	case !ok:
+		return resolveContentValue(cmd, data, -1, "--data")
+	case file == "":
+		return "", output.ErrUsageHint(
+			"--data @ is missing a file name",
+			"Name the file right after the @, as in --data @body.json",
+		)
+	case file == "-":
+		return readStdinContent(cmd, "--data")
+	}
+
+	content, err := readFileContent(file, "--data")
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(content) == "" {
+		return "", output.ErrUsage(fmt.Sprintf("--data file %s is empty", file))
+	}
+	return content, nil
 }
 
 // apiPathArgs validates that exactly one positional arg (the API path) is given.

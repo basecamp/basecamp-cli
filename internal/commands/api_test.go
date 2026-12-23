@@ -2,6 +2,9 @@ package commands
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
@@ -157,4 +160,55 @@ func TestConvertSDKErrorPreservesRequestID(t *testing.T) {
 	var gotSDK *basecamp.Error
 	require.True(t, errors.As(err, &gotSDK), "expected wrapped *basecamp.Error, got %T", err)
 	assert.Equal(t, "req-cli-123", gotSDK.RequestID)
+}
+
+func TestAPIWritesSendTheNamedFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "body.json")
+	require.NoError(t, os.WriteFile(path, []byte("{\n  \"content\": \"From a file\"\n}\n"), 0o600))
+
+	for _, verb := range []string{"post", "put"} {
+		t.Run(verb, func(t *testing.T) {
+			writes := runRecordingWrite(t, NewAPICmd(), verb, "buckets/1/todos/2.json", "-d", "@"+path)
+			assert.Equal(t, strings.ToUpper(verb), writes[0].method)
+			assert.Equal(t, map[string]any{"content": "From a file"}, writes[0].body)
+		})
+	}
+}
+
+func TestAPIDataAtDashReadsStdin(t *testing.T) {
+	cmd := NewAPICmd()
+	cmd.SetIn(strings.NewReader(`{"content":"From stdin"}`))
+
+	writes := runRecordingWrite(t, cmd, "put", "buckets/1/todos/2.json", "-d", "@-")
+	assert.Equal(t, map[string]any{"content": "From stdin"}, writes[0].body)
+}
+
+func TestAPIDataFileProblemsAreUsageErrors(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		return path
+	}
+
+	for _, tc := range []struct {
+		name string
+		data string
+		want string
+	}{
+		{"no file name", "@", "missing a file name"},
+		{"missing file", "@" + filepath.Join(dir, "nope.json"), "nope.json"},
+		{"empty file", "@" + write("empty.json", " \n"), "is empty"},
+		{"over the cap", "@" + write("big.json", strings.Repeat("1", maxStdinContent+1)), "exceeds 1048576 bytes"},
+		{"not JSON", "@" + write("bad.json", "nope"), "Invalid JSON data"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transport := &writeRecordingTransport{}
+			app := setupCardsMockApp(t, transport)
+
+			err := executeCommand(NewAPICmd(), app, "put", "buckets/1/todos/2.json", "-d", tc.data)
+			assert.Contains(t, requireUsageErr(t, err).Message, tc.want)
+			assert.Empty(t, transport.writes)
+		})
+	}
 }
