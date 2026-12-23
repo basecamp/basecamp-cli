@@ -1,8 +1,11 @@
 package commands
 
 import (
+	"context"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
@@ -21,6 +24,7 @@ func NewTimelineCmd() *cobra.Command {
 	var page int
 	var all bool
 	var days timelineDays
+	var filter timelineFilter
 
 	cmd := &cobra.Command{
 		Use:   "timeline [me]",
@@ -34,14 +38,18 @@ through today. Days, today and yesterday included, start and end at midnight UTC
 Shows the latest 100 events unless you pass --limit, or --all for every event of
 the day or range. To read a busy range in pieces, use --page 1, --page 2 and so on.
 
+Narrow that feed to some projects with --projects, to some people with --people,
+or both. Each takes IDs or names, comma-separated or repeated. Projects and
+people you can't see are left out.
+
 Use --in to view a specific project's timeline.
 Use "me" or --person to view a person's activity timeline.
 Those two don't take dates: they start at the latest event, and --all
 fetches their whole history.`,
-		Annotations: map[string]string{"agent_notes": "Account-wide by default, and then one day: today, or --date YYYY-MM-DD. For several days, use --since YYYY-MM-DD --until YYYY-MM-DD (both included, up to three months apart) with --all, or only the latest 100 events come back. If the notice counts thousands, read --page 1, 2, 3 and so on instead of --all, until a page comes back empty. In a range that includes today, new activity can make an event appear twice: skip repeated ids, or end the range yesterday. --in <project> and --person <id> don't take dates; there --all is the whole history."},
+		Annotations: map[string]string{"agent_notes": "Account-wide by default, and then one day: today, or --date YYYY-MM-DD. For several days, use --since YYYY-MM-DD --until YYYY-MM-DD (both included, up to three months apart) with --all, or only the latest 100 events come back. If the notice counts thousands, read --page 1, 2, 3 and so on instead of --all, until a page comes back empty. In a range that includes today, new activity can make an event appear twice: skip repeated ids, or end the range yesterday. --projects and --people narrow the account-wide feed and combine with the dates, so use them, not --in or --person, for one project's or person's activity over some days. --in <project> and --person <id> don't take dates; there --all is the whole history."},
 		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runTimeline(cmd, args, project, person, days, limit, page, all)
+			return runTimeline(cmd, args, project, person, days, filter, limit, page, all)
 		},
 	}
 
@@ -53,6 +61,8 @@ fetches their whole history.`,
 	cmd.Flags().IntVar(&page, "page", 0, "Fetch only this page, starting at 1 (use --all for every page)")
 	cmd.Flags().StringVar(&days.date, "date", "", "Day of the account-wide feed to read (YYYY-MM-DD, today, yesterday)")
 	cmd.Flags().StringVar(&days.since, "since", "", "First day of a range of the account-wide feed to read (YYYY-MM-DD, today, yesterday)")
+	cmd.Flags().StringSliceVar(&filter.projects, "projects", nil, "Only these projects in the account-wide feed, by ID or name (comma-separated; repeatable)")
+	cmd.Flags().StringSliceVar(&filter.people, "people", nil, "Only what these people did in the account-wide feed, by ID, name, email or me (comma-separated; repeatable)")
 	cmd.Flags().StringVar(&days.until, "until", "", "Last day of the range, included; needs --since (default today)")
 
 	return cmd
@@ -141,7 +151,40 @@ func timelineDay(flag, date string, now time.Time) (basecamp.Date, error) {
 	return day, nil
 }
 
-func runTimeline(cmd *cobra.Command, args []string, project, person string, days timelineDays, limit, page int, all bool) error {
+// timelineFilter holds the flags that narrow the account-wide feed.
+type timelineFilter struct {
+	projects, people []string
+}
+
+// apply resolves the projects and people to the IDs the feed is limited to.
+func (f timelineFilter) apply(ctx context.Context, app *appctx.App, opts *basecamp.ProgressOptions) error {
+	var err error
+	if opts.ProjectIDs, err = timelineFilterIDs(ctx, f.projects, app.Names.ResolveProject); err != nil {
+		return err
+	}
+	opts.PeopleIDs, err = timelineFilterIDs(ctx, f.people, app.Names.ResolvePerson)
+	return err
+}
+
+func timelineFilterIDs(ctx context.Context, values []string, resolve func(context.Context, string) (string, string, error)) ([]int64, error) {
+	var ids []int64
+	for _, value := range values {
+		resolved, _, err := resolve(ctx, strings.TrimSpace(value))
+		if err != nil {
+			return nil, err
+		}
+		id, err := strconv.ParseInt(resolved, 10, 64)
+		if err != nil || id <= 0 {
+			return nil, output.ErrUsage(fmt.Sprintf("invalid ID %q", value))
+		}
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+func runTimeline(cmd *cobra.Command, args []string, project, person string, days timelineDays, filter timelineFilter, limit, page int, all bool) error {
 	if err := validateTimelinePagination(limit, page, all); err != nil {
 		return err
 	}
@@ -152,8 +195,22 @@ func runTimeline(cmd *cobra.Command, args []string, project, person string, days
 			return output.ErrUsageHint(fmt.Sprintf("--%s is empty", flag), "Use YYYY-MM-DD, today or yesterday.")
 		}
 	}
-	if days.given() && (project != "" || person != "" || len(args) > 0) {
-		return output.ErrUsage("--date, --since and --until read the account-wide feed; Basecamp doesn't filter project or person timelines by day")
+	// An empty filter is refused too: sent as no filter, it would read everything.
+	filtered := false
+	for flag, values := range map[string][]string{"projects": filter.projects, "people": filter.people} {
+		if !cmd.Flags().Changed(flag) {
+			continue
+		}
+		filtered = true
+		if len(values) == 0 || slices.ContainsFunc(values, func(v string) bool { return strings.TrimSpace(v) == "" }) {
+			return output.ErrUsage(fmt.Sprintf("--%s has an empty value", flag))
+		}
+	}
+	if (days.given() || filtered) && (project != "" || person != "" || len(args) > 0) {
+		return output.ErrUsageHint(
+			"--date, --since, --until, --projects and --people read the account-wide feed, not a project or person timeline",
+			"For one project or person, use --projects <project> or --people <person> with the dates.",
+		)
 	}
 	progress, err := days.options(time.Now())
 	if err != nil {
@@ -202,6 +259,9 @@ func runTimeline(cmd *cobra.Command, args []string, project, person string, days
 	}
 
 	// Default: account-wide activity feed
+	if err := filter.apply(cmd.Context(), app, progress); err != nil {
+		return err
+	}
 	progress.Limit, progress.Page = opts.Limit, opts.Page
 	result, err := app.Account().Timeline().Progress(cmd.Context(), progress)
 	if err != nil {
@@ -248,7 +308,8 @@ func nextTimelinePage(command string, page int, meta basecamp.ListMeta) []output
 	}}
 }
 
-// progressCommand is the command that reads the same day or range again.
+// progressCommand is the command that reads the same day or range, with the
+// same filters, again.
 func progressCommand(progress *basecamp.ProgressOptions) string {
 	command := "basecamp timeline"
 	if !progress.Date.IsZero() {
@@ -260,32 +321,61 @@ func progressCommand(progress *basecamp.ProgressOptions) string {
 	if !progress.Until.IsZero() {
 		command += fmt.Sprintf(" --until %s", progress.Until)
 	}
-	return command
+	return command + progressFilterArgs(progress)
+}
+
+// progressFilterArgs is the flags that limit the feed as progress does.
+func progressFilterArgs(progress *basecamp.ProgressOptions) string {
+	args := ""
+	if len(progress.ProjectIDs) > 0 {
+		args += " --projects " + joinIDs(progress.ProjectIDs)
+	}
+	if len(progress.PeopleIDs) > 0 {
+		args += " --people " + joinIDs(progress.PeopleIDs)
+	}
+	return args
+}
+
+func joinIDs(ids []int64) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = strconv.FormatInt(id, 10)
+	}
+	return strings.Join(parts, ",")
 }
 
 // describeProgress sums up the day or range that was read, and points to the
 // day before it.
 func describeProgress(progress *basecamp.ProgressOptions, count int) (string, output.Breadcrumb) {
+	events := fmt.Sprintf("%d events", count)
+	if n := len(progress.ProjectIDs); n > 0 {
+		events += fmt.Sprintf(" in %d %s", n, pluralize(n, "project", "projects"))
+	}
+	if n := len(progress.PeopleIDs); n > 0 {
+		events += fmt.Sprintf(" by %d %s", n, pluralize(n, "person", "people"))
+	}
+	filterArgs := progressFilterArgs(progress)
+
 	var summary string
 	first := progress.Date
 	switch {
 	case !progress.Until.IsZero():
-		summary = fmt.Sprintf("%d events from %s through %s", count, progress.Since, progress.Until)
+		summary = fmt.Sprintf("%s from %s through %s", events, progress.Since, progress.Until)
 		first = progress.Since
 	case !progress.Since.IsZero():
-		summary = fmt.Sprintf("%d events since %s", count, progress.Since)
+		summary = fmt.Sprintf("%s since %s", events, progress.Since)
 		first = progress.Since
 	case !progress.Date.IsZero():
-		summary = fmt.Sprintf("%d events on %s", count, progress.Date)
+		summary = fmt.Sprintf("%s on %s", events, progress.Date)
 	default:
 		// Undated, the day is today in UTC as Basecamp's clock has it, so leave
 		// the day unnamed, and the day before it, rather than guess from this one.
-		return fmt.Sprintf("%d events today", count),
-			output.Breadcrumb{Action: "earlier", Cmd: "basecamp timeline --date <YYYY-MM-DD>", Description: "View an earlier day"}
+		return events + " today",
+			output.Breadcrumb{Action: "earlier", Cmd: "basecamp timeline --date <YYYY-MM-DD>" + filterArgs, Description: "View an earlier day"}
 	}
 	return summary, output.Breadcrumb{
 		Action:      "previous",
-		Cmd:         fmt.Sprintf("basecamp timeline --date %s", first.AddDays(-1)),
+		Cmd:         fmt.Sprintf("basecamp timeline --date %s", first.AddDays(-1)) + filterArgs,
 		Description: "View the day before",
 	}
 }
