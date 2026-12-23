@@ -17,7 +17,7 @@ import (
 // and a consistent styled layout for every subcommand.
 func rootHelpFunc() func(*cobra.Command, []string) {
 	return func(cmd *cobra.Command, args []string) {
-		// Bare group with explicit flags (e.g. "cards --in X"): suppress
+		// Bare group with explicit flags (e.g. "cards --in X", "todos --json"): suppress
 		// help output so Execute() can emit a usage error with non-zero exit.
 		// Must run before machine-help branches to avoid mixed output.
 		if isBareGroupWithFlags(cmd) || isBareGroupWithUnknownArg(cmd) {
@@ -68,14 +68,33 @@ func helpRequested(cmd *cobra.Command) bool {
 	return v
 }
 
-// isBareGroupWithFlags reports whether cmd is a bare group invoked with
-// explicitly-set local flags but no subcommand. Explicit --help always renders
-// help regardless of other flags.
+// isBareGroupWithFlags reports whether cmd is a bare group invoked without a
+// subcommand but with flags that ask it for something: its own local flags, a
+// project, or JSON output. Help with a zero exit would read as success to a
+// caller that got nothing done. Explicit --help always renders help regardless
+// of other flags.
 func isBareGroupWithFlags(cmd *cobra.Command) bool {
 	if !isBareGroup(cmd) || helpRequested(cmd) {
 		return false
 	}
-	return hasExplicitLocalFlags(cmd)
+	return hasExplicitLocalFlags(cmd) || asksForProjectOrJSON(cmd)
+}
+
+// asksForProjectOrJSON reports whether cmd itself was invoked with --in,
+// --project or --json. Groups such as todos inherit the project flags from the
+// root, so hasExplicitLocalFlags does not see them there.
+func asksForProjectOrJSON(cmd *cobra.Command) bool {
+	flags := cmd.Flags()
+	// "help todos --json" renders todos' help without parsing todos' flags, but
+	// the root's flags it shares are set. That is a request for help.
+	if !flags.Parsed() {
+		return false
+	}
+	if flags.Changed("in") || flags.Changed("project") {
+		return true
+	}
+	jsonFlag, _ := flags.GetBool("json")
+	return jsonFlag
 }
 
 // isBareGroupWithUnknownArg reports whether cmd is a bare group handed a

@@ -506,11 +506,34 @@ load test_helper
   assert_output_contains "COMMANDS"
 }
 
-@test "messages --json shows structured JSON help" {
+@test "bare groups with --json report a missing subcommand" {
   create_credentials
   create_global_config '{"account_id": 99999}'
 
-  run basecamp messages --json
+  for group in todos templates people messages; do
+    run basecamp "$group" --json
+    assert_failure
+    assert_json_value '.ok' 'false'
+    assert_json_value '.code' 'usage'
+    assert_json_value '.error' 'subcommand required'
+    assert_json_value '.hint' "Usage: basecamp $group <command> [flags]"
+  done
+}
+
+@test "todos --in without a subcommand reports a missing subcommand" {
+  create_credentials
+  create_global_config '{"account_id": 99999}'
+
+  run basecamp todos --in 123 --json
+  assert_failure
+  assert_json_value '.error' 'subcommand required'
+}
+
+@test "messages --help --json shows structured JSON help" {
+  create_credentials
+  create_global_config '{"account_id": 99999}'
+
+  run basecamp messages --help --json
   assert_success
   assert_json_value '.command' 'messages'
   assert_output_contains '"subcommands"'
