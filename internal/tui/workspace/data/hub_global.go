@@ -601,41 +601,31 @@ func (h *Hub) Timeline() *Pool[[]TimelineEventInfo] {
 // timelineFeedSize is how many events the activity feed shows.
 const timelineFeedSize = 80
 
-// timelineLookbackDays is how many days, today included, a quiet account's
-// feed reads.
+// timelineLookbackDays is how many of the feed's days, today included, a quiet
+// account's feed reads.
 const timelineLookbackDays = 7
 
 // fetchTimelineEvents fetches timeline events from a single account.
-// Basecamp serves the activity feed one day per request, so this asks for
-// today undated, which is today in UTC, whatever this machine's date, then
-// steps back a day at a time from today on this machine until the feed is
-// full. Starting the dated walk at this machine's today, not yesterday, keeps
-// a day from being skipped when Basecamp's date is ahead; when the dates
-// agree that day comes back twice, so an event already seen is skipped.
+// Basecamp serves the activity feed one day per request, and its days are UTC,
+// so this steps back a day at a time from today in UTC, whatever this
+// machine's date, until the feed is full.
 // A failed request ends the walk but keeps the days already read; it is an
 // error only when they held nothing.
 func fetchTimelineEvents(ctx context.Context, client *basecamp.AccountClient, acct AccountInfo) ([]TimelineEventInfo, error) {
 	var events []basecamp.TimelineEvent
-	seen := make(map[int64]bool)
-	today := basecamp.DateOf(hubNow())
-	for back := -1; back < timelineLookbackDays && len(events) < timelineFeedSize; back++ {
-		opts := &basecamp.ProgressOptions{Limit: timelineFeedSize - len(events)}
-		if back >= 0 {
-			opts.Date = today.AddDays(-back)
-		}
-		result, err := client.Timeline().Progress(ctx, opts)
+	today := basecamp.DateOf(hubNow().UTC())
+	for back := 0; back < timelineLookbackDays && len(events) < timelineFeedSize; back++ {
+		result, err := client.Timeline().Progress(ctx, &basecamp.ProgressOptions{
+			Limit: timelineFeedSize - len(events),
+			Date:  today.AddDays(-back),
+		})
 		if err != nil {
 			if len(events) == 0 {
 				return nil, err
 			}
 			break
 		}
-		for _, e := range result.Events {
-			if !seen[e.ID] {
-				seen[e.ID] = true
-				events = append(events, e)
-			}
-		}
+		events = append(events, result.Events...)
 	}
 
 	infos := make([]TimelineEventInfo, 0, len(events))

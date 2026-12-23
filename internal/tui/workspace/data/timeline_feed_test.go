@@ -14,10 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// activityDaysTransport serves progress.json the way bc3 does: one day per
-// request, today unless `date` names another day.
+// activityDaysTransport serves progress.json the way bc3 does: one UTC day per
+// request, the one `date` names.
 type activityDaysTransport struct {
-	today string
 	days  map[string][]int64
 	fails string // the date whose request is refused
 	asked []string
@@ -34,9 +33,6 @@ func (m *activityDaysTransport) RoundTrip(req *http.Request) (*http.Response, er
 	if m.fails != "" && date == m.fails {
 		return &http.Response{StatusCode: 403, Body: io.NopCloser(strings.NewReader(`{}`)), Header: header, Request: req}, nil
 	}
-	if date == "" {
-		date = m.today
-	}
 	events := make([]string, 0, len(m.days[date]))
 	for _, id := range m.days[date] {
 		events = append(events, `{"id":`+strconv.FormatInt(id, 10)+`,"created_at":"`+date+`T12:00:00Z","kind":"todo_created","action":"created","target":"Todo","title":"x"}`)
@@ -46,7 +42,7 @@ func (m *activityDaysTransport) RoundTrip(req *http.Request) (*http.Response, er
 
 func fetchActivityDays(t *testing.T, transport *activityDaysTransport) []int64 {
 	t.Helper()
-	return fetchActivityDaysAt(t, transport, time.Date(2026, 10, 23, 0, 30, 0, 0, time.Local))
+	return fetchActivityDaysAt(t, transport, time.Date(2026, 10, 23, 0, 30, 0, 0, time.UTC))
 }
 
 func fetchActivityDaysAt(t *testing.T, transport *activityDaysTransport, now time.Time) []int64 {
@@ -75,7 +71,7 @@ func tryActivityDaysAt(t *testing.T, transport *activityDaysTransport, now time.
 }
 
 func TestFetchTimelineEventsReachesPastMidnight(t *testing.T) {
-	transport := &activityDaysTransport{today: "2026-10-23", days: map[string][]int64{
+	transport := &activityDaysTransport{days: map[string][]int64{
 		"2026-10-23": {1},
 		"2026-10-22": {2, 3},
 		"2026-10-20": {4},
@@ -89,73 +85,58 @@ func TestFetchTimelineEventsStopsOnceTheFeedIsFull(t *testing.T) {
 	for i := range today {
 		today[i] = int64(i + 1)
 	}
-	transport := &activityDaysTransport{today: "2026-10-23", days: map[string][]int64{
+	transport := &activityDaysTransport{days: map[string][]int64{
 		"2026-10-23": today,
 		"2026-10-22": {1000},
 	}}
 
 	assert.Len(t, fetchActivityDays(t, transport), timelineFeedSize)
-	assert.Equal(t, []string{""}, transport.asked)
+	assert.Equal(t, []string{"2026-10-23"}, transport.asked)
 }
 
 func TestFetchTimelineEventsStopsAtTheLookback(t *testing.T) {
-	transport := &activityDaysTransport{today: "2026-10-23", days: map[string][]int64{
+	transport := &activityDaysTransport{days: map[string][]int64{
 		"2026-10-16": {1},
 	}}
 
 	assert.Empty(t, fetchActivityDays(t, transport))
-	assert.Equal(t, []string{"", "2026-10-23", "2026-10-22", "2026-10-21", "2026-10-20", "2026-10-19", "2026-10-18", "2026-10-17"}, transport.asked)
+	assert.Equal(t, []string{"2026-10-23", "2026-10-22", "2026-10-21", "2026-10-20", "2026-10-19", "2026-10-18", "2026-10-17"}, transport.asked)
 }
 
-func TestFetchTimelineEventsKeepsAnEventSeenTwiceOnce(t *testing.T) {
-	transport := &activityDaysTransport{today: "2026-10-22", days: map[string][]int64{
-		"2026-10-22": {1, 2},
-		"2026-10-21": {3},
-	}}
+// The feed's days are UTC, so the week read is the same wherever this machine
+// is, even when its own date is a day ahead or behind.
+func TestFetchTimelineEventsReadsTheSameDaysInAnyTimeZone(t *testing.T) {
+	for name, now := range map[string]time.Time{
+		"a day ahead":  time.Date(2026, 10, 24, 0, 30, 0, 0, time.FixedZone("UTC+9", 9*60*60)),
+		"a day behind": time.Date(2026, 10, 22, 20, 30, 0, 0, time.FixedZone("UTC-4", -4*60*60)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			transport := &activityDaysTransport{days: map[string][]int64{
+				"2026-10-23": {1},
+				"2026-10-17": {2},
+			}}
 
-	assert.Equal(t, []int64{1, 2, 3}, fetchActivityDays(t, transport))
-}
-
-func TestFetchTimelineEventsMissesNoDayWhenBasecampIsAhead(t *testing.T) {
-	transport := &activityDaysTransport{today: "2026-10-24", days: map[string][]int64{
-		"2026-10-24": {1},
-		"2026-10-23": {2},
-		"2026-10-22": {3},
-	}}
-
-	assert.Equal(t, []int64{1, 2, 3}, fetchActivityDays(t, transport))
+			assert.Equal(t, []int64{1, 2}, fetchActivityDaysAt(t, transport, now))
+			assert.Equal(t, []string{"2026-10-23", "2026-10-22", "2026-10-21", "2026-10-20", "2026-10-19", "2026-10-18", "2026-10-17"}, transport.asked)
+		})
+	}
 }
 
 func TestFetchTimelineEventsKeepsTheDaysReadBeforeAFailure(t *testing.T) {
-	transport := &activityDaysTransport{today: "2026-10-23", fails: "2026-10-21", days: map[string][]int64{
+	transport := &activityDaysTransport{fails: "2026-10-21", days: map[string][]int64{
 		"2026-10-23": {1},
 		"2026-10-22": {2},
 		"2026-10-20": {3},
 	}}
 
 	assert.Equal(t, []int64{1, 2}, fetchActivityDays(t, transport))
-	assert.Equal(t, []string{"", "2026-10-23", "2026-10-22", "2026-10-21"}, transport.asked)
+	assert.Equal(t, []string{"2026-10-23", "2026-10-22", "2026-10-21"}, transport.asked)
 }
 
 func TestFetchTimelineEventsReportsAFailureWithNothingRead(t *testing.T) {
-	transport := &activityDaysTransport{today: "2026-10-23", fails: "2026-10-22"}
+	transport := &activityDaysTransport{fails: "2026-10-22"}
 
-	_, err := tryActivityDaysAt(t, transport, time.Date(2026, 10, 23, 0, 30, 0, 0, time.Local))
+	_, err := tryActivityDaysAt(t, transport, time.Date(2026, 10, 23, 0, 30, 0, 0, time.UTC))
 
 	assert.Error(t, err)
-}
-
-// Chile starts daylight saving at midnight on 2026-09-06, so that day has no
-// 00:30 and stepping a timestamp back a day from 2026-09-07 00:30 lands on
-// 2026-09-05.
-func TestFetchTimelineEventsMissesNoDayAcrossAMidnightClockChange(t *testing.T) {
-	santiago, err := time.LoadLocation("America/Santiago")
-	require.NoError(t, err)
-	transport := &activityDaysTransport{today: "2026-09-07", days: map[string][]int64{
-		"2026-09-07": {1},
-		"2026-09-06": {2},
-		"2026-09-05": {3},
-	}}
-
-	assert.Equal(t, []int64{1, 2, 3}, fetchActivityDaysAt(t, transport, time.Date(2026, 9, 7, 0, 30, 0, 0, santiago)))
 }
