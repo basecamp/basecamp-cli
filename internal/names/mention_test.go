@@ -352,9 +352,9 @@ func TestResolveMentionByFullName(t *testing.T) {
 
 	t.Run("a pingable person costs no project lookup", func(t *testing.T) {
 		r, s := newMentionFixture(t)
-		p, i, err := r.ResolveMentionByFullName(ctx, "Jane", []string{"Jane Smith please", "Jane Smith"}, inProject(123))
+		p, i, err := r.ResolveMentionByFullName(ctx, "Jane", []string{"Jane Smith"}, inProject(123))
 		require.NoError(t, err)
-		assert.Equal(t, 1, i)
+		assert.Equal(t, 0, i)
 		assert.Equal(t, "sgid-jane", p.AttachableSGID)
 		assert.Zero(t, s.count(projectPeoplePath))
 	})
@@ -376,10 +376,37 @@ func TestResolveMentionByFullName(t *testing.T) {
 		assert.Nil(t, p)
 	})
 
-	t.Run("a first word that is a pingable's whole name needs no project", func(t *testing.T) {
+	t.Run("a longer agent name wins over a pingable person", func(t *testing.T) {
 		r, s := newMentionFixture(t)
-		s.pingable = append(s.pingable, person(9, "Cher", "sgid-cher", "User"))
-		_, i, err := r.ResolveMentionByFullName(ctx, "Cher", []string{"Cher please"}, inProject(123))
+		s.pingable = append(s.pingable, person(9, "Ann", "sgid-ann", "User"))
+		s.project["123"] = append(s.project["123"],
+			person(10, "Jane Smith Bot", "sgid-jane-bot", "Agent"), person(11, "Ann Bot", "sgid-ann-bot", "Agent"))
+
+		p, i, err := r.ResolveMentionByFullName(ctx, "Jane", []string{"Jane Smith Bot", "Jane Smith"}, inProject(123))
+		require.NoError(t, err)
+		assert.Equal(t, 0, i)
+		assert.Equal(t, "sgid-jane-bot", p.AttachableSGID)
+
+		p, _, err = r.ResolveMentionByFullName(ctx, "Ann", []string{"Ann Bot"}, inProject(123))
+		require.NoError(t, err)
+		assert.Equal(t, "sgid-ann-bot", p.AttachableSGID)
+		assert.Equal(t, 1, s.count(projectPeoplePath), "project people fetched once per run")
+	})
+
+	t.Run("a pingable match stands when the project cannot be read", func(t *testing.T) {
+		r, _ := newMentionFixture(t)
+		unresolvable := func(context.Context) (int64, error) { return 0, errors.New("no such project") }
+		for _, scope := range []ProjectScope{unresolvable, inProject(404)} {
+			p, i, err := r.ResolveMentionByFullName(ctx, "Jane", []string{"Jane Smith please", "Jane Smith"}, scope)
+			require.NoError(t, err)
+			assert.Equal(t, 1, i)
+			assert.Equal(t, "sgid-jane", p.AttachableSGID)
+		}
+	})
+
+	t.Run("a dotted name needs no project", func(t *testing.T) {
+		r, s := newMentionFixture(t)
+		_, i, err := r.ResolveMentionByFullName(ctx, "Jane Smith", []string{"Jane.Smith please"}, inProject(123))
 		require.NoError(t, err)
 		assert.Equal(t, -1, i)
 		assert.Zero(t, s.count(projectPeoplePath))

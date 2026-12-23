@@ -3,6 +3,7 @@ package names
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -104,34 +105,44 @@ func (r *Resolver) ResolveMentionByName(ctx context.Context, input string, scope
 // or -1 when the words are nobody's full name; the caller then falls back to
 // ResolveMentionByName with name, the mention's first word.
 //
-// People and agents are drawn from the same places as there, and a pingable
-// person named exactly name keeps the project from being consulted, as there.
-// A full name that several share is ambiguous, returned with its index.
+// People and agents are drawn from the same places as there. An agent on the
+// project whose name is longer than a pingable person's match wins, so
+// "@Ann Lee Wong" never reaches Ann Lee when Ann Lee Wong is an agent there. The
+// project is consulted only when the text could hold such a name, and a pingable
+// match stands when the project cannot be read. A full name that several share is
+// ambiguous, returned with its index.
 func (r *Resolver) ResolveMentionByFullName(ctx context.Context, name string, candidates []string, scope ProjectScope) (*Person, int, error) {
 	pingable, err := r.getPingable(ctx)
 	if err != nil {
 		return nil, -1, err
 	}
-	if person, i, err := FullNameAmong(candidates, pingable); i >= 0 {
-		return person, i, err
+	person, index, personErr := FullNameAmong(candidates, pingable)
+
+	longer := candidates
+	if index >= 0 {
+		longer = candidates[:index]
 	}
-	for _, p := range pingable {
-		if strings.EqualFold(p.Name, name) {
-			return nil, -1, nil
-		}
+	named := slices.ContainsFunc(pingable, func(p Person) bool { return strings.EqualFold(p.Name, name) })
+	// A dotted @First.Last that is somebody's name says where it ends.
+	if len(longer) == 0 || (named && strings.Contains(name, " ")) {
+		return person, index, personErr
 	}
 
 	agents, err := r.scopedAgents(ctx, scope)
 	if err != nil {
-		// A failed fetch of the project's people is remembered, so the
-		// fallback decides whether the mention can do without them.
+		// Only a mention that nothing pingable answers needs the project. A
+		// failed fetch of its people is remembered, so ResolveMentionByName
+		// reports it if the mention cannot do without them.
 		var scopeErr *ScopeError
-		if errors.As(err, &scopeErr) {
+		if index < 0 && !named && errors.As(err, &scopeErr) {
 			return nil, -1, err
 		}
-		return nil, -1, nil
+		return person, index, personErr
 	}
-	return FullNameAmong(candidates, agents)
+	if agent, i, agentErr := FullNameAmong(longer, agents); i >= 0 {
+		return agent, i, agentErr
+	}
+	return person, index, personErr
 }
 
 // FullNameAmong returns the person whose whole name is the first of candidates
