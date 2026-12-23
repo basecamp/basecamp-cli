@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -171,6 +172,44 @@ func TestResolvePreferences(t *testing.T) {
 			assert.Equal(t, tt.wantVerbose, flags.Verbose, "Verbose")
 		})
 	}
+}
+
+// TestExplicitPreferenceFlagsOnSubcommand pins #954: --hints, --stats and
+// --verbose given on a subcommand must win over config and the release
+// default. resolvePreferences used to read the subcommand's own persistent
+// flag set, where the root's persistent flags carry no Changed bit, so in a
+// release build an explicit flag was overwritten (a dev build masked it
+// because version.IsDev() defaults both to true).
+func TestExplicitPreferenceFlagsOnSubcommand(t *testing.T) {
+	isolateRootTest(t)
+	origVersion := version.Version
+	version.Version = "0.17.1"
+	t.Cleanup(func() { version.Version = origVersion })
+
+	cfgDir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "basecamp")
+	require.NoError(t, os.MkdirAll(cfgDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(cfgDir, "config.json"),
+		[]byte(`{"hints": false, "stats": false, "verbose": 2}`), 0o644))
+
+	root := NewRootCmd()
+	var got appctx.GlobalFlags
+	root.AddCommand(&cobra.Command{
+		Use: "probe",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			app := appctx.FromContext(cmd.Context())
+			require.NotNil(t, app)
+			got = app.Flags
+			return nil
+		},
+	})
+	root.SetOut(&bytes.Buffer{})
+	root.SetErr(&bytes.Buffer{})
+	root.SetArgs([]string{"probe", "--hints", "--stats", "--verbose", "1"})
+	require.NoError(t, root.Execute())
+
+	assert.True(t, got.Hints, "--hints on a subcommand must reach the app")
+	assert.True(t, got.Stats, "--stats on a subcommand must reach the app")
+	assert.Equal(t, 1, got.Verbose, "--verbose on a subcommand must reach the app")
 }
 
 // isolateRootTest sets env vars for hermetic root tests.
