@@ -28,6 +28,12 @@ func Parse(input string) string {
 func ParseFrom(input string, now time.Time) string {
 	input = strings.ToLower(strings.TrimSpace(input))
 
+	// Only now's calendar date matters, so step from it in UTC: where clocks
+	// change at midnight, a local time can be missing on the day stepped to,
+	// and the result lands on another day.
+	year, month, day := now.Date()
+	now = time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+
 	switch input {
 	case "today":
 		return formatDate(now)

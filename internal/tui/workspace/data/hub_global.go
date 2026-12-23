@@ -576,17 +576,25 @@ func (h *Hub) Timeline() *Pool[[]TimelineEventInfo] {
 					return fetchTimelineEvents(ctx, client, acct)
 				})
 
+			// An account that failed is an error only when no account has
+			// anything to show, so a failure can't pass for no activity.
 			var all []TimelineEventInfo
+			var failed error
 			for _, r := range results {
 				if r.Err == nil {
 					all = append(all, r.Data...)
+				} else if failed == nil {
+					failed = r.Err
 				}
+			}
+			if len(all) == 0 && failed != nil {
+				return nil, failed
 			}
 			sort.Slice(all, func(i, j int) bool {
 				return all[i].CreatedAtTS > all[j].CreatedAtTS
 			})
-			if len(all) > 80 {
-				all = all[:80]
+			if len(all) > timelineFeedSize {
+				all = all[:timelineFeedSize]
 			}
 			return all, nil
 		})
@@ -598,14 +606,38 @@ func (h *Hub) Timeline() *Pool[[]TimelineEventInfo] {
 
 // -- Shared fetch helpers
 
+// timelineFeedSize is how many events the activity feed shows.
+const timelineFeedSize = 80
+
+// timelineLookbackDays is how many of the feed's days, today included, a quiet
+// account's feed reads.
+const timelineLookbackDays = 7
+
 // fetchTimelineEvents fetches timeline events from a single account.
+// Basecamp serves the activity feed one day per request, and its days are UTC,
+// so this steps back a day at a time from today in UTC, whatever this
+// machine's date, until the feed is full.
+// A failed request ends the walk but keeps the days already read; it is an
+// error only when they held nothing.
 func fetchTimelineEvents(ctx context.Context, client *basecamp.AccountClient, acct AccountInfo) ([]TimelineEventInfo, error) {
-	result, err := client.Timeline().Progress(ctx, nil)
-	if err != nil {
-		return nil, err
+	var events []basecamp.TimelineEvent
+	today := basecamp.DateOf(hubNow().UTC())
+	for back := 0; back < timelineLookbackDays && len(events) < timelineFeedSize; back++ {
+		result, err := client.Timeline().Progress(ctx, &basecamp.ProgressOptions{
+			Limit: timelineFeedSize - len(events),
+			Date:  today.AddDays(-back),
+		})
+		if err != nil {
+			if len(events) == 0 {
+				return nil, err
+			}
+			break
+		}
+		events = append(events, result.Events...)
 	}
-	infos := make([]TimelineEventInfo, 0, len(result.Events))
-	for _, e := range result.Events {
+
+	infos := make([]TimelineEventInfo, 0, len(events))
+	for _, e := range events {
 		project := ""
 		var projectID int64
 		if e.Bucket != nil {

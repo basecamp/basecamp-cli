@@ -3,11 +3,13 @@ package commands
 import (
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
 	"github.com/spf13/cobra"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/dateparse"
 	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
@@ -18,20 +20,26 @@ func NewTimelineCmd() *cobra.Command {
 	var limit int
 	var page int
 	var all bool
+	var date string
 
 	cmd := &cobra.Command{
 		Use:   "timeline [me]",
 		Short: "View activity timeline",
 		Long: `View activity timelines for the account, a project, or a person.
 
-By default, shows the account-wide activity feed (recent activity across all projects).
+By default, shows one day of the account-wide activity feed: today, or the day
+given with --date. Days, today and yesterday included, start and end at midnight
+UTC. --all fetches every event of that day, not earlier days; to cover several
+days, run it once per day.
 
 Use --in to view a specific project's timeline.
-Use "me" or --person to view a person's activity timeline.`,
-		Annotations: map[string]string{"agent_notes": "Timeline shows activity feed — account-wide by default, or scoped with --in <project> or --person <id>"},
+Use "me" or --person to view a person's activity timeline.
+Those two aren't limited to a day: they start at the latest event, and --all
+fetches their whole history.`,
+		Annotations: map[string]string{"agent_notes": "Account-wide by default, and then one day per call even with --all: today, or --date YYYY-MM-DD. For several days, run it once per day. --in <project> and --person <id> aren't limited to a day; there --all is the whole history."},
 		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runTimeline(cmd, args, project, person, limit, page, all)
+			return runTimeline(cmd, args, project, person, date, limit, page, all)
 		},
 	}
 
@@ -39,8 +47,9 @@ Use "me" or --person to view a person's activity timeline.`,
 	cmd.Flags().StringVar(&project, "in", "", "Project ID or name (alias for --project)")
 	cmd.Flags().StringVar(&person, "person", "", "Person ID or name")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "Maximum number of events to fetch (0 = default 100)")
-	cmd.Flags().BoolVar(&all, "all", false, "Fetch all events (no limit)")
-	cmd.Flags().IntVar(&page, "page", 0, "Fetch a single page (use --all for everything)")
+	cmd.Flags().BoolVar(&all, "all", false, "Fetch all events (no limit); the account-wide feed still covers one day")
+	cmd.Flags().IntVar(&page, "page", 0, "Fetch a single page (use --all for every page)")
+	cmd.Flags().StringVar(&date, "date", "", "Day of the account-wide feed to read (YYYY-MM-DD, today, yesterday)")
 
 	return cmd
 }
@@ -71,12 +80,43 @@ func timelineListOpts(limit, page int, all bool) *basecamp.TimelineListOptions {
 	return opts
 }
 
-func runTimeline(cmd *cobra.Command, args []string, project, person string, limit, page int, all bool) error {
+// timelineDay parses --date. Basecamp reads a day it can't parse as today,
+// so anything that isn't a date is refused here, as is a future day, which
+// has no activity; dateparse reads a weekday name as the next one. The feed's
+// days are UTC, so today and yesterday are too, and match the feed read
+// without --date. UTC's tomorrow is allowed, since it's already today on
+// machines ahead of UTC.
+func timelineDay(date string, now time.Time) (basecamp.Date, error) {
+	now = now.UTC()
+	day, err := basecamp.ParseDate(dateparse.ParseFrom(date, now))
+	if err != nil || day.IsZero() {
+		return basecamp.Date{}, output.ErrUsageHint(fmt.Sprintf("invalid --date %q", date), "Use YYYY-MM-DD, today or yesterday.")
+	}
+	if day.After(basecamp.DateOf(now).AddDays(1)) {
+		return basecamp.Date{}, output.ErrUsageHint(fmt.Sprintf("--date %s is in the future", day), "The activity feed has nothing after today.")
+	}
+	return day, nil
+}
+
+func runTimeline(cmd *cobra.Command, args []string, project, person, date string, limit, page int, all bool) error {
 	if err := validateTimelinePagination(limit, page, all); err != nil {
 		return err
 	}
+	var day basecamp.Date
+	// An empty --date is refused, not read as today: it's usually a script's
+	// unset variable.
+	if cmd.Flags().Changed("date") {
+		if project != "" || person != "" || len(args) > 0 {
+			return output.ErrUsage("--date reads the account-wide feed; Basecamp doesn't filter project or person timelines by day")
+		}
+		var err error
+		if day, err = timelineDay(date, time.Now()); err != nil {
+			return err
+		}
+	}
 
 	app := appctx.FromContext(cmd.Context())
+	scope := newFollowUpScope(app)
 
 	if err := ensureAccount(cmd, app); err != nil {
 		return err
@@ -116,22 +156,37 @@ func runTimeline(cmd *cobra.Command, args []string, project, person string, limi
 	}
 
 	// Default: account-wide activity feed
-	result, err := app.Account().Timeline().Progress(cmd.Context(), &basecamp.ProgressOptions{Limit: opts.Limit, Page: opts.Page})
+	result, err := app.Account().Timeline().Progress(cmd.Context(), &basecamp.ProgressOptions{Limit: opts.Limit, Page: opts.Page, Date: day})
 	if err != nil {
 		return convertSDKError(err)
 	}
 
+	// Undated, the day is today in UTC as Basecamp's clock has it, so leave
+	// the day unnamed, and the day before it, rather than guess from this one.
+	scopeArgs := scope.args(app.Config.AccountID)
+	summary := fmt.Sprintf("%d events today", len(result.Events))
+	earlier := output.Breadcrumb{Action: "earlier", Cmd: "basecamp timeline --date <YYYY-MM-DD>" + scopeArgs, Description: "View an earlier day"}
+	if !day.IsZero() {
+		summary = fmt.Sprintf("%d events on %s", len(result.Events), day)
+		earlier = output.Breadcrumb{
+			Action:      "previous",
+			Cmd:         fmt.Sprintf("basecamp timeline --date %s", day.AddDays(-1)) + scopeArgs,
+			Description: "View the day before",
+		}
+	}
+
 	respOpts := []output.ResponseOption{
-		output.WithSummary(fmt.Sprintf("%d recent events", len(result.Events))),
+		output.WithSummary(summary),
 		output.WithBreadcrumbs(
+			earlier,
 			output.Breadcrumb{
 				Action:      "project",
-				Cmd:         "basecamp timeline --in <project>",
+				Cmd:         "basecamp timeline --in <project>" + scopeArgs,
 				Description: "View project timeline",
 			},
 			output.Breadcrumb{
 				Action:      "person",
-				Cmd:         "basecamp timeline me",
+				Cmd:         "basecamp timeline me" + scopeArgs,
 				Description: "View your activity",
 			},
 		),
@@ -179,7 +234,7 @@ func runProjectTimeline(cmd *cobra.Command, project string, opts *basecamp.Timel
 			output.Breadcrumb{
 				Action:      "account",
 				Cmd:         "basecamp timeline",
-				Description: "View account-wide timeline",
+				Description: "View today's account-wide timeline",
 			},
 			output.Breadcrumb{
 				Action:      "project",
@@ -232,7 +287,7 @@ func runPersonTimeline(cmd *cobra.Command, personArg string, opts *basecamp.Time
 			output.Breadcrumb{
 				Action:      "account",
 				Cmd:         "basecamp timeline",
-				Description: "View account-wide timeline",
+				Description: "View today's account-wide timeline",
 			},
 			output.Breadcrumb{
 				Action:      "person",
