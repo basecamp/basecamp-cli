@@ -11,6 +11,7 @@ import (
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/dateparse"
@@ -63,8 +64,8 @@ fetches their whole history.`,
 	cmd.Flags().IntVar(&page, "page", 0, "Fetch only this page, starting at 1 (use --all for every page)")
 	cmd.Flags().StringVar(&days.date, "date", "", "Day of the account-wide feed to read (YYYY-MM-DD, today, yesterday)")
 	cmd.Flags().StringVar(&days.since, "since", "", "First day of a range of the account-wide feed to read (YYYY-MM-DD, today, yesterday, or how far back: 10d, 4w)")
-	cmd.Flags().StringSliceVar(&filter.projects, "projects", nil, "Only these projects in the account-wide feed, by ID or name (comma-separated; repeatable)")
-	cmd.Flags().StringSliceVar(&filter.people, "people", nil, "Only what these people did in the account-wide feed, by ID, name, email or me (comma-separated; repeatable)")
+	timelineFilterVar(cmd, &filter.projects, "projects", "Only these projects in the account-wide feed, by ID or name (comma-separated; repeatable)")
+	timelineFilterVar(cmd, &filter.people, "people", "Only what these people did in the account-wide feed, by ID, name, email or me (comma-separated; repeatable)")
 	cmd.Flags().StringVar(&days.until, "until", "", "Last day of the range, included; needs --since (default today)")
 
 	return cmd
@@ -179,6 +180,25 @@ func timelineDay(flag, date string, now time.Time) (basecamp.Date, error) {
 // timelineFilter holds the flags that narrow the account-wide feed.
 type timelineFilter struct {
 	projects, people []string
+}
+
+// timelineFilterValue is a comma-separated, repeatable list that keeps an empty
+// occurrence. A plain string slice drops it, so --projects 10 --projects "$P"
+// with P unset would quietly read project 10 alone.
+type timelineFilterValue struct{ pflag.Value }
+
+func (v timelineFilterValue) Set(s string) error {
+	if s == "" {
+		s = `""`
+	}
+	return v.Value.Set(s)
+}
+
+func timelineFilterVar(cmd *cobra.Command, values *[]string, name, usage string) {
+	cmd.Flags().StringSliceVar(values, name, nil, usage)
+	flag := cmd.Flags().Lookup(name)
+	flag.Value = timelineFilterValue{flag.Value}
+	flag.DefValue = "" // the wrapped type would otherwise show "(default [])" in help
 }
 
 // apply resolves the projects and people to the IDs the feed is limited to.
