@@ -2655,3 +2655,166 @@ func TestChatLineKeepsTheCreatorsClientFlag(t *testing.T) {
 		})
 	}
 }
+
+const chatReplyPost = "POST /99999/chats/700/lines.json"
+
+const chatReplyJSON = `{"id":112,"content":"On it","created_at":"2026-10-19T15:15:25.688Z","original_id":111,` +
+	`"original":{"id":111,"title":"Ship it?","creator":{"id":1001,"name":"Jason Fried"}}}`
+
+// A line ID is enough to reply: the chat is looked up from it, and --in only
+// has to agree with where the line is.
+func TestChatReplyFindsTheChatFromTheLineID(t *testing.T) {
+	for _, args := range [][]string{
+		{"reply", "111", "On it"},
+		{"reply", "111", "--content", "On it"},
+		{"reply", "111", "On it", "--in", "333"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			f := newPingsFakeWithPeople()
+			f.on("GET", "/99999/projects.json", 200, `[{"id":333,"name":"Launch"}]`)
+			f.on("GET", "/99999/recordings/111.json", 200, `{"id":111,"type":"Chat::Lines::Text","parent":{"id":700},"bucket":{"id":333,"type":"Project"}}`)
+			f.on("POST", "/99999/chats/700/lines.json", 201, chatReplyJSON)
+
+			env, err := runPings(t, f, NewChatCmd, args...)
+			require.NoError(t, err)
+
+			require.True(t, f.asked(chatReplyPost), f.requests)
+			assert.Equal(t, map[string]any{"content": "On it", "original_id": float64(111)}, f.body(chatReplyPost))
+			assert.Equal(t, "Posted reply #112 to #111", env.Summary)
+			assert.Contains(t, env.crumbs(), "basecamp chat messages --room 700 --in 333")
+			assert.EqualValues(t, 111, dataMap(t, env)["original_id"])
+		})
+	}
+}
+
+// A chat line URL, or --room, names the chat, so nothing is looked up.
+func TestChatReplyUsesTheNamedChat(t *testing.T) {
+	for _, args := range [][]string{
+		{"reply", "https://3.basecamp.com/0099999/buckets/333/chats/700@111", "On it", "--room", "456"},
+		{"reply", "111", "On it", "--room", "700"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			f := newPingsFakeWithPeople()
+			f.on("POST", "/99999/chats/700/lines.json", 201, chatReplyJSON)
+
+			_, err := runPings(t, f, NewChatCmd, args...)
+			require.NoError(t, err)
+
+			assert.EqualValues(t, 111, f.body(chatReplyPost)["original_id"])
+			assert.False(t, f.askedAbout("/recordings/"), f.requests)
+		})
+	}
+}
+
+// In a Ping, by line ID or URL, only the Ping's people can be mentioned and the
+// follow-ups are the Ping's.
+func TestChatReplyInAPing(t *testing.T) {
+	for _, ref := range []string{"111", "https://app.basecamp.com/0099999/circles/500@111"} {
+		t.Run(ref, func(t *testing.T) {
+			f := newPingsFakeWithPeople()
+			f.on("GET", "/99999/recordings/111.json", 200, `{"id":111,"type":"Chat::Lines::Text","parent":{"id":700},"bucket":{"id":500,"type":"Circle"}}`)
+			f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+			f.on("POST", "/99999/chats/700/lines.json", 201, chatReplyJSON)
+
+			env, err := runPings(t, f, NewChatCmd, "reply", ref, "thanks @Jason and @Jane.Smith")
+			require.NoError(t, err)
+
+			body := f.body(chatReplyPost)
+			assert.EqualValues(t, 111, body["original_id"])
+			assert.Equal(t, "text/html", body["content_type"])
+			assert.Contains(t, body["content"], "sgid-1001")
+			assert.Contains(t, env.Notice, "@Jane.Smith")
+			assert.Contains(t, env.Notice, "only people in this ping")
+			assert.Contains(t, env.crumbs(), "basecamp pings messages 500")
+		})
+	}
+}
+
+func TestChatReplyRefusesALineItCannotPlace(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{"not an ID", []string{"reply", "abc", "On it"}, "Invalid chat line ID"},
+		{"a to-do", []string{"reply", "222", "On it"}, "#222 is not a chat line"},
+		{"another project", []string{"reply", "111", "On it", "--in", "444"}, "Chat line #111 is not in project 444"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPingsFakeWithPeople()
+			f.on("GET", "/99999/projects.json", 200, `[{"id":444,"name":"Elsewhere"}]`)
+			f.on("GET", "/99999/recordings/111.json", 200, `{"id":111,"type":"Chat::Lines::Text","parent":{"id":700},"bucket":{"id":333,"type":"Project"}}`)
+			f.on("GET", "/99999/recordings/222.json", 200, `{"id":222,"type":"Todo","parent":{"id":700},"bucket":{"id":333,"type":"Project"}}`)
+
+			_, err := runPings(t, f, NewChatCmd, tc.args...)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.wantErr)
+			assert.False(t, f.askedAbout("POST"), f.requests)
+		})
+	}
+}
+
+// Basecamp refuses a reply to a line that isn't in the chat, or is gone, without
+// saying why.
+func TestChatReplyRefusalSaysWhatToCheck(t *testing.T) {
+	f := newPingsFakeWithPeople()
+	f.on("POST", "/99999/chats/456/lines.json", 422, `{}`)
+
+	_, err := runPings(t, f, NewChatCmd, "reply", "111", "On it", "--room", "456")
+	require.Error(t, err)
+	assert.Contains(t, pingsErrorHint(t, err), "line #111 is in this chat")
+}
+
+func TestChatLineReplyTo(t *testing.T) {
+	jason := &basecamp.Person{Name: "Jason Fried"}
+	for _, tc := range []struct {
+		name string
+		line basecamp.CampfireLine
+		want string
+	}{
+		{"not a reply", basecamp.CampfireLine{ID: 1}, ""},
+		{"quotes the title", basecamp.CampfireLine{OriginalID: 111, Original: &basecamp.CampfireLineOriginal{ID: 111, Title: "Ship it?", Creator: jason}}, "#111 Jason Fried: Ship it?"},
+		{"prefers the excerpt", basecamp.CampfireLine{OriginalID: 111, Original: &basecamp.CampfireLineOriginal{ID: 111, Title: "Ship it?", Excerpt: "Ship\nit", Creator: jason}}, "#111 Jason Fried: Ship it"},
+		{"cuts a long excerpt", basecamp.CampfireLine{OriginalID: 111, Original: &basecamp.CampfireLineOriginal{ID: 111, Excerpt: strings.Repeat("é", 101)}}, "#111: " + strings.Repeat("é", 100) + "…"},
+		{"quoted line deleted", basecamp.CampfireLine{OriginalID: 111}, "#111, since deleted"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, chatLineReplyTo(&tc.line))
+		})
+	}
+}
+
+// People reading a chat see which line a reply answers; JSON readers get the
+// API's own fields, with nothing added to content.
+func TestChatReadsShowTheLineAReplyAnswers(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"messages", []string{"messages", "--room", "700", "--in", "333"}, "On it (reply to #111 Jason Fried: Ship it?)"},
+		{"line", []string{"line", "112", "--room", "700", "--in", "333"}, "**Reply To:** #111 Jason Fried: Ship it?"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, format := range []output.Format{output.FormatMarkdown, output.FormatJSON} {
+				f := newPingsFakeWithPeople()
+				f.on("GET", "/99999/projects.json", 200, `[{"id":333,"name":"Launch"}]`)
+				f.on("GET", "/99999/chats/700/lines.json", 200, "["+chatReplyJSON+"]")
+				f.on("GET", "/99999/chats/700/lines/112.json", 200, chatReplyJSON)
+				f.on("GET", "/99999/recordings/112/comments.json", 200, `[]`)
+				app, _ := newTestAppWithTransport(t, f)
+				buf := &bytes.Buffer{}
+				app.Output = output.New(output.Options{Format: format, Writer: buf})
+
+				require.NoError(t, executeChatCommand(NewChatCmd(), app, tc.args...))
+				if format == output.FormatMarkdown {
+					assert.Contains(t, buf.String(), tc.want)
+				} else {
+					assert.Contains(t, buf.String(), `"content": "On it"`)
+					assert.Contains(t, buf.String(), `"original_id": 111`)
+					assert.NotContains(t, buf.String(), "reply_to")
+				}
+			}
+		})
+	}
+}

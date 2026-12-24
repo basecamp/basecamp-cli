@@ -13,6 +13,10 @@ fields:
     role: body
     format: text
 
+  reply_to:
+    role: detail
+    format: text
+
   creator:
     role: detail
     format: person
@@ -33,4 +37,4 @@ views:
     sections:
       - fields: [content]
       - heading: Metadata
-        fields: [id, created_at, creator]
+        fields: [reply_to, id, created_at, creator]

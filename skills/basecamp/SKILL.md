@@ -211,8 +211,8 @@ basecamp comments thread "<comment-url>" --json
 # Post to .data.reply_target.recording_id
 ```
 
-Use `comments show` when only the cheap reply target and mention atoms are
-needed; use `comments thread` when surrounding discussion matters.
+In a chat or ping, reply with `chat reply <line-id|url> "text"`. A line that is
+a reply carries the line it answers in `original`.
 
 ## Pings
 
