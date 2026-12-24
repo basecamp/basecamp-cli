@@ -184,7 +184,7 @@ const (
 	// named — moved since the event, most likely.
 	ReasonBucketMismatch Reason = "bucket_mismatch"
 	// ReasonUnroutable: the SDK has no typed read for the pointer's type. Not
-	// retried on a timer; only a redispatch re-runs it.
+	// retried: the pointer's type never changes.
 	ReasonUnroutable Reason = "unroutable"
 	// ReasonNoRoute: shared by both states — a mentioned or assigned record in
 	// a project connect.json does not serve is blocked (and answered with a
@@ -208,6 +208,6 @@ const (
 	// internal/connector Intake.sweepBlockedRetries). A day is the right bound
 	// for a failing server, which is not coming back on its own after one; a
 	// broken connect.json is a local file, and an operator away for a week is
-	// ordinary. `basecamp connect redispatch <id>` still runs one at once.
+	// ordinary.
 	ReasonConfigUnreadable Reason = "config_unreadable"
 )

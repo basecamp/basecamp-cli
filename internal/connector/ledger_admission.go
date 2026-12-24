@@ -35,7 +35,7 @@ var (
 func (l *Ledger) Admission() Admission { return Admission{ledger: l} }
 
 // undecided is where a record may be for admission to decide it: seen, which
-// nothing has judged yet, and blocked, which recovery and redispatch decide
+// nothing has judged yet, and blocked, which the timed retry decides
 // again. Everything past these was decided by admission or moved on by
 // dispatch, and is never decided a second time.
 var undecided = []RecordState{StateSeen, StateBlocked}
@@ -46,20 +46,20 @@ var undecided = []RecordState{StateSeen, StateBlocked}
 //
 // A blocked record is loaded only when something has given it an attempt to
 // make, and only once that attempt is due — whoever handed the id over. The
-// queue carries an id and not the revision it was claimed at, and `basecamp
-// connect redispatch` runs beside a live connector, so a person can re-decide
-// a record between the sweep's offer and admission taking it; without this,
+// queue carries an id and not the revision it was claimed at, so a record can
+// be re-decided between the sweep's offer and admission taking it — by a
+// duplicate offer decided first, and, when this was written, by `connect
+// redispatch`, which went with the worker side (#815); without this,
 // admission would load the newer revision and decide it at once, inside the
 // interval that re-decision had just written (Copilot on #770).
 //
 // No next_retry_at means no attempt is owed — an untimed reason, or a window
 // that has passed — and that is a reason to stay blocked, not permission to
 // run. Absent information is not consent: read the other way, a record with
-// no schedule would be eligible immediately and on every tick after it. What
-// gives an untimed record an attempt is a person: a redispatch stamps
-// next_retry_at as it authorizes (authorizeBlocked), so the rerun it asks for
-// runs at once and a rerun that never happened is picked up by the sweep
-// rather than stranded.
+// no schedule would be eligible immediately and on every tick after it. Only
+// Ledger.Redispatch gives an untimed record an attempt, by stamping
+// next_retry_at as it authorizes (authorizeBlocked), and nothing outside tests
+// calls it since `connect redispatch` went (#815).
 func (a Admission) LoadUndecided(ctx context.Context, id int64) (admission.Event, bool, error) {
 	record, ok, err := a.ledger.Get(ctx, id)
 	if err != nil || !ok {
