@@ -58,13 +58,13 @@ func TestFilesListingGroupsRefuseUnknownSubcommands(t *testing.T) {
 	}{
 		{[]string{"doc", "get", "789"}, "get", "Did you mean: files documents show 789"},
 		{[]string{"doc", "edit", "789"}, "edit", "Did you mean: files documents update 789"},
-		{[]string{"doc", "edit", "789", "--content", "x"}, "edit", "Did you mean: files documents update 789"},
+		{[]string{"doc", "edit", "789", "--content", "x"}, "edit", "Did you mean: files documents update 789 (with the flags you gave)"},
 		{[]string{"doc", "789"}, "789", "Did you mean: files documents show 789"},
 		{[]string{"doc", url}, url, "Did you mean: files documents show " + url},
 		{[]string{"doc", "trash", "789"}, "trash", "Did you mean: files trash 789"},
 		{[]string{"doc", "zzz"}, "zzz", "Run: files documents --help"},
 		{[]string{"uploads", "get", "789"}, "get", "Did you mean: files show 789"},
-		{[]string{"uploads", "update", "789", "--title", "x"}, "update", "Did you mean: files update 789"},
+		{[]string{"uploads", "update", "789", "--title", "x"}, "update", "Did you mean: files update 789 (with the flags you gave)"},
 		{[]string{"folder", "show", "789"}, "show", "Did you mean: files show 789"},
 	} {
 		t.Run(tc.args[0]+" "+tc.args[1], func(t *testing.T) {

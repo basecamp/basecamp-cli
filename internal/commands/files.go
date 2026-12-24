@@ -1206,11 +1206,18 @@ func rejectUnknownFilesSubcommand(group *cobra.Command) {
 	}
 	// Flags are parsed before Args is checked, so a flag of the command that
 	// was meant would be reported as unknown instead of the word before it.
+	// Parsing stops at that flag, so what follows it is unknown here and the
+	// suggestion can only say to keep it.
 	group.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		if args := cmd.Flags().Args(); cmd == group && len(args) > 0 {
-			return cmd.Args(cmd, args)
+		args := cmd.Flags().Args()
+		if cmd != group || len(args) == 0 {
+			return err
 		}
-		return err
+		unknown := output.AsError(cmd.Args(cmd, args))
+		if strings.HasPrefix(unknown.Hint, "Did you mean: ") {
+			unknown.Hint += " (with the flags you gave)"
+		}
+		return unknown
 	})
 }
 
