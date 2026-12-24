@@ -49,7 +49,7 @@ func NewTodosCmd() *cobra.Command {
 		Use:         "todos",
 		Short:       "Manage todos",
 		Long:        "List, show, create, and manage Basecamp todos.",
-		Annotations: map[string]string{"agent_notes": "basecamp todos complete accepts multiple IDs: basecamp todos complete 1 2 3\nbasecamp todos list without a project lists every project's todos; --all-projects forces that over a configured default\n--assignee works in both scopes but differently: account-wide (--all-projects, or no project in scope) it is a server-side filter; inside a project it is applied client-side. --due is account-wide only\n@mentions work in --description on create and update: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First.Last for fuzzy matching"},
+		Annotations: map[string]string{"agent_notes": "basecamp todos complete accepts multiple IDs: basecamp todos complete 1 2 3\nbasecamp todos list without a project lists every project's todos; --all-projects forces that over a configured default\n--assignee works in both scopes but differently: account-wide (--all-projects, or no project in scope) it is a server-side filter; inside a project it is applied client-side. --due is account-wide only\n@mentions work in --description on create and update: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching"},
 	}
 
 	cmd.AddCommand(
@@ -1189,8 +1189,8 @@ does not notify them otherwise:
 
   basecamp todos create "Call the vendor back" --assignee "Annie Bryan" --notify --in <project>
 
-@mentions work in --description (@Name, @First.Last, [@Name](mention:SGID) or
-[@Name](person:ID)), not in the title.
+@mentions work in --description (@Name, @First Last, @First.Last,
+[@Name](mention:SGID) or [@Name](person:ID)), not in the title.
 
 Use - as the content argument to read the todo title from stdin:
   printf 'Call the vendor back' | basecamp todos create - --in <project>`,
@@ -1489,8 +1489,8 @@ Set or clear the people notified when the todo is completed:
   basecamp todos update 789 --notify-on-completion "Jane Smith,Bob"
   basecamp todos update 789 --no-notify-on-completion
 
-@mentions work in --description (@Name, @First.Last, [@Name](mention:SGID) or
-[@Name](person:ID)), not in the title.`,
+@mentions work in --description (@Name, @First Last, @First.Last,
+[@Name](mention:SGID) or [@Name](person:ID)), not in the title.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>")
