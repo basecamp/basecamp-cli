@@ -334,6 +334,8 @@ func Execute() {
 	cmd.AddCommand(commands.NewUnassignCmd())
 	cmd.AddCommand(commands.NewSpotlightCmd())
 	cmd.AddCommand(commands.NewUnspotlightCmd())
+	cmd.AddCommand(commands.NewMoveCmd())
+	cmd.AddCommand(commands.NewCopyCmd())
 	cmd.AddCommand(commands.NewMessagesCmd())
 	cmd.AddCommand(commands.NewCardsCmd())
 	cmd.AddCommand(commands.NewURLCmd())

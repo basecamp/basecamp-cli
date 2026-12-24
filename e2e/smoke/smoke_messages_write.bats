@@ -82,6 +82,34 @@ setup_file() {
   assert_success
 }
 
+@test "copy copies an item without its type" {
+  local id_file="$BATS_FILE_TMPDIR/message_id"
+  [[ -f "$id_file" ]] || mark_unverifiable "No message created in prior test"
+  local msg_id
+  msg_id=$(<"$id_file")
+
+  run_smoke basecamp copy "$msg_id" --json
+  assert_success
+  assert_json_value '.ok' 'true'
+  assert_json_value '.data.source_id' "$msg_id"
+  assert_json_not_null '.data.id'
+
+  run_smoke basecamp messages trash "$(echo "$output" | jq -r '.data.id')" -p "$QA_PROJECT" --json
+  assert_success
+}
+
+@test "move refuses the place the item is already in" {
+  local id_file="$BATS_FILE_TMPDIR/message_id"
+  [[ -f "$id_file" ]] || mark_unverifiable "No message created in prior test"
+  local msg_id
+  msg_id=$(<"$id_file")
+
+  run_smoke basecamp move "$msg_id" --to-board "$QA_MESSAGEBOARD" --json
+  assert_failure
+  assert_json_value '.ok' 'false'
+  assert_output_contains "already in"
+}
+
 @test "messages move refuses the board the message is already on" {
   local id_file="$BATS_FILE_TMPDIR/message_id"
   [[ -f "$id_file" ]] || mark_unverifiable "No message created in prior test"

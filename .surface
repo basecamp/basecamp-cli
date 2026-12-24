@@ -140,6 +140,7 @@ ARG basecamp config set 01 <value>
 ARG basecamp config trust 00 [path]
 ARG basecamp config unset 00 <key>
 ARG basecamp config untrust 00 [path]
+ARG basecamp copy 00 <id|url>
 ARG basecamp docs archive 00 <id|url>
 ARG basecamp docs copy 00 <id|url>...
 ARG basecamp docs doc create 00 <title>
@@ -343,6 +344,7 @@ ARG basecamp messagetypes create 00 <name>
 ARG basecamp messagetypes delete 00 <id>
 ARG basecamp messagetypes show 00 <id>
 ARG basecamp messagetypes update 00 <id>
+ARG basecamp move 00 <id|url>
 ARG basecamp msgs archive 00 <id|url>
 ARG basecamp msgs copy 00 <id|url>
 ARG basecamp msgs create 00 <title>
@@ -818,6 +820,7 @@ CMD basecamp config show
 CMD basecamp config trust
 CMD basecamp config unset
 CMD basecamp config untrust
+CMD basecamp copy
 CMD basecamp docs
 CMD basecamp docs archive
 CMD basecamp docs copy
@@ -1130,6 +1133,7 @@ CMD basecamp messagetypes list
 CMD basecamp messagetypes show
 CMD basecamp messagetypes update
 CMD basecamp migrate
+CMD basecamp move
 CMD basecamp msgs
 CMD basecamp msgs archive
 CMD basecamp msgs copy
@@ -5859,6 +5863,37 @@ FLAG basecamp config untrust --stats type=bool
 FLAG basecamp config untrust --styled type=bool
 FLAG basecamp config untrust --todolist type=string
 FLAG basecamp config untrust --verbose type=count
+FLAG basecamp copy --account type=string
+FLAG basecamp copy --agent type=bool
+FLAG basecamp copy --cache-dir type=string
+FLAG basecamp copy --count type=bool
+FLAG basecamp copy --help type=bool
+FLAG basecamp copy --hints type=bool
+FLAG basecamp copy --ids-only type=bool
+FLAG basecamp copy --in type=string
+FLAG basecamp copy --include-comments type=bool
+FLAG basecamp copy --jq type=string
+FLAG basecamp copy --json type=bool
+FLAG basecamp copy --markdown type=bool
+FLAG basecamp copy --md type=bool
+FLAG basecamp copy --no-hints type=bool
+FLAG basecamp copy --no-stats type=bool
+FLAG basecamp copy --profile type=string
+FLAG basecamp copy --project type=string
+FLAG basecamp copy --quiet type=bool
+FLAG basecamp copy --stats type=bool
+FLAG basecamp copy --styled type=bool
+FLAG basecamp copy --to-board type=string
+FLAG basecamp copy --to-card-table type=string
+FLAG basecamp copy --to-folder type=string
+FLAG basecamp copy --to-inbox type=string
+FLAG basecamp copy --to-list type=string
+FLAG basecamp copy --to-project type=string
+FLAG basecamp copy --to-questionnaire type=string
+FLAG basecamp copy --to-schedule type=string
+FLAG basecamp copy --to-todoset type=string
+FLAG basecamp copy --todolist type=string
+FLAG basecamp copy --verbose type=count
 FLAG basecamp docs --account type=string
 FLAG basecamp docs --agent type=bool
 FLAG basecamp docs --cache-dir type=string
@@ -13740,6 +13775,36 @@ FLAG basecamp migrate --stats type=bool
 FLAG basecamp migrate --styled type=bool
 FLAG basecamp migrate --todolist type=string
 FLAG basecamp migrate --verbose type=count
+FLAG basecamp move --account type=string
+FLAG basecamp move --agent type=bool
+FLAG basecamp move --cache-dir type=string
+FLAG basecamp move --count type=bool
+FLAG basecamp move --help type=bool
+FLAG basecamp move --hints type=bool
+FLAG basecamp move --ids-only type=bool
+FLAG basecamp move --in type=string
+FLAG basecamp move --jq type=string
+FLAG basecamp move --json type=bool
+FLAG basecamp move --markdown type=bool
+FLAG basecamp move --md type=bool
+FLAG basecamp move --no-hints type=bool
+FLAG basecamp move --no-stats type=bool
+FLAG basecamp move --profile type=string
+FLAG basecamp move --project type=string
+FLAG basecamp move --quiet type=bool
+FLAG basecamp move --stats type=bool
+FLAG basecamp move --styled type=bool
+FLAG basecamp move --to-board type=string
+FLAG basecamp move --to-card-table type=string
+FLAG basecamp move --to-folder type=string
+FLAG basecamp move --to-inbox type=string
+FLAG basecamp move --to-list type=string
+FLAG basecamp move --to-project type=string
+FLAG basecamp move --to-questionnaire type=string
+FLAG basecamp move --to-schedule type=string
+FLAG basecamp move --to-todoset type=string
+FLAG basecamp move --todolist type=string
+FLAG basecamp move --verbose type=count
 FLAG basecamp msgs --account type=string
 FLAG basecamp msgs --agent type=bool
 FLAG basecamp msgs --cache-dir type=string
@@ -23036,6 +23101,7 @@ SUB basecamp config show
 SUB basecamp config trust
 SUB basecamp config unset
 SUB basecamp config untrust
+SUB basecamp copy
 SUB basecamp docs
 SUB basecamp docs archive
 SUB basecamp docs copy
@@ -23348,6 +23414,7 @@ SUB basecamp messagetypes list
 SUB basecamp messagetypes show
 SUB basecamp messagetypes update
 SUB basecamp migrate
+SUB basecamp move
 SUB basecamp msgs
 SUB basecamp msgs archive
 SUB basecamp msgs copy

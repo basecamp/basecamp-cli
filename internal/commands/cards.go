@@ -1840,49 +1840,7 @@ the new card.`,
 				"Never re-run a copy that reported in_progress: each run makes another copy; check an in_progress one with basecamp filings show <filing id>.",
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			filingSet := cmd.Flags().Changed("to-project") || cmd.Flags().Changed("to-card-table")
-			if filingSet {
-				if err := validateFilingFlags(toProject, toCardTable); err != nil {
-					return err
-				}
-			}
-
-			app := appctx.FromContext(cmd.Context())
-			scope := newFollowUpScope(app)
-			if err := ensureAccount(cmd, app); err != nil {
-				return err
-			}
-
-			ref, err := parseFilingRef(app, args[0], "card", "cards", "…/card_tables/cards/<id>")
-			if err != nil {
-				return err
-			}
-
-			var table *basecamp.CardTable
-			if filingSet {
-				if table, err = resolveFilingTable(cmd, app, toProject, toCardTable); err != nil {
-					return err
-				}
-			}
-
-			card, err := app.Account().Cards().Get(cmd.Context(), ref.id)
-			if err != nil {
-				return convertSDKError(err)
-			}
-			if err := requireFilableCard(card, ref.id); err != nil {
-				return err
-			}
-			if err := rejectProjectConflict(cmd, app, "card", *project, ref.project, card.Bucket.ID); err != nil {
-				return err
-			}
-
-			if table == nil {
-				if _, table, err = resolveCardTableForCard(cmd, app, strconv.FormatInt(card.Bucket.ID, 10), "", card); err != nil {
-					return err
-				}
-			}
-
-			return runFiling(cmd, app, scope, cardFiling(app, basecamp.FilingCopy, card, table, includeComments))
+			return copyCardToCardTable(cmd, args[0], *project, toProject, toCardTable, includeComments)
 		},
 	}
 
@@ -1890,6 +1848,54 @@ the new card.`,
 	cmd.Flags().BoolVar(&includeComments, "include-comments", false, "Copy the card's comments too")
 
 	return guardFilingFlags(cmd)
+}
+
+// copyCardToCardTable copies a card onto the card table that --to-project and
+// --to-card-table name, or with neither onto the card's own.
+func copyCardToCardTable(cmd *cobra.Command, arg, flagProject, toProject, toCardTable string, includeComments bool) error {
+	filingSet := cmd.Flags().Changed("to-project") || cmd.Flags().Changed("to-card-table")
+	if filingSet {
+		if err := validateFilingFlags(toProject, toCardTable); err != nil {
+			return err
+		}
+	}
+
+	app := appctx.FromContext(cmd.Context())
+	scope := newFollowUpScope(app)
+	if err := ensureAccount(cmd, app); err != nil {
+		return err
+	}
+
+	ref, err := parseFilingRef(app, arg, "card", "cards", "…/card_tables/cards/<id>")
+	if err != nil {
+		return err
+	}
+
+	var table *basecamp.CardTable
+	if filingSet {
+		if table, err = resolveFilingTable(cmd, app, toProject, toCardTable); err != nil {
+			return err
+		}
+	}
+
+	card, err := app.Account().Cards().Get(cmd.Context(), ref.id)
+	if err != nil {
+		return convertSDKError(err)
+	}
+	if err := requireFilableCard(card, ref.id); err != nil {
+		return err
+	}
+	if err := rejectProjectConflict(cmd, app, "card", flagProject, ref.project, card.Bucket.ID); err != nil {
+		return err
+	}
+
+	if table == nil {
+		if _, table, err = resolveCardTableForCard(cmd, app, strconv.FormatInt(card.Bucket.ID, 10), "", card); err != nil {
+			return err
+		}
+	}
+
+	return runFiling(cmd, app, scope, cardFiling(app, basecamp.FilingCopy, card, table, includeComments))
 }
 
 // addFilingDestinationFlags adds --to-project and --to-card-table, which name

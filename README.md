@@ -123,6 +123,8 @@ basecamp todos list --in 12345                    # Todos in a project
 basecamp todos create "Fix bug" --in 12345        # Create todo
 basecamp todos complete 67890                     # Complete todo
 basecamp cards done 67890 --in 12345              # Complete card (move to Done)
+basecamp move 67890 --to-project "Marketing"      # Move any item to another project
+basecamp copy 67890 --to-project "Marketing"      # Copy any item
 basecamp search "authentication"                  # Search across projects
 basecamp files list --in 12345                    # List docs & files
 basecamp cards list --in 12345                    # List cards (Kanban)
