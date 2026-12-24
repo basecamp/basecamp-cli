@@ -357,6 +357,7 @@ func Execute() {
 	cmd.AddCommand(commands.NewMessagetypesCmd())
 	cmd.AddCommand(commands.NewTemplatesCmd())
 	cmd.AddCommand(commands.NewLineupCmd())
+	cmd.AddCommand(commands.NewStacksCmd())
 	cmd.AddCommand(commands.NewTimesheetCmd())
 	cmd.AddCommand(commands.NewBoostsCmd())
 	cmd.AddCommand(commands.NewTodosetsCmd())
