@@ -126,6 +126,17 @@ func linkIDArg(app *appctx.App, arg, urlType, what, hint string) (int64, error) 
 	return id, nil
 }
 
+// rejectInactiveLink refuses to update an archived or trashed record where the
+// update would make it active, which would restore it unasked.
+func rejectInactiveLink(id int64, status basecamp.RecordingStatus, what, scopeArgs string) error {
+	if status != "archived" && status != "trashed" {
+		return nil
+	}
+	return output.ErrUsageHint(
+		fmt.Sprintf("%s #%d is %s, and this update would restore it", what, id, status),
+		fmt.Sprintf("Restore it first: basecamp files restore %d%s", id, scopeArgs))
+}
+
 // linkUpdateFlagsGiven reports whether any of the named flags was given.
 func linkUpdateFlagsGiven(cmd *cobra.Command, names ...string) bool {
 	for _, name := range names {
@@ -167,7 +178,7 @@ files show reads one, by the ID create prints or its Basecamp URL.`,
 			"agent_notes": "create needs --url and --in <project>; --service is inferred from the URL's host, other when unknown.\n" +
 				"--subscribe/--no-subscribe on create choose who is subscribed and notified; omitted, Basecamp's default applies.\n" +
 				"update changes only the fields its flags name; --description \"\" clears the description.\n" +
-				"Basecamp publishes a draft cloud file on any update, so updating a draft needs --publish.",
+				"Basecamp makes a cloud file active on any update, so updating a draft needs --publish, and an archived or trashed one must be restored first.",
 		},
 	}
 
@@ -311,8 +322,9 @@ A new --url without --service changes the service too when the URL's host names
 a known one (dropbox.com, figma.com, ...); otherwise the service stays as it is.
 --description "" clears the description.
 
-Basecamp publishes a draft cloud file whenever it is updated, so a draft is
-refused unless --publish says to publish it.
+Basecamp makes a cloud file active whenever it is updated. So a draft is refused
+unless --publish says to publish it, and an archived or trashed one is refused
+until it is restored.
 
   basecamp files cloud-files update 12345 --title "Plan (final)"
   basecamp files cloud-files update 12345 --url https://www.dropbox.com/s/xyz/plan-v2.pdf`,
@@ -354,6 +366,9 @@ refused unless --publish says to publish it.
 			// so the read alone doesn't prove the id names a cloud file.
 			if current.Type != "" && current.Type != "CloudFile" {
 				return output.ErrUsage(fmt.Sprintf("%d is a %s, not a cloud file", cloudFileID, current.Type))
+			}
+			if err := rejectInactiveLink(current.ID, current.Status, "Cloud file", scope.args(app.Config.AccountID)); err != nil {
+				return err
 			}
 			if current.Status == "drafted" && !publish {
 				return output.ErrUsageHint(
@@ -650,6 +665,12 @@ subscribers alone.
 			// so the read alone doesn't prove the id names a Google document.
 			if current.Type != "" && current.Type != "GoogleDocument" {
 				return output.ErrUsage(fmt.Sprintf("%d is a %s, not a Google document", docID, current.Type))
+			}
+
+			if publish {
+				if err := rejectInactiveLink(current.ID, current.Status, "Google document", scope.args(app.Config.AccountID)); err != nil {
+					return err
+				}
 			}
 
 			// Status is left out unless --publish is given: Basecamp then

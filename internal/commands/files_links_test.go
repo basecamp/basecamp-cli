@@ -550,6 +550,56 @@ func TestCloudFilesUpdateOfADraftNeedsPublish(t *testing.T) {
 	})
 }
 
+// Basecamp restores an archived or trashed cloud file on any update, and a
+// Google document when --publish sends it active, so neither is done unasked.
+func TestLinkUpdatesRefuseToRestoreAnInactiveRecord(t *testing.T) {
+	for name, c := range map[string]struct {
+		path, record string
+		args         []string
+		hint         string
+	}{
+		"cloud file": {"/99999/cloud_files/456.json", cloudFileJSON,
+			[]string{"cloud-files", "update", "456", "--title", "X"}, "basecamp files restore 456"},
+		"cloud file, --publish": {"/99999/cloud_files/456.json", cloudFileJSON,
+			[]string{"cloud-files", "update", "456", "--publish"}, "basecamp files restore 456"},
+		"Google document, --publish": {"/99999/google_documents/789.json", googleDocJSON,
+			[]string{"google-docs", "update", "789", "--publish"}, "basecamp files restore 789"},
+	} {
+		for _, status := range []string{"archived", "trashed"} {
+			t.Run(name+" "+status, func(t *testing.T) {
+				record := strings.NewReplacer(`"status":"active"`, `"status":"`+status+`"`, `"status":"drafted"`, `"status":"`+status+`"`).Replace(c.record)
+				app, transport := setupRecordingTestApp(t,
+					stubRoute{method: http.MethodGet, path: c.path, status: http.StatusOK, body: record},
+					stubRoute{method: http.MethodPut, path: c.path, status: http.StatusOK, body: record},
+				)
+
+				err := executeRecordingCommand(NewFilesCmd(), app, c.args...)
+				var e *output.Error
+				require.ErrorAs(t, err, &e)
+				assert.Equal(t, output.CodeUsage, e.Code)
+				assert.Contains(t, e.Message, "is "+status)
+				assert.Contains(t, e.Hint, c.hint)
+				for _, req := range transport.recorded() {
+					assert.NotEqual(t, http.MethodPut, req.Method, "nothing is written")
+				}
+			})
+		}
+	}
+}
+
+// Without --publish a Google document keeps its status, so an archived one can
+// be renamed where it is.
+func TestGoogleDocsUpdateLeavesAnArchivedDocumentArchived(t *testing.T) {
+	record := strings.Replace(googleDocJSON, `"status":"drafted"`, `"status":"archived"`, 1)
+	app, transport := setupRecordingTestApp(t,
+		stubRoute{method: http.MethodGet, path: "/99999/google_documents/789.json", status: http.StatusOK, body: record},
+		stubRoute{method: http.MethodPut, path: "/99999/google_documents/789.json", status: http.StatusOK, body: record},
+	)
+
+	require.NoError(t, executeRecordingCommand(NewFilesCmd(), app, "google-docs", "update", "789", "--title", "X"))
+	assert.NotContains(t, sentBody(t, transport.last(t).Body), "status")
+}
+
 // Basecamp redirects a moved recording's old id to the recording whatever its
 // kind, so an update refuses what its read returns when it is another kind,
 // before it reads a description's local images or writes anything.
