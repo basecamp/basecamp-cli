@@ -39,6 +39,11 @@ func TestFilesDocumentsUpdateIsHeldToDocuments(t *testing.T) {
 	err := executeRecordingCommand(NewFilesCmd(), app, "doc", "update", "999", "--title", "Updated")
 
 	requireUsageError(t, err, "Changing a document's text needs --content-version or --overwrite")
+
+	for _, override := range []string{"--type=vault", "--type="} {
+		err = executeRecordingCommand(NewFilesCmd(), app, "doc", "update", "999", "--title", "Updated", override)
+		require.ErrorContains(t, err, "unknown flag: --type")
+	}
 	assert.Empty(t, transport.recorded())
 }
 

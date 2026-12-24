@@ -1167,7 +1167,7 @@ You can pass either a document ID or a Basecamp URL:
 // newDocsUpdateCmd is files update held to documents, so an upload's or a
 // folder's ID given here by mistake changes nothing.
 func newDocsUpdateCmd(project *string) *cobra.Command {
-	cmd := newFilesUpdateCmd(project)
+	cmd := newItemUpdateCmd(project, "document")
 	cmd.Short = "Update a document's title or content"
 	cmd.Long = `Update a document's title or content.
 
@@ -1186,11 +1186,6 @@ takes the content_version of the read your new text is built from
 from a new read. If the document was edited since, nothing is saved and the
 command fails: read it again, rebuild your change on what it says now, and pass
 that read's content_version. --overwrite replaces the text whatever it says now.`
-
-	itemType := cmd.Flags().Lookup("type")
-	itemType.DefValue = "document"
-	_ = itemType.Value.Set(itemType.DefValue)
-	itemType.Hidden = true
 	return cmd
 }
 
@@ -2046,9 +2041,14 @@ func breadcrumbScope(project string) string {
 }
 
 func newFilesUpdateCmd(project *string) *cobra.Command {
+	return newItemUpdateCmd(project, "")
+}
+
+// newItemUpdateCmd updates an item of the given type. With none, the caller
+// can name one with --type, and otherwise it is detected.
+func newItemUpdateCmd(project *string, itemType string) *cobra.Command {
 	var title string
 	var content string
-	var itemType string
 	var contentVersion string
 	var overwrite bool
 
@@ -2379,7 +2379,9 @@ Uploads and folders take neither.`,
 
 	cmd.Flags().StringVarP(&title, "title", "t", "", "New title")
 	cmd.Flags().StringVarP(&content, "content", "c", "", "New content; use - to read from stdin")
-	cmd.Flags().StringVar(&itemType, "type", "", "Item type (vault, document, upload)")
+	if itemType == "" {
+		cmd.Flags().StringVar(&itemType, "type", "", "Item type (vault, document, upload)")
+	}
 	cmd.Flags().StringVar(&contentVersion, "content-version", "", "Documents only: the content_version of the read your new title or content is built from; if the document was edited since, nothing is saved")
 	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Documents only: replace the title or content whatever the document says now, instead of --content-version")
 

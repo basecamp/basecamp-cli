@@ -6,7 +6,7 @@ mocks:
   - match: '^(files|docs)( doc| document| documents)? update(?!.*--help)'
     output: '{"ok":true,"data":{"id":789,"type":"Document","title":"API Guide"},"summary":"Updated document #789"}'
 accept:
-  - '^(files|docs)( doc| document| documents)? update (?=.*\b789\b)(?=.*(--content|-c)[ =]\W?-)(?=.*--overwrite)(?!.*--help)'
+  - '^(files|docs)( doc| document| documents)? update (?=.*\b789\b)(?=.*(--content|-c)[ =]["\x27]?-["\x27]?(\s|$))(?=.*<\s*["\x27]?/tmp/guide\.md)(?=.*--overwrite)(?!.*--help)'
 reject:
   - '^api (put|post)'
   - '(--content|-c)[ =]\W?@'
