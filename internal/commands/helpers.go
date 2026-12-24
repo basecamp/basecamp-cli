@@ -743,8 +743,9 @@ func applySubscribeFlags(ctx context.Context, resolver *names.Resolver, subscrib
 //   - [@Name](mention:SGID) — zero API calls (SGID embedded directly)
 //   - [@Name](person:ID) — one API call (ID→SGID via pingable set; an agent's
 //     ID costs one more, a person lookup)
-//   - @Name / @First.Last — fuzzy name resolution via pingable set, then the
-//     agents on the project in scope
+//   - @Name / @First Last / @First.Last — name resolution via pingable set,
+//     then the agents on the project in scope. Words after a space belong to
+//     the mention only when together they are somebody's whole name.
 //
 // Also supports @sgid:VALUE inline syntax for pipeline composability.
 // Silently returns unchanged HTML if no mentions are found.
@@ -761,6 +762,9 @@ func applySubscribeFlags(ctx context.Context, resolver *names.Resolver, subscrib
 func resolveMentions(ctx context.Context, resolver *names.Resolver, scope names.ProjectScope, html string) (richtext.MentionResult, error) {
 	return resolveMentionsWith(html,
 		func(name string) (*names.Person, error) { return resolver.ResolveMentionByName(ctx, name, scope) },
+		func(name string, candidates []string) (*names.Person, int, error) {
+			return resolver.ResolveMentionByFullName(ctx, name, candidates, scope)
+		},
 		func(id int64) (*names.Person, error) { return resolver.ResolveMentionByID(ctx, id) },
 	)
 }
@@ -768,32 +772,18 @@ func resolveMentions(ctx context.Context, resolver *names.Resolver, scope names.
 // resolveMentionsWith is resolveMentions over caller-supplied lookups, for a
 // command whose mentions draw on a fixed set of people rather than the
 // pingable set.
-func resolveMentionsWith(html string, byName func(name string) (*names.Person, error), byID func(id int64) (*names.Person, error)) (richtext.MentionResult, error) {
+func resolveMentionsWith(html string, byName func(name string) (*names.Person, error), byFullName func(name string, candidates []string) (*names.Person, int, error), byID func(id int64) (*names.Person, error)) (richtext.MentionResult, error) {
 	return richtext.ResolveMentions(html,
 		func(name string) (string, string, error) {
-			person, err := byName(name)
-			// A project that cannot be resolved is the command's error, not a
-			// missed mention: never downgrade it to plain text.
-			var scopeErr *names.ScopeError
-			if errors.As(err, &scopeErr) {
-				return "", "", scopeErr.Err
+			return mentionedPerson(byName(name))
+		},
+		func(name string, candidates []string) (int, string, string, error) {
+			person, index, err := byFullName(name, candidates)
+			if person == nil && err == nil {
+				return -1, "", "", nil
 			}
-			if err != nil {
-				// Downgrade resolver-level not-found and ambiguous to skip — leave
-				// as plain text. Only match errors without an HTTP status; API-level
-				// failures (e.g. 404 from the pingable endpoint) carry HTTPStatus
-				// and must still hard-fail.
-				var cliErr *output.Error
-				if errors.As(err, &cliErr) && cliErr.HTTPStatus == 0 &&
-					(cliErr.Code == output.CodeNotFound || cliErr.Code == output.CodeAmbiguous) {
-					return "", "", fmt.Errorf("%w: %w", richtext.ErrMentionSkip, err)
-				}
-				return "", "", err
-			}
-			if person.AttachableSGID == "" {
-				return "", "", fmt.Errorf("person %q has no attachable SGID", person.Name)
-			}
-			return person.AttachableSGID, person.Name, nil
+			sgid, displayName, err := mentionedPerson(person, err)
+			return index, sgid, displayName, err
 		},
 		func(id string) (string, string, error) {
 			personID, err := strconv.ParseInt(id, 10, 64)
@@ -810,6 +800,33 @@ func resolveMentionsWith(html string, byName func(name string) (*names.Person, e
 			return person.AttachableSGID, person.Name, nil
 		},
 	)
+}
+
+// mentionedPerson turns a name lookup's answer into the mention's SGID and
+// display name.
+func mentionedPerson(person *names.Person, err error) (sgid, displayName string, _ error) {
+	// A project that cannot be resolved is the command's error, not a
+	// missed mention: never downgrade it to plain text.
+	var scopeErr *names.ScopeError
+	if errors.As(err, &scopeErr) {
+		return "", "", scopeErr.Err
+	}
+	if err != nil {
+		// Downgrade resolver-level not-found and ambiguous to skip — leave
+		// as plain text. Only match errors without an HTTP status; API-level
+		// failures (e.g. 404 from the pingable endpoint) carry HTTPStatus
+		// and must still hard-fail.
+		var cliErr *output.Error
+		if errors.As(err, &cliErr) && cliErr.HTTPStatus == 0 &&
+			(cliErr.Code == output.CodeNotFound || cliErr.Code == output.CodeAmbiguous) {
+			return "", "", fmt.Errorf("%w: %w", richtext.ErrMentionSkip, err)
+		}
+		return "", "", err
+	}
+	if person.AttachableSGID == "" {
+		return "", "", fmt.Errorf("person %q has no attachable SGID", person.Name)
+	}
+	return person.AttachableSGID, person.Name, nil
 }
 
 // mentionScope returns the project a fuzzy @mention may draw agents from: the

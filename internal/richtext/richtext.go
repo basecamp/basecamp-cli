@@ -87,6 +87,34 @@ var (
 // Does not match mid-word (e.g., user@example.com).
 var reMentionInput = regexp.MustCompile(`(^|[\s>(\["'])(@[\pL\pN_]+(?:[.-][\pL\pN_]+)*)`)
 
+// The characters that can join the parts of one word of a name, or separate its
+// words, as themselves or as the character references HTML may hold instead.
+const (
+	mentionApostrophe = `(?:['’]|&(?:apos|rsquo|#0*39|#0*8217|#[xX]0*27|#[xX]0*2019);)`
+	mentionHyphen     = `(?:[\x{2010}\x{2011}-]|&(?:hyphen|dash|#0*45|#0*820[89]|#[xX]0*2[dD]|#[xX]0*201[01]);)`
+	mentionSpace      = `(?:[ \x{00a0}]|&(?:nbsp|#0*160|#[xX]0*[aA]0);)`
+)
+
+// reMentionWord matches one word of a name written with spaces, at the start of
+// the text: "McGill", "O'Brien", "Smith-Jones", "J."
+var reMentionWord = regexp.MustCompile(`^[\pL\pM\pN_]+(?:(?:\.|` + mentionApostrophe + `|` + mentionHyphen + `)[\pL\pM\pN_]+)*\.?`)
+
+// reMentionGap matches what may separate the words of one name: spaces, or a
+// single line break, which hard-wrapped Markdown can put inside a name.
+// MarkdownToHTML writes that break as <br> and a newline in lists and quotes.
+var reMentionGap = regexp.MustCompile(`^` + mentionSpace + `*(?:` + mentionSpace + `|(?:<br ?/?>)?\r?\n *)`)
+
+// rePossessive matches the 's that can follow a name.
+var rePossessive = regexp.MustCompile(mentionApostrophe + `s$`)
+
+// reMentionHyphen matches a hyphen at the start of the text.
+var reMentionHyphen = regexp.MustCompile(`^` + mentionHyphen)
+
+// maxMentionWords bounds how many words after an @ are tried as one name. It is
+// well past long real names, such as "Maria del Carmen Garcia de la Cruz", since
+// cutting one short could mention whoever has the shorter name.
+const maxMentionWords = 16
+
 // reMentionAnchor matches Markdown-style mention anchors after HTML conversion.
 // Group 1: scheme (mention or person).
 // Group 2: value (SGID for mention:, person ID for person:).
@@ -1453,6 +1481,13 @@ func EmbedAttachments(html string, attachments []AttachmentRef) string {
 // MentionLookupFunc resolves a name to an attachable SGID and display name.
 type MentionLookupFunc func(name string) (sgid, displayName string, err error)
 
+// FullNameLookupFunc resolves the longest of several candidate full names, given
+// longest first, to an attachable SGID and display name. name is what the plain
+// @Name syntax would look up at the same place. It returns the index of the
+// candidate that is somebody's whole name, or -1 when none is. An error with an
+// index is about that candidate, such as a name two people share.
+type FullNameLookupFunc func(name string, candidates []string) (index int, sgid, displayName string, err error)
+
 // PersonByIDFunc resolves a person ID to an attachable SGID and canonical name.
 // Used by the person:ID mention syntax.
 type PersonByIDFunc func(id string) (sgid, canonicalName string, err error)
@@ -1480,14 +1515,16 @@ func MentionToHTML(sgid, name string) string {
 //  2. Literal Markdown mention links [@Name](mention:SGID) / [@Name](person:ID) that were
 //     never converted to anchors (e.g. embedded inside an author-supplied HTML block)
 //  3. Inline @sgid:VALUE syntax
-//  4. Fuzzy @Name and @First.Last patterns
+//  4. @First Last, where the words are somebody's whole name, then fuzzy
+//     @Name and @First.Last patterns
 //
 // Each pass replaces matches with <bc-attachment> tags. Subsequent passes skip regions
 // already converted by earlier passes via the mention exclusion index.
 //
 // lookupByID may be nil if person:ID syntax is not needed; encountering any
-// person:ID syntax with a nil lookupByID returns an error.
-func ResolveMentions(html string, lookup MentionLookupFunc, lookupByID PersonByIDFunc) (MentionResult, error) {
+// person:ID syntax with a nil lookupByID returns an error. lookupFullName may be
+// nil, in which case a name ends at its first space.
+func ResolveMentions(html string, lookup MentionLookupFunc, lookupFullName FullNameLookupFunc, lookupByID PersonByIDFunc) (MentionResult, error) {
 	// Pass 1: Markdown mention anchors
 	var err error
 	html, err = resolveMentionAnchors(html, lookupByID)
@@ -1507,7 +1544,7 @@ func ResolveMentions(html string, lookup MentionLookupFunc, lookupByID PersonByI
 	// Pass 4: fuzzy @Name (skip when no lookup function provided)
 	var unresolved []string
 	if lookup != nil {
-		html, unresolved, err = resolveNameMentions(html, lookup)
+		html, unresolved, err = resolveNameMentions(html, lookup, lookupFullName)
 		if err != nil {
 			return MentionResult{}, err
 		}
@@ -1629,10 +1666,74 @@ func resolveSGIDMentions(html string) string {
 	return result
 }
 
-// resolveNameMentions processes fuzzy @Name and @First.Last patterns.
+// mentionCandidate is text after an @ that may be somebody's full name.
+type mentionCandidate struct {
+	name string // as a person's name would be written: unescaped, single-spaced
+	end  int    // where it ends in the HTML
+}
+
+// fullNameCandidates returns every run of two or more words starting at start
+// that could be one full name, longest first. Each word is offered with and
+// without what may belong to the sentence rather than the name: a final period
+// ("Cal Ripken Jr.") and a possessive 's.
+func fullNameCandidates(text string, start int) []mentionCandidate {
+	var candidates []mentionCandidate
+	prefix, pos := "", start
+	for n := range maxMentionWords {
+		if n > 0 {
+			gap := reMentionGap.FindString(text[pos:])
+			if gap == "" {
+				break
+			}
+			pos += len(gap)
+			prefix += " "
+		}
+		word := reMentionWord.FindString(text[pos:])
+		if word == "" {
+			break
+		}
+		// Followed by a hyphen, the word is part of something longer.
+		cut := reMentionHyphen.MatchString(text[pos+len(word):])
+		if n > 0 && !cut {
+			bare := strings.TrimSuffix(word, ".")
+			forms := []string{rePossessive.ReplaceAllString(bare, ""), bare, word}
+			for _, form := range slices.Compact(forms) {
+				candidates = append(candidates, mentionCandidate{name: prefix + html.UnescapeString(form), end: pos + len(form)})
+			}
+		}
+		prefix += html.UnescapeString(word)
+		pos += len(word)
+	}
+	slices.Reverse(candidates)
+	return candidates
+}
+
+// resolveFullNameMention resolves the longest full name written with spaces at
+// start, just past an @. It returns where the name ends, or 0 when the words
+// there are nobody's full name.
+func resolveFullNameMention(html string, start int, name string, lookup FullNameLookupFunc) (end int, sgid, displayName string, err error) {
+	if lookup == nil {
+		return 0, "", "", nil
+	}
+	candidates := fullNameCandidates(html, start)
+	if len(candidates) == 0 {
+		return 0, "", "", nil
+	}
+	written := make([]string, len(candidates))
+	for i, c := range candidates {
+		written[i] = c.name
+	}
+	index, sgid, displayName, err := lookup(name, written)
+	if index >= 0 {
+		end = candidates[index].end
+	}
+	return end, sgid, displayName, err
+}
+
+// resolveNameMentions processes @First Last, fuzzy @Name and @First.Last patterns.
 // When a lookup returns ErrMentionSkip (wrapped or direct), the mention is left
 // as plain text and its name is collected in the unresolved slice.
-func resolveNameMentions(html string, lookup MentionLookupFunc) (string, []string, error) {
+func resolveNameMentions(html string, lookup MentionLookupFunc, lookupFullName FullNameLookupFunc) (string, []string, error) {
 	matches := reMentionInput.FindAllStringSubmatchIndex(html, -1)
 	if len(matches) == 0 {
 		return html, nil, nil
@@ -1650,26 +1751,31 @@ func resolveNameMentions(html string, lookup MentionLookupFunc) (string, []strin
 			continue
 		}
 
-		// Trailing-character bailout: skip if followed by hyphen or word-internal apostrophe
-		if mentionEnd < len(result) {
-			next := result[mentionEnd]
-			if next == '-' {
-				continue
-			}
-			if next == '\'' && mentionEnd+1 < len(result) {
-				r, _ := utf8.DecodeRuneInString(result[mentionEnd+1:])
-				if r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
+		// Strip @ and convert dots to spaces for name lookup
+		name := strings.ReplaceAll(html[mentionStart+1:mentionEnd], ".", " ")
+
+		// A full name written with spaces wins over its first word alone.
+		end, sgid, displayName, err := resolveFullNameMention(html, mentionStart+1, name, lookupFullName)
+		if end > 0 {
+			mentionEnd = end
+		} else if err == nil {
+			// Trailing-character bailout: skip if followed by hyphen or word-internal apostrophe
+			if mentionEnd < len(html) {
+				next := html[mentionEnd]
+				if next == '-' {
 					continue
 				}
+				if next == '\'' && mentionEnd+1 < len(html) {
+					r, _ := utf8.DecodeRuneInString(html[mentionEnd+1:])
+					if r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
+						continue
+					}
+				}
 			}
+			sgid, displayName, err = lookup(name)
 		}
 
 		mention := html[mentionStart:mentionEnd]
-
-		// Strip @ and convert dots to spaces for name lookup
-		name := strings.ReplaceAll(mention[1:], ".", " ")
-
-		sgid, displayName, err := lookup(name)
 		if err != nil {
 			if errors.Is(err, ErrMentionSkip) {
 				unresolved = append(unresolved, mention)

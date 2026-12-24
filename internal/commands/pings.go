@@ -292,7 +292,7 @@ with them, which is started if you do not have one yet.
 By default, messages are sent as plain text. Use --content-type text/html
 for rich text (HTML) messages.
 
-@mentions (@Name or @First.Last) resolve among the people in the ping and the
+@mentions (@Name, @First Last or @First.Last) resolve among the people in the ping and the
 content type is promoted to text/html when mentions are present.
 
 Use - as the message argument to read the message from stdin:
@@ -622,6 +622,9 @@ func pingMentionResolver(ping *basecamp.Ping) mentionResolver {
 	return func(_ context.Context, html string) (richtext.MentionResult, error) {
 		return resolveMentionsWith(html,
 			func(name string) (*names.Person, error) { return names.ResolveAmong(name, people) },
+			func(_ string, candidates []string) (*names.Person, int, error) {
+				return names.FullNameAmong(candidates, people)
+			},
 			func(id int64) (*names.Person, error) {
 				for i := range people {
 					if people[i].ID == id {
