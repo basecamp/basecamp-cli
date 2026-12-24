@@ -102,6 +102,8 @@ func (t *mockChatDeleteTransport) RoundTrip(req *http.Request) (*http.Response, 
 			body = `[{"id": 123, "name": "Test Project"}]`
 		} else if strings.Contains(req.URL.Path, "/projects/") {
 			body = `{"id": 123, "dock": [{"name": "chat", "id": 789, "enabled": true}]}`
+		} else if strings.HasSuffix(req.URL.Path, "/recordings/111.json") {
+			body = `{"id": 111, "type": "Chat::Lines::Text", "parent": {"id": 789, "type": "Chat::Transcript"}, "bucket": {"id": 123, "type": "Project"}}`
 		} else {
 			body = `{}`
 		}
@@ -1118,6 +1120,24 @@ func TestChatPostAgentModeWarningOnStderr(t *testing.T) {
 	assert.Contains(t, stderr.String(), "notice: Unresolved mentions left as text: @Bobby")
 }
 
+// TestChatPostUnknownHyphenatedNameIsReported verifies that an @mention with a
+// hyphen is named whole in the notice, and never mentions whoever has the part
+// before the hyphen.
+func TestChatPostUnknownHyphenatedNameIsReported(t *testing.T) {
+	t.Setenv("BASECAMP_NO_KEYRING", "1")
+
+	transport := &mockChatMultiMentionTransport{}
+	app, out := newTestAppWithTransport(t, transport)
+
+	require.NoError(t, executeChatCommand(NewChatCmd(), app, "post", "Hey @Jane-Roe, check this"))
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(transport.capturedBody, &body))
+	assert.Contains(t, body["content"], "Hey @Jane-Roe, check this")
+	assert.NotContains(t, body["content"], "bc-attachment")
+	assert.Contains(t, out.String(), "Unresolved mentions left as text: @Jane-Roe")
+}
+
 // TestChatDeleteReturnsDeletedPayload verifies that delete returns {"deleted": true, "id": "..."}.
 // mockChatUpdateTransport handles resolver GETs, a line read (chat line and
 // delete use it), and the PUT update, which answers with the line. It also
@@ -1575,6 +1595,110 @@ func TestChatDeleteForceSkipsPrompt(t *testing.T) {
 
 	assert.Equal(t, "DELETE", transport.capturedMethod)
 	assert.Contains(t, transport.capturedPath, "/lines/")
+}
+
+// TestChatDeleteFindsTheChatFromTheLineID verifies that a line ID is enough on
+// its own: with no project named, the line's chat comes from its recording, and
+// a configured default project neither redirects nor blocks the delete.
+func TestChatDeleteFindsTheChatFromTheLineID(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		defaultProject string
+		bucketType     string
+	}{
+		{"no default project", "", "Project"},
+		{"default project elsewhere", "123", "Project"},
+		{"line in a Ping", "", "Circle"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, transport := setupRecordingTestApp(t,
+				stubRoute{method: http.MethodGet, path: "/99999/recordings/111.json", status: http.StatusOK,
+					body: `{"id":111,"type":"Chat::Lines::RichText","parent":{"id":222,"type":"Chat::Transcript"},"bucket":{"id":333,"type":"` + tc.bucketType + `"}}`},
+				stubRoute{method: http.MethodDelete, path: "/99999/chats/222/lines/111.json", status: http.StatusNoContent},
+			)
+			app.Config.ProjectID = tc.defaultProject
+			app.Flags.Hints = true
+			buf := &bytes.Buffer{}
+			app.Output = output.New(output.Options{Format: output.FormatJSON, Writer: buf})
+
+			require.NoError(t, executeChatCommand(NewChatCmd(), app, "delete", "111", "--force"))
+
+			calls := transport.recorded()
+			require.Len(t, calls, 2)
+			assert.Equal(t, http.MethodDelete, calls[1].Method)
+			assert.Contains(t, buf.String(), "basecamp chat messages --room 222 --in 333")
+		})
+	}
+}
+
+// TestChatDeleteWithRoomNeedsNoProject verifies that --room, which with the line
+// ID is all the delete takes, is used as given, without a lookup. The follow-up
+// needs a project, so it is left out unless a default will supply one.
+func TestChatDeleteWithRoomNeedsNoProject(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		defaultProject string
+		wantFollowUp   bool
+	}{
+		{"no default project", "", false},
+		{"default project", "123", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, transport := setupRecordingTestApp(t,
+				stubRoute{method: http.MethodDelete, path: "/99999/chats/222/lines/111.json", status: http.StatusNoContent},
+			)
+			app.Config.ProjectID = tc.defaultProject
+			app.Flags.Hints = true
+			buf := &bytes.Buffer{}
+			app.Output = output.New(output.Options{Format: output.FormatJSON, Writer: buf})
+
+			require.NoError(t, executeChatCommand(NewChatCmd(), app, "delete", "111", "--room", "222", "--force"))
+
+			assert.Len(t, transport.recorded(), 1)
+			assert.Equal(t, tc.wantFollowUp, strings.Contains(buf.String(), `"basecamp chat messages --room 222"`))
+		})
+	}
+}
+
+// TestChatDeleteKeepsToANamedProject verifies that --in still means that
+// project's chat, rather than wherever the line turns out to be.
+func TestChatDeleteKeepsToANamedProject(t *testing.T) {
+	transport := &mockTwoRoomChatTransport{}
+	t.Setenv("BASECAMP_NO_KEYRING", "1")
+	app, _ := newChatDeleteTestApp(transport)
+
+	err := executeChatCommand(NewChatCmd(), app, "delete", "111", "--in", "123", "--force")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Multiple chat rooms found")
+	assert.Empty(t, transport.linePaths)
+}
+
+// TestChatDeleteRefusesAnIDItCannotPlace verifies that nothing is deleted when
+// the ID is not a chat line's, is not found, or comes back without its chat.
+func TestChatDeleteRefusesAnIDItCannotPlace(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		code   string
+	}{
+		{"a to-do", http.StatusOK, `{"id":111,"type":"Todo","parent":{"id":222,"type":"Todolist"},"bucket":{"id":333,"type":"Project"}}`, output.CodeUsage},
+		{"a line without its chat", http.StatusOK, `{"id":111,"type":"Chat::Lines::Text","bucket":{"id":333,"type":"Project"}}`, output.CodeUsage},
+		{"not found", http.StatusNotFound, `{}`, output.CodeNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, transport := setupRecordingTestApp(t,
+				stubRoute{method: http.MethodGet, path: "/99999/recordings/111.json", status: tc.status, body: tc.body},
+			)
+
+			err := executeChatCommand(NewChatCmd(), app, "delete", "111", "--force")
+			require.Error(t, err)
+			assert.Equal(t, tc.code, output.AsError(err).Code)
+			for _, call := range transport.recorded() {
+				assert.Equal(t, http.MethodGet, call.Method)
+			}
+		})
+	}
 }
 
 // mockTwoRoomChatTransport serves a project with two chat rooms, so the
@@ -2384,6 +2508,7 @@ func TestDeleteConfirmableFollowsTheAudienceNotTheDevice(t *testing.T) {
 // text a literal one ("<p> pairs with </p>") would lose them. With a content
 // type, or as prose that only names a tag, it posts exactly as written.
 func TestChatPostRefusesHTMLWithoutAContentType(t *testing.T) {
+	const mentionTagInProse = `Hey <bc-attachment sgid="sgid-jane" content-type="application/vnd.basecamp.mention"></bc-attachment>, build is green`
 	tests := []struct {
 		name            string
 		args            []string
@@ -2394,6 +2519,21 @@ func TestChatPostRefusesHTMLWithoutAContentType(t *testing.T) {
 		{name: "HTML from end to end", args: []string{"<p>Build is green</p><ul><li>#913</li></ul>"}, refused: true},
 		{name: "HTML through --content", args: []string{"--content", "<p>Build is green</p>"}, refused: true},
 		{name: "tags meant literally", args: []string{"<p> pairs with </p>"}, refused: true},
+		{name: "a mention tag inside prose", args: []string{mentionTagInProse}, refused: true},
+		{name: "a mention tag through --content", args: []string{"--content", mentionTagInProse}, refused: true},
+		{
+			name:            "a mention tag sent as rich text",
+			args:            []string{mentionTagInProse, "--content-type", "text/html"},
+			wantContentType: "text/html",
+			wantContent:     mentionTagInProse,
+		},
+		{
+			name:            "a mention tag sent as typed",
+			args:            []string{mentionTagInProse, "--content-type", "text/plain"},
+			wantContentType: "text/plain",
+			wantContent:     mentionTagInProse,
+		},
+		{name: "a mention tag in a code span", args: []string{"write `<bc-attachment sgid=\"x\">` yourself"}, wantContent: "write `<bc-attachment sgid=\"x\">` yourself"},
 		{
 			name:            "HTML sent as rich text",
 			args:            []string{"<p>Build is green</p><ul><li>#913</li></ul>", "--content-type", "text/html"},

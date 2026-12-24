@@ -3,16 +3,24 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/mod/semver"
 
 	"github.com/basecamp/basecamp-cli/internal/version"
 )
+
+// claudeQueryTimeout bounds how long asking Claude Code for its plugins may take.
+const claudeQueryTimeout = 5 * time.Second
+
+// runClaudeCommand is a variable so tests can stand in for the claude binary.
+var runClaudeCommand = runCodexCommand
 
 func init() {
 	RegisterAgent(AgentInfo{
@@ -20,20 +28,20 @@ func init() {
 		ID:         "claude",
 		Detect:     DetectClaude,
 		FindBinary: FindClaudeBinary,
-		Checks:     claudeChecks,
-		Diagnostics: func(_ context.Context) []*StatusCheck {
-			return append(claudeChecks(), CheckClaudePluginVersion())
+		Checks:     func() []*StatusCheck { return claudeChecks(context.Background()) },
+		Diagnostics: func(ctx context.Context) []*StatusCheck {
+			return append(claudeChecks(ctx), CheckClaudePluginVersion())
 		},
 	})
 }
 
-func claudeChecks() []*StatusCheck {
+func claudeChecks(ctx context.Context) []*StatusCheck {
 	checks := []*StatusCheck{CheckClaudePlugin()}
 	// Only check the skill link if ~/.claude exists (i.e. Claude is dir-detected)
 	home, err := os.UserHomeDir()
 	if err == nil {
 		if info, statErr := os.Stat(filepath.Join(home, ".claude")); statErr == nil && info.IsDir() {
-			checks = append(checks, CheckClaudeSkillLink())
+			checks = append(checks, CheckClaudeSkillLink(ctx))
 		}
 	}
 	return checks
@@ -173,8 +181,10 @@ func CheckClaudePlugin() *StatusCheck {
 	}
 }
 
-// CheckClaudeSkillLink checks whether ~/.claude/skills/basecamp contains a valid SKILL.md.
-func CheckClaudeSkillLink() *StatusCheck {
+// CheckClaudeSkillLink checks whether Claude Code can load the basecamp skill,
+// from ~/.claude/skills/basecamp or from the installed plugin, which carries
+// its own copy.
+func CheckClaudeSkillLink(ctx context.Context) *StatusCheck {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return &StatusCheck{
@@ -186,6 +196,22 @@ func CheckClaudeSkillLink() *StatusCheck {
 
 	skillPath := filepath.Join(filepath.Clean(home), ".claude", "skills", "basecamp", "SKILL.md")
 	if _, err := os.Stat(skillPath); err != nil {
+		provided, pluginErr := pluginProvidesSkill(ctx)
+		if provided {
+			return &StatusCheck{
+				Name:    "Claude Code Skill",
+				Status:  "pass",
+				Message: "Provided by the plugin",
+			}
+		}
+		if pluginErr != nil {
+			return &StatusCheck{
+				Name:    "Claude Code Skill",
+				Status:  "warn",
+				Message: "Not linked, and cannot check whether the plugin provides it",
+				Hint:    "Unable to run claude plugin list --json: " + pluginErr.Error(),
+			}
+		}
 		if os.IsNotExist(err) {
 			return &StatusCheck{
 				Name:    "Claude Code Skill",
@@ -207,6 +233,44 @@ func CheckClaudeSkillLink() *StatusCheck {
 		Status:  "pass",
 		Message: "Linked",
 	}
+}
+
+// pluginProvidesSkill reports whether the installed plugin gives Claude Code
+// the basecamp skill in the current directory. A disabled plugin stays in
+// installed_plugins.json, and whether one is enabled depends on user, project,
+// local and managed settings, so the answer comes from Claude Code itself. The
+// error means it could not be asked.
+func pluginProvidesSkill(parent context.Context) (bool, error) {
+	if CheckClaudePlugin().Status == "fail" {
+		return false, nil
+	}
+	path := FindClaudeBinary()
+	if path == "" {
+		return false, errors.New("claude binary not found")
+	}
+	ctx, cancel := context.WithTimeout(parent, claudeQueryTimeout)
+	defer cancel()
+	data, err := runClaudeCommand(ctx, path, "plugin", "list", "--json")
+	if err != nil {
+		return false, err
+	}
+	var plugins []struct {
+		ID          string `json:"id"`
+		Enabled     bool   `json:"enabled"`
+		InstallPath string `json:"installPath"`
+	}
+	if err := json.Unmarshal(data, &plugins); err != nil {
+		return false, err
+	}
+	for _, plugin := range plugins {
+		if plugin.ID != ClaudeExpectedPluginKey || !plugin.Enabled || plugin.InstallPath == "" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(plugin.InstallPath, "skills", "basecamp", "SKILL.md")); err == nil {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // AutoUpdateHint is the user-facing instruction for enabling plugin auto-update.

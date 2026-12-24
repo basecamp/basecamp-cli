@@ -770,6 +770,12 @@ func TestPingsPostRefusesHTMLWithoutAContentType(t *testing.T) {
 	assert.False(t, f.asked(post), "nothing is posted")
 
 	f = newFake()
+	_, err = runPingsCmd(t, f, "post", "500", `Hey <bc-attachment sgid="x"></bc-attachment>, build is green`)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "this message has a <bc-attachment> tag")
+	assert.False(t, f.asked(post), "nothing is posted")
+
+	f = newFake()
 	_, err = runPingsCmd(t, f, "post", "500", "<p>Build is green</p>", "--content-type", "text/html")
 	require.NoError(t, err)
 	assert.Equal(t, "text/html", f.body(post)["content_type"])

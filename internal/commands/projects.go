@@ -234,12 +234,12 @@ func newProjectsShowCmd() *cobra.Command {
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "todos",
-						Cmd:         fmt.Sprintf("basecamp todos --project %d", projectID),
+						Cmd:         fmt.Sprintf("basecamp todos list --project %d", projectID),
 						Description: "List todos in this project",
 					},
 					output.Breadcrumb{
 						Action:      "messages",
-						Cmd:         fmt.Sprintf("basecamp messages --project %d", projectID),
+						Cmd:         fmt.Sprintf("basecamp messages list --project %d", projectID),
 						Description: "List messages in this project",
 					},
 				),

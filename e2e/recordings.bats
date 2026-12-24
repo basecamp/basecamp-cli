@@ -118,7 +118,7 @@ load test_helper
 
   run basecamp recordings todos --assignee me --in myproject
   assert_failure
-  assert_output_contains "basecamp todos --assignee"
+  assert_output_contains "basecamp todos list --assignee"
   assert_output_contains "--in"
 }
 
@@ -128,6 +128,6 @@ load test_helper
 
   run basecamp recordings list todos --assignee me --in myproject
   assert_failure
-  assert_output_contains "basecamp todos --assignee"
+  assert_output_contains "basecamp todos list --assignee"
   assert_output_contains "--in"
 }

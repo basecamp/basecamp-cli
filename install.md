@@ -193,7 +193,7 @@ Every command supports `--help --agent` for structured JSON discovery.
 ## Quick Test
 
 ```bash
-basecamp projects --json
+basecamp projects list --json
 basecamp search "meeting" --json
 ```
 

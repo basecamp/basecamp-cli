@@ -36,7 +36,7 @@ func NewChatCmd() *cobra.Command {
 Use 'basecamp chat list' to see chats in a project.
 Use 'basecamp chat messages' to view recent messages.
 Use 'basecamp chat post "message"' to post a message.`,
-		Annotations: map[string]string{"agent_notes": "Projects may have multiple chats — use --room to target a specific one\nContent is sent as plain text by default; use --content-type text/html for rich text. HTML from end to end (opens and closes with a block tag such as <p>) is refused without a --content-type: pass text/html, or text/plain to send it as typed\nChat is project-scoped, no cross-project chat queries\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching (auto-promotes to text/html)\nUse --content-type text/plain to bypass mention resolution"},
+		Annotations: map[string]string{"agent_notes": "Projects may have multiple chats — use --room to target a specific one\nContent is sent as plain text by default; use --content-type text/html for rich text. HTML from end to end (opens and closes with a block tag such as <p>) is refused without a --content-type: pass text/html, or text/plain to send it as typed. So is a message with a <bc-attachment> tag outside code: mention people with @First.Last instead\nChat is project-scoped, no cross-project chat queries\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching (auto-promotes to text/html)\nUse --content-type text/plain to bypass mention resolution"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -357,7 +357,8 @@ By default, messages are sent as plain text. Use --content-type text/html
 for rich text (HTML) messages. A message that is HTML from end to end, opening
 and closing with a block tag such as <p>, <ul> or <div>, is refused without a
 --content-type rather than posted with its tags showing: pass text/html to send
-it as rich text, or text/plain to send it exactly as typed.
+it as rich text, or text/plain to send it exactly as typed. So is a message
+with a <bc-attachment> tag outside code.
 
 @mentions (@Name, @First Last or @First.Last) are resolved automatically and the
 content type is promoted to text/html when mentions are present.
@@ -530,6 +531,11 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt int64, content, c
 	if contentType == "" && richtext.IsHTMLDocument(content) {
 		return output.ErrUsageHint("this message is HTML, which plain text would show as tags",
 			"Send it as rich text with --content-type text/html, or exactly as typed with --content-type text/plain")
+	}
+	// A mention or attachment tag inside prose shows as a tag too.
+	if contentType == "" && richtext.HasAttachmentInMarkdown(content) {
+		return output.ErrUsageHint("this message has a <bc-attachment> tag, which plain text would show as a tag",
+			"Mention someone with @First.Last, or send HTML with --content-type text/html, or the message exactly as typed with --content-type text/plain")
 	}
 
 	// Post message using SDK
@@ -1188,9 +1194,10 @@ BASECAMP_NONINTERACTIVE, and a confirmation that could not be shown or
 answered — which needs a terminal on both stdin and stderr, since the prompt
 is drawn to stderr.
 
-You can pass either a line ID or a Basecamp line URL:
-  basecamp chat delete 789 --in my-project
-  basecamp chat delete 789 --in my-project --json --force
+You can pass either a line ID or a Basecamp line URL. A line ID is enough on
+its own: the chat it is in is looked up, whatever your default project.
+  basecamp chat delete 789
+  basecamp chat delete 789 --json --force
   basecamp chat delete https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1215,7 +1222,20 @@ You can pass either a line ID or a Basecamp line URL:
 				return err
 			}
 
-			// Resolve project - use URL > flag > config, with interactive fallback
+			lineIDInt, err := strconv.ParseInt(lineID, 10, 64)
+			if err != nil {
+				return output.ErrUsage("Invalid line ID")
+			}
+
+			// The URL's room wins over --room, which may be stale from a
+			// previous command.
+			effectiveChatID := urlChatID
+			if effectiveChatID == "" {
+				effectiveChatID = *chatID
+			}
+
+			// Only a project the caller named counts, in the URL or a flag. A
+			// configured default says nothing about where this line is.
 			projectID := *project
 			if urlProjectID != "" && (projectID == "" || urlIsPing) {
 				projectID = urlProjectID
@@ -1223,30 +1243,24 @@ You can pass either a line ID or a Basecamp line URL:
 			if projectID == "" {
 				projectID = app.Flags.Project
 			}
-			if projectID == "" {
-				projectID = app.Config.ProjectID
-			}
-			if projectID == "" {
-				if err := ensureProject(cmd, app); err != nil {
+
+			var resolvedProjectID string
+			switch {
+			case projectID != "":
+				resolvedProjectID, _, err = app.Names.ResolveProject(cmd.Context(), projectID)
+				if err != nil {
 					return err
 				}
-				projectID = app.Config.ProjectID
-			}
-
-			resolvedProjectID, _, err := app.Names.ResolveProject(cmd.Context(), projectID)
-			if err != nil {
-				return err
-			}
-
-			// The URL's room wins over --room, which may be stale from a
-			// previous command; the project's default room is the last resort,
-			// and fails when the project has more than one.
-			effectiveChatID := urlChatID
-			if effectiveChatID == "" {
-				effectiveChatID = *chatID
-			}
-			if effectiveChatID == "" {
-				effectiveChatID, err = getChatID(cmd, app, resolvedProjectID)
+				// The project's default room is the last resort, and fails
+				// when the project has more than one.
+				if effectiveChatID == "" {
+					effectiveChatID, err = getChatID(cmd, app, resolvedProjectID)
+					if err != nil {
+						return err
+					}
+				}
+			case effectiveChatID == "":
+				effectiveChatID, resolvedProjectID, err = locateChatLine(cmd.Context(), app, lineIDInt)
 				if err != nil {
 					return err
 				}
@@ -1255,10 +1269,6 @@ You can pass either a line ID or a Basecamp line URL:
 			chatIDInt, err := strconv.ParseInt(effectiveChatID, 10, 64)
 			if err != nil {
 				return output.ErrUsage("Invalid chat room ID")
-			}
-			lineIDInt, err := strconv.ParseInt(lineID, 10, 64)
-			if err != nil {
-				return output.ErrUsage("Invalid line ID")
 			}
 
 			// Confirm unless forced. ensureDeleteConfirmable established that
@@ -1288,22 +1298,49 @@ You can pass either a line ID or a Basecamp line URL:
 
 			summary := fmt.Sprintf("Deleted line #%s", lineID)
 
-			return app.OK(map[string]any{"deleted": true, "id": lineID},
-				output.WithSummary(summary),
-				output.WithBreadcrumbs(
+			respOpts := []output.ResponseOption{output.WithSummary(summary)}
+
+			// chat messages needs a project. --room alone names none, so the
+			// follow-up is offered only if a default project will supply it.
+			if resolvedProjectID != "" || app.Config.ProjectID != "" {
+				messagesCmd := "basecamp chat messages --room " + effectiveChatID
+				if resolvedProjectID != "" {
+					messagesCmd += " --in " + resolvedProjectID
+				}
+				respOpts = append(respOpts, output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "messages",
-						Cmd:         fmt.Sprintf("basecamp chat messages --room %s --in %s", effectiveChatID, resolvedProjectID),
+						Cmd:         messagesCmd,
 						Description: "Back to messages",
 					},
-				),
-			)
+				))
+			}
+
+			return app.OK(map[string]any{"deleted": true, "id": lineID}, respOpts...)
 		},
 	}
 
 	cmd.Flags().BoolVarP(&force, "force", "f", false, "Skip confirmation prompt")
 
 	return cmd
+}
+
+// locateChatLine finds the room a chat line is in, and its project or Ping, from
+// the line's ID alone.
+func locateChatLine(ctx context.Context, app *appctx.App, lineID int64) (chatID, bucketID string, err error) {
+	recording, err := app.Account().Recordings().Get(ctx, lineID)
+	if err != nil {
+		return "", "", convertSDKError(err)
+	}
+	if !strings.HasPrefix(string(recording.Type), "Chat::Lines::") {
+		return "", "", output.ErrUsageHint(fmt.Sprintf("#%d is not a chat line", lineID),
+			fmt.Sprintf("See what it is with: basecamp show %d", lineID))
+	}
+	if recording.Parent == nil || recording.Bucket == nil {
+		return "", "", output.ErrUsageHint(fmt.Sprintf("Basecamp didn't say which chat line #%d is in", lineID),
+			"Name the chat with --room")
+	}
+	return strconv.FormatInt(recording.Parent.ID, 10), strconv.FormatInt(recording.Bucket.ID, 10), nil
 }
 
 // chatLineRef extracts the line, project and room IDs from a chat line

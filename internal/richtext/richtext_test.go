@@ -2081,11 +2081,15 @@ func TestMentionToHTML(t *testing.T) {
 func TestResolveMentions(t *testing.T) {
 	lookup := func(name string) (sgid, displayName string, err error) {
 		people := map[string][2]string{
-			"John":          {"sgid-john", "John Doe"},
-			"John Doe":      {"sgid-john", "John Doe"},
-			"Igor":          {"sgid-igor", "Igor Logachev"},
-			"Igor Logachev": {"sgid-igor", "Igor Logachev"},
-			"José":          {"sgid-jose", "José García"},
+			"John":            {"sgid-john", "John Doe"},
+			"John Doe":        {"sgid-john", "John Doe"},
+			"Igor":            {"sgid-igor", "Igor Logachev"},
+			"Igor Logachev":   {"sgid-igor", "Igor Logachev"},
+			"José":            {"sgid-jose", "José García"},
+			"R2-D2":           {"sgid-r2", "R2-D2"},
+			"Jean-Luc Picard": {"sgid-picard", "Jean-Luc Picard"},
+			"Ann Smith-Jones": {"sgid-ann", "Ann Smith-Jones"},
+			"Zoë-José":        {"sgid-zoe", "Zoë-José"},
 		}
 		if p, ok := people[name]; ok {
 			return p[0], p[1], nil
@@ -2200,11 +2204,62 @@ func TestResolveMentions(t *testing.T) {
 			input:    `<p>'@John' check this</p>`,
 			expected: `<p>'` + MentionToHTML("sgid-john", "John Doe") + `' check this</p>`,
 		},
+		// Hyphenated names
+		{
+			name:     "hyphenated name",
+			input:    `<p>Hey @R2-D2, hi</p>`,
+			expected: `<p>Hey ` + MentionToHTML("sgid-r2", "R2-D2") + `, hi</p>`,
+		},
+		{
+			name:     "hyphenated name at the end",
+			input:    `@R2-D2`,
+			expected: MentionToHTML("sgid-r2", "R2-D2"),
+		},
+		{
+			name:     "hyphenated name before a period",
+			input:    `<p>Ask @R2-D2.</p>`,
+			expected: `<p>Ask ` + MentionToHTML("sgid-r2", "R2-D2") + `.</p>`,
+		},
+		{
+			name:     "name before a spaced dash",
+			input:    `<p>@R2-D2 - hi</p>`,
+			expected: `<p>` + MentionToHTML("sgid-r2", "R2-D2") + ` - hi</p>`,
+		},
+		{
+			name:     "hyphenated first name",
+			input:    `<p>@Jean-Luc.Picard hi</p>`,
+			expected: `<p>` + MentionToHTML("sgid-picard", "Jean-Luc Picard") + ` hi</p>`,
+		},
+		{
+			name:     "hyphenated last name",
+			input:    `<p>@Ann.Smith-Jones hi</p>`,
+			expected: `<p>` + MentionToHTML("sgid-ann", "Ann Smith-Jones") + ` hi</p>`,
+		},
+		{
+			name:     "hyphenated name with accents",
+			input:    `<p>@Zoë-José hi</p>`,
+			expected: `<p>` + MentionToHTML("sgid-zoe", "Zoë-José") + ` hi</p>`,
+		},
+		{
+			name:     "hyphenated name inside code is skipped",
+			input:    `<code>@R2-D2</code>`,
+			expected: `<code>@R2-D2</code>`,
+		},
+		{
+			name:     "hyphenated name mid-word is skipped",
+			input:    `<p>me@R2-D2</p>`,
+			expected: `<p>me@R2-D2</p>`,
+		},
+		{
+			name:    "unknown hyphenated name is not the part before the hyphen",
+			input:   `<p>Hey @John-Doe</p>`,
+			wantErr: true,
+		},
 		// Trailing-character bailout tests
 		{
-			name:     "hyphen bailout",
-			input:    `<p>Hey @John-Doe</p>`,
-			expected: `<p>Hey @John-Doe</p>`,
+			name:     "dangling hyphen bailout",
+			input:    `<p>Hey @John- and @John--Doe</p>`,
+			expected: `<p>Hey @John- and @John--Doe</p>`,
 			wantErr:  false,
 		},
 		{
@@ -3330,7 +3385,7 @@ func TestResolveMentions_FullNameWithSpaces(t *testing.T) {
 		{name: "longer last name is not the name", input: `<p>@Jimmy McGillicuddy</p>`, expected: `<p>` + fuzzy + ` McGillicuddy</p>`},
 		{name: "name does not cross a tag", input: `<p>@Jimmy</p><p>McGill</p>`, expected: `<p>` + fuzzy + `</p><p>McGill</p>`},
 		{name: "code left alone", input: `<code>@Jimmy McGill</code>`, expected: `<code>@Jimmy McGill</code>`},
-		{name: "hyphenated first word alone left alone", input: `<p>@Mary-Kate hi</p>`, expected: `<p>@Mary-Kate hi</p>`},
+		{name: "hyphenated first name alone still fuzzy", input: `<p>@Mary-Kate hi</p>`, expected: `<p>` + MentionToHTML("sgid-first", "Mary-Kate Fuzzy") + ` hi</p>`},
 		{name: "shared full name left as text", input: `<p>@Sam Hill hi</p>`, expected: `<p>@Sam Hill hi</p>`, unresolved: []string{"@Sam Hill"}},
 	}
 	for _, tt := range tests {

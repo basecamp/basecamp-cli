@@ -49,7 +49,7 @@ func NewTodosCmd() *cobra.Command {
 		Use:         "todos",
 		Short:       "Manage todos",
 		Long:        "List, show, create, and manage Basecamp todos.",
-		Annotations: map[string]string{"agent_notes": "basecamp todos complete accepts multiple IDs: basecamp todos complete 1 2 3\nbasecamp todos list without a project lists every project's todos; --all-projects forces that over a configured default\n--assignee works in both scopes but differently: account-wide (--all-projects, or no project in scope) it is a server-side filter; inside a project it is applied client-side. --due is account-wide only"},
+		Annotations: map[string]string{"agent_notes": "basecamp todos complete accepts multiple IDs: basecamp todos complete 1 2 3\nbasecamp todos list without a project lists every project's todos; --all-projects forces that over a configured default\n--assignee works in both scopes but differently: account-wide (--all-projects, or no project in scope) it is a server-side filter; inside a project it is applied client-side. --due is account-wide only\n@mentions work in --description on create and update: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First.Last for fuzzy matching"},
 	}
 
 	cmd.AddCommand(
@@ -1189,6 +1189,9 @@ does not notify them otherwise:
 
   basecamp todos create "Call the vendor back" --assignee "Annie Bryan" --notify --in <project>
 
+@mentions work in --description (@Name, @First.Last, [@Name](mention:SGID) or
+[@Name](person:ID)), not in the title.
+
 Use - as the content argument to read the todo title from stdin:
   printf 'Call the vendor back' | basecamp todos create - --in <project>`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1312,7 +1315,8 @@ Use - as the content argument to read the todo title from stdin:
 				Notify:  notify,
 			}
 
-			// Process description with Markdown + attachments
+			// Process description with Markdown + mentions + attachments
+			var mentionNotice string
 			if description != "" || len(attachFiles) > 0 {
 				descHTML := richTextToHTML(cmd, description)
 
@@ -1321,6 +1325,13 @@ Use - as the content argument to read the todo title from stdin:
 				if descErr != nil {
 					return descErr
 				}
+
+				mentionResult, mentionErr := resolveMentions(cmd.Context(), app.Names, mentionScope(app, project), descHTML)
+				if mentionErr != nil {
+					return mentionErr
+				}
+				descHTML = mentionResult.HTML
+				mentionNotice = unresolvedMentionWarning(mentionResult.Unresolved)
 
 				// Upload explicit --attach files and embed
 				if len(attachFiles) > 0 {
@@ -1388,7 +1399,7 @@ Use - as the content argument to read the todo title from stdin:
 				return err
 			}
 
-			return app.OK(todo,
+			respOpts := []output.ResponseOption{
 				output.WithEntity("todo"),
 				output.WithSummary(fmt.Sprintf("Created todo #%d", todo.ID)),
 				output.WithBreadcrumbs(
@@ -1404,11 +1415,15 @@ Use - as the content argument to read the todo title from stdin:
 					},
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         fmt.Sprintf("basecamp todos --in %s", project),
+						Cmd:         fmt.Sprintf("basecamp todos list --in %s", project),
 						Description: "List todos",
 					},
 				),
-			)
+			}
+			if mentionNotice != "" {
+				respOpts = append(respOpts, output.WithDiagnostic(mentionNotice))
+			}
+			return app.OK(todo, respOpts...)
 		},
 	}
 
@@ -1472,7 +1487,10 @@ Clear a field by passing its --no- flag or an empty value:
 
 Set or clear the people notified when the todo is completed:
   basecamp todos update 789 --notify-on-completion "Jane Smith,Bob"
-  basecamp todos update 789 --no-notify-on-completion`,
+  basecamp todos update 789 --no-notify-on-completion
+
+@mentions work in --description (@Name, @First.Last, [@Name](mention:SGID) or
+[@Name](person:ID)), not in the title.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>")
@@ -1524,7 +1542,7 @@ Set or clear the people notified when the todo is completed:
 			}
 
 			// Extract ID from URL if provided
-			todoIDStr, err := extractID(args[0])
+			todoIDStr, urlProjectID, err := extractWithProject(args[0])
 			if err != nil {
 				return err
 			}
@@ -1571,9 +1589,15 @@ Set or clear the people notified when the todo is completed:
 			// Pre-Edit validation and resolution — no todo HTTP happens here.
 			// Image uploads are deferred into the Edit closure so a missing
 			// todo can't orphan uploaded attachments.
-			var descHTML string
+			var descHTML, mentionNotice string
 			if !clearDescription && description != "" {
-				descHTML = richTextToHTML(cmd, description)
+				mentionResult, mentionErr := resolveMentions(cmd.Context(), app.Names,
+					mentionScope(app, urlProjectID, projectFlagValue(cmd), app.Flags.Project), richTextToHTML(cmd, description))
+				if mentionErr != nil {
+					return mentionErr
+				}
+				descHTML = mentionResult.HTML
+				mentionNotice = unresolvedMentionWarning(mentionResult.Unresolved)
 			}
 
 			var assigneeIDs []int64
@@ -1640,7 +1664,7 @@ Set or clear the people notified when the todo is completed:
 				return err
 			}
 
-			return app.OK(todo,
+			respOpts := []output.ResponseOption{
 				output.WithEntity("todo"),
 				output.WithSummary(fmt.Sprintf("Updated todo #%s", todoIDStr)),
 				output.WithBreadcrumbs(
@@ -1655,7 +1679,11 @@ Set or clear the people notified when the todo is completed:
 						Description: "Complete todo",
 					},
 				),
-			)
+			}
+			if mentionNotice != "" {
+				respOpts = append(respOpts, output.WithDiagnostic(mentionNotice))
+			}
+			return app.OK(todo, respOpts...)
 		},
 	}
 
@@ -2015,7 +2043,7 @@ Examples:
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         fmt.Sprintf("basecamp todos --in %s", project),
+						Cmd:         fmt.Sprintf("basecamp todos list --in %s", project),
 						Description: "List todos",
 					},
 				),

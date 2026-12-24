@@ -79,12 +79,13 @@ var (
 	reMultiNewline      = regexp.MustCompile(`\n{3,}`)
 )
 
-// reMentionInput matches @Name or @First.Last in user input.
+// reMentionInput matches @Name or @First.Last in user input. A word may be
+// hyphenated (e.g., @R2-D2, @Jean-Luc.Picard), and is taken whole.
 // Group 1: prefix character (whitespace, >, (, [, ", ', or empty at start of string).
 // Group 2: the @mention itself.
 // Uses Unicode letter/digit classes to support non-ASCII names (e.g., @José, @Zoë).
 // Does not match mid-word (e.g., user@example.com).
-var reMentionInput = regexp.MustCompile(`(^|[\s>(\["'])(@[\pL\pN_]+(?:\.[\pL\pN_]+)*)`)
+var reMentionInput = regexp.MustCompile(`(^|[\s>(\["'])(@[\pL\pN_]+(?:[.-][\pL\pN_]+)*)`)
 
 // reMentionWord matches one word of a name written with spaces, at the start of
 // the text: "McGill", "O'Brien", "Smith-Jones", "J." An apostrophe may be an

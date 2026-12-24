@@ -69,13 +69,23 @@ func helpRequested(cmd *cobra.Command) bool {
 }
 
 // isBareGroupWithFlags reports whether cmd is a bare group invoked with
-// explicitly-set local flags but no subcommand. Explicit --help always renders
-// help regardless of other flags.
+// explicitly-set local flags or a project, but no subcommand. Explicit --help
+// always renders help regardless of other flags.
 func isBareGroupWithFlags(cmd *cobra.Command) bool {
 	if !isBareGroup(cmd) || helpRequested(cmd) {
 		return false
 	}
-	return hasExplicitLocalFlags(cmd)
+	return hasExplicitLocalFlags(cmd) || hasExplicitProject(cmd)
+}
+
+// hasExplicitProject reports whether cmd itself was given --in or --project.
+// Groups such as todos inherit those from the root, so hasExplicitLocalFlags
+// does not see them there.
+func hasExplicitProject(cmd *cobra.Command) bool {
+	flags := cmd.Flags()
+	// "help todos --in X" renders todos' help without parsing todos' flags, but
+	// the root's flags it shares are set. That is a request for help.
+	return flags.Parsed() && (flags.Changed("in") || flags.Changed("project"))
 }
 
 // isBareGroupWithUnknownArg reports whether cmd is a bare group handed a
@@ -228,8 +238,8 @@ func renderRootHelp(w io.Writer, cmd *cobra.Command) {
 	b.WriteString(r.Header.Render("EXAMPLES"))
 	b.WriteString("\n")
 	examples := []string{
-		"$ basecamp projects",
-		"$ basecamp todos",
+		"$ basecamp projects list",
+		"$ basecamp todos list",
 		`$ basecamp todos create "Write the proposal"`,
 		`$ basecamp search "quarterly review"`,
 	}
