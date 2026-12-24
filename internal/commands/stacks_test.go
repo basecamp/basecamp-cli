@@ -162,3 +162,14 @@ func TestStacksAdoptTheURLAccount(t *testing.T) {
 		})
 	}
 }
+
+func TestStacksCreateSaysHowToNameAProjectNotJoined(t *testing.T) {
+	var calls []string
+	app, _ := newRequestLevelApp(t, stacksServer(t, &calls))
+
+	err := executeCommand(NewStacksCmd(), app, "create", "Client work", "--projects", "Open House")
+
+	require.ErrorContains(t, err, "Open House")
+	assert.Contains(t, output.AsError(err).Hint, "basecamp projects directory")
+	assert.Equal(t, []string{"GET /99999/projects.json"}, calls)
+}

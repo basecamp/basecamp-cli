@@ -126,8 +126,9 @@ func newStacksCreateCmd() *cobra.Command {
 		Long: `Create a stack at the top of your Home and file projects into it.
 
 A project already in another of your stacks moves to the new one. Filing an
-all-access project you haven't joined joins you to it. If any project can't be
-filed, no stack is created.`,
+all-access project you haven't joined joins you to it, so name one by its ID or
+URL (basecamp projects directory lists them); names find only projects you are
+on. If any project can't be filed, no stack is created.`,
 		Annotations: map[string]string{
 			"agent_notes": "--projects is the only way to file projects: a stack's projects can't be changed through the API once it exists",
 		},
@@ -341,11 +342,17 @@ func stackProjectArgs(app *appctx.App, values []string) ([]string, error) {
 	return projects, nil
 }
 
+// stackProjectIDs resolves projects to IDs. Names match loosely and filing a
+// project joins the caller to it, so a name finds only projects they are on.
 func stackProjectIDs(ctx context.Context, app *appctx.App, projects []string) ([]int64, error) {
 	var ids []int64
 	for _, project := range projects {
 		resolved, _, err := app.Names.ResolveProject(ctx, project)
 		if err != nil {
+			var outErr *output.Error
+			if errors.As(err, &outErr) && outErr.Code == output.CodeNotFound && outErr.Hint == "" {
+				outErr.Hint = "A project you haven't joined needs its ID or URL: basecamp projects directory"
+			}
 			return nil, err
 		}
 		id, err := strconv.ParseInt(resolved, 10, 64)
