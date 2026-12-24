@@ -1613,8 +1613,10 @@ func chatLineReplyTo(line *basecamp.CampfireLine) string {
 	}
 
 	quoted := fmt.Sprintf("#%d", original.ID)
-	if original.Creator != nil && original.Creator.Name != "" {
-		quoted += " " + original.Creator.Name
+	if original.Creator != nil {
+		if name := richtext.SanitizeSingleLine(original.Creator.Name); name != "" {
+			quoted += " " + name
+		}
 	}
 	words := original.Excerpt
 	if words == "" {

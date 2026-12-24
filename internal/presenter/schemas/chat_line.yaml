@@ -11,11 +11,11 @@ headline:
 fields:
   content:
     role: body
-    format: text
+    format: plain
 
   reply_to:
     role: detail
-    format: text
+    format: plain
 
   creator:
     role: detail

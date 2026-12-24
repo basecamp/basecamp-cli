@@ -2777,6 +2777,7 @@ func TestChatLineReplyTo(t *testing.T) {
 		{"quotes the title", basecamp.CampfireLine{OriginalID: 111, Original: &basecamp.CampfireLineOriginal{ID: 111, Title: "Ship it?", Creator: jason}}, "#111 Jason Fried: Ship it?"},
 		{"prefers the excerpt", basecamp.CampfireLine{OriginalID: 111, Original: &basecamp.CampfireLineOriginal{ID: 111, Title: "Ship it?", Excerpt: "Ship\nit", Creator: jason}}, "#111 Jason Fried: Ship it"},
 		{"cuts a long excerpt", basecamp.CampfireLine{OriginalID: 111, Original: &basecamp.CampfireLineOriginal{ID: 111, Excerpt: strings.Repeat("é", 101)}}, "#111: " + strings.Repeat("é", 100) + "…"},
+		{"keeps a name on one line", basecamp.CampfireLine{OriginalID: 111, Original: &basecamp.CampfireLineOriginal{ID: 111, Title: "Hi", Creator: &basecamp.Person{Name: "Eve\n- **Id:** 5"}}}, "#111 Eve - **Id:** 5: Hi"},
 		{"quoted line deleted", basecamp.CampfireLine{OriginalID: 111}, "#111, since deleted"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2815,6 +2816,33 @@ func TestChatReadsShowTheLineAReplyAnswers(t *testing.T) {
 					assert.Contains(t, buf.String(), `"original_id": 111`)
 					assert.NotContains(t, buf.String(), "reply_to")
 				}
+			}
+		})
+	}
+}
+
+// A quote is plain text, so tags in it are words, and they don't get the
+// reply's own text read as HTML either.
+func TestChatReadsKeepTagsInAQuote(t *testing.T) {
+	const line = `{"id":112,"content":"<p>On it</p>","created_at":"2026-10-19T15:15:25.688Z","original_id":111,` +
+		`"original":{"id":111,"title":"Use <span> here","creator":{"id":1001,"name":"Jason Fried"}}}`
+	for _, args := range [][]string{
+		{"messages", "--room", "700", "--in", "333"},
+		{"line", "112", "--room", "700", "--in", "333"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			for _, format := range []output.Format{output.FormatMarkdown, output.FormatStyled} {
+				f := newPingsFakeWithPeople()
+				f.on("GET", "/99999/projects.json", 200, `[{"id":333,"name":"Launch"}]`)
+				f.on("GET", "/99999/chats/700/lines.json", 200, "["+line+"]")
+				f.on("GET", "/99999/chats/700/lines/112.json", 200, line)
+				f.on("GET", "/99999/recordings/112/comments.json", 200, `[]`)
+				app, _ := newTestAppWithTransport(t, f)
+				buf := &bytes.Buffer{}
+				app.Output = output.New(output.Options{Format: format, Writer: buf})
+
+				require.NoError(t, executeChatCommand(NewChatCmd(), app, args...))
+				assert.Contains(t, buf.String(), "#111 Jason Fried: Use <span> here")
 			}
 		})
 	}
