@@ -433,6 +433,6 @@ and do not expand the user's requested scope.
 
 ## Schedule options
 
-`schedule create/update`: `--highlight=false` / `--join-url=""` clears; omitted
-flags preserve on update. Read join links as `join_url`. Create `--draft` saves
-unpublished; publish via the returned Basecamp link.
+`schedule create/update`: `--highlight=false` / `--join-url=""` clears; update
+keeps omitted flags. Read join links as `join_url`. Create: `--draft` stays
+unpublished; publish via its link; `--repeat "every week"`.
