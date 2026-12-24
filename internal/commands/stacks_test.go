@@ -53,13 +53,13 @@ func TestStacksCallTheirRoutes(t *testing.T) {
 	}{
 		{"list", "1 stack", []string{"list"}, []string{"GET /99999/stacks.json"}},
 		{"show", "Client work: 2 projects", []string{"show", "789"}, []string{"GET /99999/stacks/789.json"}},
-		{"show by URL", "Client work: 2 projects", []string{"show", "https://3.basecamp.com/1234567/stacks/789"}, []string{"GET /99999/stacks/789.json"}},
+		{"show by URL", "Client work: 2 projects", []string{"show", "https://3.basecamp.com/0099999/stacks/789"}, []string{"GET /99999/stacks/789.json"}},
 		{"update", "Renamed stack #789: Client work", []string{"update", "789", "Client work"}, []string{`PUT /99999/stacks/789.json {"name":"Client work"}`}},
 		{"delete", "Deleted stack #789", []string{"delete", "789", "--force"}, []string{"DELETE /99999/stacks/789.json"}},
 		{"create empty", "Created stack #789: Client work (2 projects)", []string{"create", "Client work"}, []string{`POST /99999/stacks.json {"name":"Client work"}`}},
 		{
 			"create with projects by ID, URL and name, once each", "Created stack #789: Client work (2 projects)",
-			[]string{"create", "Client work", "--projects", "2, https://3.basecamp.com/1234567/projects/1", "--projects", "Acme App"},
+			[]string{"create", "Client work", "--projects", "2, https://3.basecamp.com/0099999/projects/1", "--projects", "Acme App"},
 			[]string{"GET /99999/projects.json", `POST /99999/stacks.json {"name":"Client work","project_ids":[2,1]}`},
 		},
 	} {
@@ -85,7 +85,12 @@ func TestStacksRefuseBeforeAnyRequest(t *testing.T) {
 		args       []string
 	}{
 		{"delete without --force", "--force", []string{"delete", "789"}},
-		{"delete a project's URL", "not a stack's URL", []string{"delete", "https://3.basecamp.com/1234567/projects/1", "--force"}},
+		{"delete a project's URL", "not a stack's URL", []string{"delete", "https://3.basecamp.com/0099999/projects/1", "--force"}},
+		{"show another account's URL", "does not match the configured account", []string{"show", "https://3.basecamp.com/1234567/stacks/789"}},
+		{"delete another account's URL", "does not match the configured account", []string{"delete", "https://3.basecamp.com/1234567/stacks/789", "--force"}},
+		{"show another site's URL", "untrusted host", []string{"show", "https://example.com/0099999/stacks/789"}},
+		{"create with another account's project", "does not match the configured account", []string{"create", "Client work", "--projects", "https://3.basecamp.com/1234567/projects/1"}},
+		{"create with a URL of no project", "does not name a project", []string{"create", "Client work", "--projects", "https://3.basecamp.com/0099999/stacks/789"}},
 		{"show a name", "not a stack ID or URL", []string{"show", "Client work"}},
 		{"update without a name", "<name> required", []string{"update", "789"}},
 		{"update with a blank name", "<name> required", []string{"update", "789", " "}},
@@ -138,4 +143,22 @@ func TestStacksShowNamesItsProjects(t *testing.T) {
 	require.NoError(t, executeCommand(NewStacksCmd(), app, "show", "789"))
 
 	assert.Contains(t, buf.String(), "- **Projects:** Acme Site, Acme App\n")
+}
+
+func TestStacksAdoptTheURLAccount(t *testing.T) {
+	for _, args := range [][]string{
+		{"show", "https://3.basecamp.com/1234567/stacks/789"},
+		{"create", "Client work", "--projects", "https://3.basecamp.com/1234567/projects/1"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			var calls []string
+			app, _ := newRequestLevelApp(t, stacksServer(t, &calls))
+			app.Config.AccountID = ""
+
+			require.NoError(t, executeCommand(NewStacksCmd(), app, args...))
+
+			require.Len(t, calls, 1)
+			assert.Contains(t, calls[0], " /1234567/stacks")
+		})
+	}
 }

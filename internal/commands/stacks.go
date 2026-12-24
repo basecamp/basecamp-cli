@@ -93,13 +93,12 @@ func newStacksShowCmd() *cobra.Command {
 		Example: "  $ basecamp stacks show 789",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			stackID, err := stackIDArg(args[0])
+			app := appctx.FromContext(cmd.Context())
+			scope := newFollowUpScope(app)
+			stackID, err := stackIDArg(app, args[0])
 			if err != nil {
 				return err
 			}
-
-			app := appctx.FromContext(cmd.Context())
-			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -147,6 +146,10 @@ filed, no stack is created.`,
 
 			app := appctx.FromContext(cmd.Context())
 			scope := newFollowUpScope(app)
+			projects, err := stackProjectArgs(app, projects)
+			if err != nil {
+				return err
+			}
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -191,13 +194,12 @@ func newStacksUpdateCmd() *cobra.Command {
 			if len(args) == 1 || strings.TrimSpace(args[1]) == "" {
 				return missingArg(cmd, "<name>")
 			}
-			stackID, err := stackIDArg(args[0])
+			app := appctx.FromContext(cmd.Context())
+			scope := newFollowUpScope(app)
+			stackID, err := stackIDArg(app, args[0])
 			if err != nil {
 				return err
 			}
-
-			app := appctx.FromContext(cmd.Context())
-			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -231,16 +233,15 @@ non-interactive sessions cannot answer one and need --force instead.`,
   $ basecamp stacks delete 789 --json --force`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			stackID, err := stackIDArg(args[0])
+			app := appctx.FromContext(cmd.Context())
+			scope := newFollowUpScope(app)
+			stackID, err := stackIDArg(app, args[0])
 			if err != nil {
 				return err
 			}
 			if err := ensureDeleteConfirmable(cmd, force); err != nil {
 				return err
 			}
-
-			app := appctx.FromContext(cmd.Context())
-			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -279,10 +280,10 @@ non-interactive sessions cannot answer one and need --force instead.`,
 
 // stackIDArg reads a stack's ID, or its URL. Another thing's URL is refused
 // rather than read for its number.
-func stackIDArg(arg string) (int64, error) {
+func stackIDArg(app *appctx.App, arg string) (int64, error) {
 	raw := arg
 	if urlarg.IsURL(arg) {
-		parsed, err := urlarg.Resolve(arg)
+		parsed, err := stackURLArg(app, arg)
 		if err != nil {
 			return 0, err
 		}
@@ -300,28 +301,59 @@ func stackIDArg(arg string) (int64, error) {
 	return id, nil
 }
 
-// stackProjectIDs resolves --projects values to project IDs. A blank one is
-// refused: dropped, the stack would be created without a project the caller
-// meant to name, and nothing can add it later.
-func stackProjectIDs(ctx context.Context, app *appctx.App, values []string) ([]int64, error) {
-	var ids []int64
+// stackURLArg reads a Basecamp URL, held to the account it names.
+func stackURLArg(app *appctx.App, arg string) (*urlarg.Parsed, error) {
+	parsed, err := urlarg.Resolve(arg)
+	if err != nil {
+		return nil, occurrenceUsage(err)
+	}
+	if err := timesheetURLAccount(app, arg, parsed.AccountID); err != nil {
+		return nil, err
+	}
+	return parsed, nil
+}
+
+// stackProjectArgs splits --projects values into project IDs and names,
+// reading the ID from a project's URL. A blank one is refused: dropped, the
+// stack would be created without a project the caller meant to name, and
+// nothing can add it later.
+func stackProjectArgs(app *appctx.App, values []string) ([]string, error) {
+	var projects []string
 	for _, value := range values {
 		for project := range strings.SplitSeq(value, ",") {
 			project = strings.TrimSpace(project)
 			if project == "" {
-				return nil, output.ErrUsageHint("--projects has an empty value", "Use project IDs or names, separated by commas")
+				return nil, output.ErrUsageHint("--projects has an empty value", "Use project IDs, URLs or names, separated by commas")
 			}
-			resolved, _, err := app.Names.ResolveProject(ctx, urlarg.ExtractProjectID(project))
-			if err != nil {
-				return nil, err
+			if urlarg.IsURL(project) {
+				parsed, err := stackURLArg(app, project)
+				if err != nil {
+					return nil, err
+				}
+				if parsed.ProjectID == "" {
+					return nil, output.ErrUsage(fmt.Sprintf("%q does not name a project", project))
+				}
+				project = parsed.ProjectID
 			}
-			id, err := strconv.ParseInt(resolved, 10, 64)
-			if err != nil || id <= 0 {
-				return nil, output.ErrUsage(fmt.Sprintf("invalid project ID %q", project))
-			}
-			if !slices.Contains(ids, id) {
-				ids = append(ids, id)
-			}
+			projects = append(projects, project)
+		}
+	}
+	return projects, nil
+}
+
+func stackProjectIDs(ctx context.Context, app *appctx.App, projects []string) ([]int64, error) {
+	var ids []int64
+	for _, project := range projects {
+		resolved, _, err := app.Names.ResolveProject(ctx, project)
+		if err != nil {
+			return nil, err
+		}
+		id, err := strconv.ParseInt(resolved, 10, 64)
+		if err != nil || id <= 0 {
+			return nil, output.ErrUsage(fmt.Sprintf("invalid project ID %q", project))
+		}
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
 		}
 	}
 	return ids, nil
