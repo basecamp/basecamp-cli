@@ -98,8 +98,10 @@ var reMentionGap = regexp.MustCompile(`^(?:[ \x{00a0}]|&nbsp;)*(?:[ \x{00a0}]|&n
 // rePossessive matches the 's that can follow a name.
 var rePossessive = regexp.MustCompile(`(?:['’]|&#39;|&apos;)s$`)
 
-// maxMentionWords bounds how many words after an @ are tried as one name.
-const maxMentionWords = 6
+// maxMentionWords bounds how many words after an @ are tried as one name. It is
+// well past long real names, such as "Maria del Carmen Garcia de la Cruz", since
+// cutting one short could mention whoever has the shorter name.
+const maxMentionWords = 16
 
 // reMentionAnchor matches Markdown-style mention anchors after HTML conversion.
 // Group 1: scheme (mention or person).

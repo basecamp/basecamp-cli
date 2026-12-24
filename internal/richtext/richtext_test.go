@@ -3285,13 +3285,15 @@ func TestResolveMentions_FullNameWithSpaces(t *testing.T) {
 		return "sgid-first", name + " Fuzzy", nil
 	}
 	people := map[string]string{
-		"Jimmy McGill":     "sgid-jimmy",
-		"Ann Lee":          "sgid-ann",
-		"Ann Lee Wong":     "sgid-wong",
-		"Mary-Kate O'Hara": "sgid-mary",
-		"Cal Ripken Jr.":   "sgid-cal",
-		"J. Smith":         "sgid-j",
-		"José García":      "sgid-jose",
+		"Jimmy McGill":                       "sgid-jimmy",
+		"Ann Lee":                            "sgid-ann",
+		"Ann Lee Wong":                       "sgid-wong",
+		"Mary-Kate O'Hara":                   "sgid-mary",
+		"Maria del Carmen Garcia":            "sgid-garcia",
+		"Maria del Carmen Garcia de la Cruz": "sgid-cruz",
+		"Cal Ripken Jr.":                     "sgid-cal",
+		"J. Smith":                           "sgid-j",
+		"José García":                        "sgid-jose",
 	}
 	fullName := func(_ string, candidates []string) (int, string, string, error) {
 		for i, c := range candidates {
@@ -3319,6 +3321,7 @@ func TestResolveMentions_FullNameWithSpaces(t *testing.T) {
 		{name: "non-breaking space", input: `<p>@Jimmy&nbsp;McGill hi</p>`, expected: `<p>` + jimmy + ` hi</p>`},
 		{name: "two in one line", input: `<p>@Jimmy McGill and @Ann Lee</p>`, expected: `<p>` + jimmy + ` and ` + MentionToHTML("sgid-ann", "Ann Lee") + `</p>`},
 		{name: "longest name wins", input: `<p>@Ann Lee Wong hi</p>`, expected: `<p>` + MentionToHTML("sgid-wong", "Ann Lee Wong") + ` hi</p>`},
+		{name: "a long name is not cut short", input: `<p>@Maria del Carmen Garcia de la Cruz hi</p>`, expected: `<p>` + MentionToHTML("sgid-cruz", "Maria del Carmen Garcia de la Cruz") + ` hi</p>`},
 		{name: "hyphen and escaped apostrophe", input: `<p>@Mary-Kate O&#39;Hara hi</p>`, expected: `<p>` + MentionToHTML("sgid-mary", "Mary-Kate O'Hara") + ` hi</p>`},
 		{name: "suffix with a period", input: `<p>@Cal Ripken Jr. hi</p>`, expected: `<p>` + MentionToHTML("sgid-cal", "Cal Ripken Jr.") + ` hi</p>`},
 		{name: "initial", input: `<p>@J. Smith hi</p>`, expected: `<p>` + MentionToHTML("sgid-j", "J. Smith") + ` hi</p>`},
