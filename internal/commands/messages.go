@@ -625,7 +625,7 @@ List a project's message types with: basecamp messagetypes list --in <project>`,
 					},
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         fmt.Sprintf("basecamp messages --in %s", resolvedProjectID),
+						Cmd:         fmt.Sprintf("basecamp messages list --in %s", resolvedProjectID),
 						Description: "List messages",
 					},
 				),

@@ -247,8 +247,8 @@ func renderRootHelp(w io.Writer, cmd *cobra.Command) {
 	b.WriteString(r.Header.Render("EXAMPLES"))
 	b.WriteString("\n")
 	examples := []string{
-		"$ basecamp projects",
-		"$ basecamp todos",
+		"$ basecamp projects list",
+		"$ basecamp todos list",
 		`$ basecamp todos create "Write the proposal"`,
 		`$ basecamp search "quarterly review"`,
 	}

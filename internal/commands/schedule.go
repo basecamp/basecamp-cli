@@ -988,7 +988,7 @@ func newScheduleSettingsCmd(project, scheduleID *string) *cobra.Command {
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "show",
-						Cmd:         fmt.Sprintf("basecamp schedule --project %s", resolvedProjectID),
+						Cmd:         fmt.Sprintf("basecamp schedule info --project %s", resolvedProjectID),
 						Description: "View schedule",
 					},
 				),

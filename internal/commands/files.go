@@ -665,7 +665,7 @@ func runFoldersList(cmd *cobra.Command, project, vaultID string, limit, page int
 			},
 			output.Breadcrumb{
 				Action:      "list",
-				Cmd:         fmt.Sprintf("basecamp files --vault <id> --in %s", resolvedProjectID),
+				Cmd:         fmt.Sprintf("basecamp files list --vault <id> --in %s", resolvedProjectID),
 				Description: "List folder contents",
 			},
 		),
@@ -739,7 +739,7 @@ func newFoldersCreateCmd(project, vaultID *string) *cobra.Command {
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         fmt.Sprintf("basecamp files --vault %d --in %s", folder.ID, resolvedProjectID),
+						Cmd:         fmt.Sprintf("basecamp files list --vault %d --in %s", folder.ID, resolvedProjectID),
 						Description: "List folder contents",
 					},
 				),
@@ -1557,7 +1557,7 @@ You can pass either an item ID or a Basecamp URL:
 			if detectedType == "vault" {
 				breadcrumbs = append(breadcrumbs, output.Breadcrumb{
 					Action:      "contents",
-					Cmd:         fmt.Sprintf("basecamp files --vault %s --in %s", itemIDStr, recordProject(bucket)),
+					Cmd:         fmt.Sprintf("basecamp files list --vault %s --in %s", itemIDStr, recordProject(bucket)),
 					Description: "List contents",
 				})
 			}

@@ -334,7 +334,7 @@ You can pass either a forward ID or a Basecamp URL:
 					},
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         fmt.Sprintf("basecamp forwards --in %s", recordProject(forward.Bucket)),
+						Cmd:         fmt.Sprintf("basecamp forwards list --in %s", recordProject(forward.Bucket)),
 						Description: "List all forwards",
 					},
 				),
@@ -408,7 +408,7 @@ func newForwardsInboxCmd(project, inboxID *string) *cobra.Command {
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "forwards",
-						Cmd:         fmt.Sprintf("basecamp forwards --in %s", resolvedProjectID),
+						Cmd:         fmt.Sprintf("basecamp forwards list --in %s", resolvedProjectID),
 						Description: "List forwards",
 					},
 				),

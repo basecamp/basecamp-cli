@@ -545,7 +545,7 @@ func resolveTodolistInTodoset(cmd *cobra.Command, app *appctx.App, todolist, pro
 
 	hint := fmt.Sprintf("Not found in todoset %s.", explicitTodosetID)
 	if projectID != "" {
-		hint += fmt.Sprintf(" Use 'basecamp todolists --in %s --todoset %s' to see available lists",
+		hint += fmt.Sprintf(" Use 'basecamp todolists list --in %s --todoset %s' to see available lists",
 			projectID, explicitTodosetID)
 	}
 	return "", output.ErrNotFoundHint("Todolist", todolist, hint)
