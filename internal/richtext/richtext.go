@@ -89,8 +89,8 @@ var reMentionInput = regexp.MustCompile(`(^|[\s>(\["'])(@[\pL\pN_]+(?:[.-][\pL\p
 
 // reMentionWord matches one word of a name written with spaces, at the start of
 // the text: "McGill", "O'Brien", "Smith-Jones", "J." An apostrophe may be an
-// entity, since the text is HTML.
-var reMentionWord = regexp.MustCompile(`^[\pL\pM\pN_]+(?:(?:[.'’-]|&#39;|&apos;)[\pL\pM\pN_]+)*\.?`)
+// entity, since the text is HTML, and a hyphen may be a Unicode one.
+var reMentionWord = regexp.MustCompile(`^[\pL\pM\pN_]+(?:(?:[.'’\x{2010}\x{2011}-]|&#39;|&apos;)[\pL\pM\pN_]+)*\.?`)
 
 // reMentionGap matches what may separate the words of one name: spaces, or a
 // single line break, which hard-wrapped Markdown can put inside a name.
@@ -1682,7 +1682,8 @@ func fullNameCandidates(html string, start int) []mentionCandidate {
 			break
 		}
 		// Followed by a hyphen, the word is part of something longer.
-		cut := strings.HasPrefix(html[pos+len(word):], "-")
+		next, _ := utf8.DecodeRuneInString(html[pos+len(word):])
+		cut := strings.ContainsRune("-\u2010\u2011", next)
 		if n > 0 && !cut {
 			bare := strings.TrimSuffix(word, ".")
 			forms := []string{rePossessive.ReplaceAllString(bare, ""), bare, word}

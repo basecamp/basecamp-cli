@@ -167,10 +167,12 @@ func FullNameAmong(candidates []string, people []Person) (*Person, int, error) {
 	return nil, -1, nil
 }
 
+var foldPunctuation = strings.NewReplacer("’", "'", "\u2010", "-", "\u2011", "-")
+
 // foldName evens out the ways one name can be typed: curly or straight
-// apostrophes, and any run of spaces between words.
+// apostrophes, Unicode or plain hyphens, and any run of spaces between words.
 func foldName(name string) string {
-	return strings.Join(strings.Fields(strings.ReplaceAll(name, "’", "'")), " ")
+	return strings.Join(strings.Fields(foldPunctuation.Replace(name)), " ")
 }
 
 func (r *Resolver) scopedAgents(ctx context.Context, scope ProjectScope) ([]Person, error) {

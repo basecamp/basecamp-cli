@@ -311,7 +311,7 @@ func TestFullNameAmong(t *testing.T) {
 	people := []Person{
 		{ID: 1, Name: "Ann"}, {ID: 2, Name: "Ann Lee"}, {ID: 3, Name: "Ann Lee Wong"},
 		{ID: 4, Name: "Conan O’Brien"},
-		{ID: 5, Name: "Sam Hill"}, {ID: 6, Name: "sam hill"},
+		{ID: 7, Name: "Ann Lee-Wong"}, {ID: 5, Name: "Sam Hill"}, {ID: 6, Name: "sam hill"},
 	}
 	tests := []struct {
 		name       string
@@ -323,6 +323,7 @@ func TestFullNameAmong(t *testing.T) {
 		{"shorter reading when the longer is nobody", []string{"Ann Lee please", "Ann Lee"}, 2, 1},
 		{"case is ignored", []string{"ann lee"}, 2, 0},
 		{"part of a name is not a whole name", []string{"Lee Wong", "Ann L"}, 0, -1},
+		{"hyphens match however typed", []string{"Ann Lee\u2011Wong", "Ann Lee"}, 7, 0},
 		{"apostrophes match however typed", []string{"Conan O'Brien"}, 4, 0},
 	}
 	for _, tt := range tests {
