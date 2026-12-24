@@ -2668,6 +2668,7 @@ func TestChatReplyFindsTheChatFromTheLineID(t *testing.T) {
 		{"reply", "111", "On it"},
 		{"reply", "111", "--content", "On it"},
 		{"reply", "111", "On it", "--in", "333"},
+		{"reply", "111", "On it", "--room", "700"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			f := newPingsFakeWithPeople()
@@ -2687,36 +2688,34 @@ func TestChatReplyFindsTheChatFromTheLineID(t *testing.T) {
 	}
 }
 
-// A chat line URL, or --room, names the chat, so nothing is looked up.
-func TestChatReplyUsesTheNamedChat(t *testing.T) {
-	for _, args := range [][]string{
-		{"reply", "https://3.basecamp.com/0099999/buckets/333/chats/700@111", "On it", "--room", "456"},
-		{"reply", "111", "On it", "--room", "700"},
-	} {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			f := newPingsFakeWithPeople()
-			f.on("POST", "/99999/chats/700/lines.json", 201, chatReplyJSON)
+// A chat line URL names the chat, so nothing is looked up, and it wins over
+// --in and --room as it does for the other line commands.
+func TestChatReplyUsesTheURLsChat(t *testing.T) {
+	f := newPingsFakeWithPeople()
+	f.on("POST", "/99999/chats/700/lines.json", 201, chatReplyJSON)
 
-			_, err := runPings(t, f, NewChatCmd, args...)
-			require.NoError(t, err)
+	_, err := runPings(t, f, NewChatCmd, "reply", "https://3.basecamp.com/0099999/buckets/333/chats/700@111", "On it", "--room", "456", "--in", "444")
+	require.NoError(t, err)
 
-			assert.EqualValues(t, 111, f.body(chatReplyPost)["original_id"])
-			assert.False(t, f.askedAbout("/recordings/"), f.requests)
-		})
-	}
+	assert.EqualValues(t, 111, f.body(chatReplyPost)["original_id"])
+	assert.False(t, f.askedAbout("/recordings/"), f.requests)
 }
 
 // In a Ping, by line ID or URL, only the Ping's people can be mentioned and the
 // follow-ups are the Ping's.
 func TestChatReplyInAPing(t *testing.T) {
-	for _, ref := range []string{"111", "https://app.basecamp.com/0099999/circles/500@111"} {
-		t.Run(ref, func(t *testing.T) {
+	for _, args := range [][]string{
+		{"111"},
+		{"111", "--room", "700"},
+		{"https://app.basecamp.com/0099999/circles/500@111"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			f := newPingsFakeWithPeople()
 			f.on("GET", "/99999/recordings/111.json", 200, `{"id":111,"type":"Chat::Lines::Text","parent":{"id":700},"bucket":{"id":500,"type":"Circle"}}`)
 			f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
 			f.on("POST", "/99999/chats/700/lines.json", 201, chatReplyJSON)
 
-			env, err := runPings(t, f, NewChatCmd, "reply", ref, "thanks @Jason and @Jane.Smith")
+			env, err := runPings(t, f, NewChatCmd, append([]string{"reply", "--content", "thanks @Jason and @Jane.Smith"}, args...)...)
 			require.NoError(t, err)
 
 			body := f.body(chatReplyPost)
@@ -2739,6 +2738,8 @@ func TestChatReplyRefusesALineItCannotPlace(t *testing.T) {
 		{"not an ID", []string{"reply", "abc", "On it"}, "Invalid chat line ID"},
 		{"a to-do", []string{"reply", "222", "On it"}, "#222 is not a chat line"},
 		{"another project", []string{"reply", "111", "On it", "--in", "444"}, "Chat line #111 is not in project 444"},
+		{"another project, right room", []string{"reply", "111", "On it", "--in", "444", "--room", "700"}, "Chat line #111 is not in project 444"},
+		{"another room", []string{"reply", "111", "On it", "--room", "456"}, "Chat line #111 is not in chat room 456"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPingsFakeWithPeople()
@@ -2760,7 +2761,7 @@ func TestChatReplyRefusalSaysWhatToCheck(t *testing.T) {
 	f := newPingsFakeWithPeople()
 	f.on("POST", "/99999/chats/456/lines.json", 422, `{}`)
 
-	_, err := runPings(t, f, NewChatCmd, "reply", "111", "On it", "--room", "456")
+	_, err := runPings(t, f, NewChatCmd, "reply", "https://3.basecamp.com/0099999/buckets/333/chats/456@111", "On it")
 	require.Error(t, err)
 	assert.Contains(t, pingsErrorHint(t, err), "line #111 is in this chat")
 }

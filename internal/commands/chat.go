@@ -701,9 +701,10 @@ type chatReplyTarget struct {
 	nav            chatNav
 }
 
-// resolveChatReplyTarget finds the chat a line is in: the one its URL names,
-// else --room, else the one Basecamp says. In a Ping, @mentions and follow-ups
-// are the Ping's.
+// resolveChatReplyTarget finds the chat a line is in. A URL names it, and wins
+// over --in and --room as it does for the other line commands. A line ID is
+// looked up, and refused when --in or --room says it is somewhere else. In a
+// Ping, @mentions and follow-ups are the Ping's.
 func resolveChatReplyTarget(ctx context.Context, app *appctx.App, arg, project, room string) (*chatReplyTarget, error) {
 	lineID, projectID, chatID, ping, err := chatLineRef(ctx, app, arg)
 	if err != nil {
@@ -718,26 +719,26 @@ func resolveChatReplyTarget(ctx context.Context, app *appctx.App, arg, project, 
 		if project == "" {
 			project = app.Flags.Project
 		}
-		if project != "" {
-			projectID, _, err = app.Names.ResolveProject(ctx, project)
-			if err != nil {
-				return nil, err
-			}
-		}
-		chatID = room
-	}
-	if chatID == "" {
 		var bucket *basecamp.Bucket
 		chatID, bucket, err = locateChatLine(ctx, app, lineIDInt)
 		if err != nil {
 			return nil, err
 		}
-		bucketID := strconv.FormatInt(bucket.ID, 10)
-		if projectID != "" && !sameProjectID(projectID, bucketID) {
-			return nil, output.ErrUsageHint(fmt.Sprintf("Chat line #%d is not in project %s", lineIDInt, projectID),
-				"The line ID is enough on its own: leave out --in")
+		projectID = strconv.FormatInt(bucket.ID, 10)
+		if project != "" {
+			named, _, err := app.Names.ResolveProject(ctx, project)
+			if err != nil {
+				return nil, err
+			}
+			if !sameProjectID(named, projectID) {
+				return nil, output.ErrUsageHint(fmt.Sprintf("Chat line #%d is not in project %s", lineIDInt, named),
+					"The line ID is enough on its own: leave out --in")
+			}
 		}
-		projectID = bucketID
+		if room != "" && !sameProjectID(room, chatID) {
+			return nil, output.ErrUsageHint(fmt.Sprintf("Chat line #%d is not in chat room %s", lineIDInt, room),
+				"The line ID is enough on its own: leave out --room")
+		}
 		if bucket.Type == "Circle" {
 			ping, err = resolvePing(ctx, app, pingTarget{id: bucket.ID}, pingLookupOnly)
 			if err != nil {
