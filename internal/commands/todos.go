@@ -1552,8 +1552,8 @@ that repeats keeps doing so unless you change it here or clear its dates:
 			if noNotifyOnCompletion && strings.TrimSpace(notifyOnCompletion) != "" {
 				return output.ErrUsage("--no-notify-on-completion and --notify-on-completion cannot be used together")
 			}
-			if noRepeat && (strings.TrimSpace(repeat) != "" || strings.TrimSpace(repeatUntil) != "") {
-				return output.ErrUsage("--no-repeat cannot be used with --repeat or --repeat-until")
+			if noRepeat && strings.TrimSpace(repeat) != "" {
+				return output.ErrUsage("--no-repeat and --repeat cannot be used together")
 			}
 			// Detect clear intent: explicit --no-X flag or empty value via --X ""
 			clearDue := noDue || (cmd.Flags().Changed("due") && strings.TrimSpace(due) == "")
@@ -1563,6 +1563,9 @@ that repeats keeps doing so unless you change it here or clear its dates:
 
 			stopRepeat := noRepeat || (cmd.Flags().Changed("repeat") && strings.TrimSpace(repeat) == "")
 			repeatChanged := !stopRepeat && (strings.TrimSpace(repeat) != "" || cmd.Flags().Changed("repeat-until"))
+			if stopRepeat && strings.TrimSpace(repeatUntil) != "" {
+				return output.ErrUsage("--repeat-until cannot be used while stopping the repeat (--no-repeat or an empty --repeat)")
+			}
 			if clearDue && repeatChanged {
 				return output.ErrUsage("cannot clear the due date and set how the todo repeats together (it repeats from its dates)")
 			}

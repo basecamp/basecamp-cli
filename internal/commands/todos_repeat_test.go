@@ -182,6 +182,7 @@ func TestTodosUpdateRefusesARepeatItCannotMake(t *testing.T) {
 		"no date":            {"", []string{"--repeat", "every week"}},
 		"nothing to end":     {"2027-01-08", []string{"--repeat-until", "2027-06-30"}},
 		"both ways":          {"2027-01-08", []string{"--repeat", "every week", "--no-repeat"}},
+		"stopped and ended":  {"2027-01-08", []string{"--repeat", "", "--repeat-until", "2027-06-30"}},
 		"dates cleared":      {"2027-01-08", []string{"--repeat", "every week", "--no-due"}},
 		"an unreadable rule": {"2027-01-08", []string{"--repeat", "now and then"}},
 	} {
