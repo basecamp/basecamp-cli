@@ -1690,8 +1690,10 @@ that repeats keeps doing so unless you change it here or clear its dates:
 				wasRepeating = current.RepetitionSchedule != nil
 
 				if repeatChanged {
+					// Basecamp drops a start date that a new due date
+					// alone leaves behind it.
 					start := cmp.Or(parsedStarts, current.StartsOn)
-					if clearStarts {
+					if clearStarts || (parsedStarts == "" && parsedDue != "" && parsedDue < start) {
 						start = ""
 					}
 					start = cmp.Or(start, parsedDue, current.DueOn)

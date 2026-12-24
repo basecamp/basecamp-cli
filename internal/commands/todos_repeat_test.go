@@ -127,6 +127,8 @@ func TestTodosUpdateChangesHowATodoRepeats(t *testing.T) {
 			`{"schedule": {"frequency": "every_week"}}`},
 		"repeats from the due date once the start is cleared": {"2027-01-04", "", []string{"--repeat", "every friday", "--no-starts-on"},
 			`{"schedule": {"frequency": "every_week"}}`},
+		"repeats from a new due date before the start date": {"2027-01-08", "", []string{"--repeat", "every monday", "--due", "2027-01-04"},
+			`{"schedule": {"frequency": "every_week"}}`},
 		"keeps the end": {"", weeklyUntilJune, []string{"--repeat", "every month"},
 			`{"schedule": {"frequency": "every_day_of_month"}, "repeats_until": "2027-06-30"}`},
 		"changes the end alone": {"", customMonth, []string{"--repeat-until", "2027-12-31"},
