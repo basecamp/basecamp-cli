@@ -369,7 +369,7 @@ func runFamilyFiling(cmd *cobra.Command, fam filingFamily, kind basecamp.FilingT
 		if err := fam.checkSource(src, ref.id); err != nil {
 			return err
 		}
-		if err := named.add(fam.noun, args[i], src.id); err != nil {
+		if err := named.add(fam.noun, args[i], src.id); err != nil { //nolint:gosec // G602: refs has one entry per arg
 			return err
 		}
 		if err := rejectProjectConflict(cmd, app, fam.noun, flagValue(cmd, "project"), ref.project, src.bucket.ID); err != nil {
