@@ -1103,6 +1103,24 @@ func TestChatPostAgentModeWarningOnStderr(t *testing.T) {
 	assert.Contains(t, stderr.String(), "notice: Unresolved mentions left as text: @Bobby")
 }
 
+// TestChatPostUnknownHyphenatedNameIsReported verifies that an @mention with a
+// hyphen is named whole in the notice, and never mentions whoever has the part
+// before the hyphen.
+func TestChatPostUnknownHyphenatedNameIsReported(t *testing.T) {
+	t.Setenv("BASECAMP_NO_KEYRING", "1")
+
+	transport := &mockChatMultiMentionTransport{}
+	app, out := newTestAppWithTransport(t, transport)
+
+	require.NoError(t, executeChatCommand(NewChatCmd(), app, "post", "Hey @Jane-Roe, check this"))
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(transport.capturedBody, &body))
+	assert.Contains(t, body["content"], "Hey @Jane-Roe, check this")
+	assert.NotContains(t, body["content"], "bc-attachment")
+	assert.Contains(t, out.String(), "Unresolved mentions left as text: @Jane-Roe")
+}
+
 // TestChatDeleteReturnsDeletedPayload verifies that delete returns {"deleted": true, "id": "..."}.
 // mockChatUpdateTransport handles resolver GETs, a line read (chat line and
 // delete use it), and the PUT update, which answers with the line. It also
