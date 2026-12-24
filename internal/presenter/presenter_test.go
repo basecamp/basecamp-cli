@@ -2512,3 +2512,31 @@ func TestMessageRenderDetailHeadline(t *testing.T) {
 	assert.Contains(t, out, "Weekly update", "detail should show subject as headline")
 	assert.Contains(t, out, "Here is the update", "detail should show HTML-stripped content")
 }
+
+func TestFormatRecurrence(t *testing.T) {
+	schedule := func(frequency string, extra map[string]any) map[string]any {
+		m := map[string]any{"frequency": frequency, "start_date": "2027-01-08"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	for want, val := range map[string]any{
+		"":                           nil,
+		"every day":                  schedule("every_day", nil),
+		"every Monday, Wednesday":    schedule("every_day", map[string]any{"days": []any{float64(1), float64(3)}}),
+		"every weekday":              schedule("every_weekday", nil),
+		"every week on Friday":       schedule("every_week", nil),
+		"every other week on Friday": schedule("every_other_week", nil),
+		"every 3 weeks on Friday until Jun 30, 2027": schedule("custom_week", map[string]any{"week_interval": float64(3), "end_date": "2027-06-30"}),
+		"every month on the 8th":                     schedule("every_day_of_month", nil),
+		"every month on the 1st Friday":              schedule("every_month", nil),
+		"every month on the last Friday":             schedule("every_month", map[string]any{"week_instance": float64(-1)}),
+		"every 2 months on the 22nd":                 schedule("custom_month", map[string]any{"month_interval": float64(2), "days": []any{float64(22)}}),
+		"every 2 months on the 2nd Friday":           schedule("custom_month", map[string]any{"month_interval": float64(2), "week_instance": float64(2), "days": []any{float64(5)}}),
+		"every year":                                 schedule("every_year", nil),
+		"every blue moon":                            schedule("every_blue_moon", nil),
+	} {
+		assert.Equal(t, want, FormatField(FieldSpec{Format: "recurrence"}, "repetition_schedule", val, NewLocale("en-US")))
+	}
+}
