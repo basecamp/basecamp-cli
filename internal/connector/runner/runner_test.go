@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -456,6 +458,47 @@ func TestTheSocketServesTheCommandsAnAgentRuns(t *testing.T) {
 	info, err := os.Stat(SocketPath(h.opts.Dir))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+}
+
+// Dial says nothing listens only when nothing does: no socket, or one an
+// earlier run left that refuses the call. Any other failure is its own, and
+// the runner's Call still reads every failure to connect as no runner.
+func TestDialSaysNothingListensOnlyWhenNothingDoes(t *testing.T) {
+	ctx := context.Background()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(dir, 0o700))
+	path := filepath.Join(dir, "sock")
+	if len(path) > maxSocketPath {
+		t.Skip("the temporary directory is too deep for a socket address")
+	}
+
+	_, err = Dial(ctx, path)
+	require.ErrorIs(t, err, ErrNoListener, "no socket")
+
+	// A socket file a crashed run left behind refuses the call.
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "unix", path)
+	require.NoError(t, err)
+	listener.(*net.UnixListener).SetUnlinkOnClose(false) //nolint:forcetypeassert // a unix listen
+	require.NoError(t, listener.Close())
+	_, err = Dial(ctx, path)
+	require.ErrorIs(t, err, ErrNoListener, "a socket nobody holds")
+	require.ErrorIs(t, err, syscall.ECONNREFUSED)
+	require.NoError(t, os.Remove(path))
+
+	// A socket this user cannot open says nothing of whether one listens.
+	if os.Geteuid() == 0 {
+		t.Skip("root opens any socket")
+	}
+	listener, err = (&net.ListenConfig{}).Listen(ctx, "unix", path)
+	require.NoError(t, err)
+	defer listener.Close()
+	require.NoError(t, os.Chmod(path, 0o000))
+	_, err = Dial(ctx, path)
+	require.ErrorIs(t, err, syscall.EACCES)
+	require.NotErrorIs(t, err, ErrNoListener)
+	_, err = Call(ctx, path, Request{Op: OpWorkers}, time.Second)
+	require.ErrorIs(t, err, ErrNotRunning, "the runner's own reading is unchanged")
 }
 
 func TestTheStateFileIsPrivateAndHoldsNoMoreThanItsBounds(t *testing.T) {

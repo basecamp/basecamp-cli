@@ -173,6 +173,8 @@ func outcome(r Request) (string, tone) {
 		return "Closed without running", toneNone
 	case r.State == "held":
 		return "Held for review", toneWait
+	case r.State == string(connector.StateSessionPending):
+		return "Waiting for the session", toneWait
 	case r.State == "blocked":
 		if r.Reason != "" {
 			return "Blocked: " + strings.ReplaceAll(plain(r.Reason), "_", " "), toneWait
@@ -399,9 +401,18 @@ func (s *Snapshot) orchestrating() string {
 	return "at work, with " + messages + " not yet handled"
 }
 
+// keepsForSession says the running connector answers as a session queue:
+// it keeps requests for `basecamp connect next` rather than printing them.
+func (s *Snapshot) keepsForSession() bool {
+	return s.Connector.SessionQueue != nil && s.Connector.SessionQueue.On
+}
+
 // handsOffWords says, for a connector that hands requests off, that it
 // does none of the work and how to start one that does.
 func (s *Snapshot) handsOffWords() string {
+	if s.keepsForSession() {
+		return "This connector was started with --session-queue, so it does none of the work itself: it keeps each request for a coding agent session to take with basecamp connect next, and a request is worked on only once such a session takes it. To have the connector do the work, stop it and start it with: " + s.startCommand()
+	}
 	return "This connector was started without an orchestrator, so it does none of the work itself: it prints each request for the coding agent session that started it, and a request is worked on only if such a session is reading them. To have the connector do the work, stop it and start it with: " + s.startCommand()
 }
 
@@ -1062,12 +1073,34 @@ func (m model) healthLines(width int) []string {
 				tone = toneWait
 			}
 			m.check(&lines, tone, "Orchestrator", message, "", width)
+		case snap.handsOff() && snap.keepsForSession():
+			m.check(&lines, toneNone, "Orchestrator", "None: it was started with --session-queue, so requests are kept for a coding agent session to take with basecamp connect next, and no worker is started here.",
+				"To have it do the work, stop it and start it with --run or --orchestrator.", width)
 		case snap.handsOff():
 			m.check(&lines, toneNone, "Orchestrator", "None: it was started without one, so requests are printed for the coding agent session that started it and no worker is started here.",
 				"To have it do the work, stop it and start it with --run or --orchestrator.", width)
 		default:
 			m.check(&lines, toneBusy, "Orchestrator", "Not answering yet.", "", width)
 		}
+	}
+	if q := c.SessionQueue; q != nil {
+		tone, message, hint := toneGood, "On", ""
+		switch {
+		case q.Unknown:
+			tone, message = toneWait, "Unknown: its socket did not answer ("+plain(q.ProbeError)+")"
+		case !q.On:
+			tone, message = toneWait, "Off"
+			hint = "Requests kept for a session wait for a connector started with --session-queue: basecamp connect -P " + richtext.ShellQuote(snap.Profile) + " --session-queue"
+		}
+		message += " · " + strconv.Itoa(q.Pending) + " pending"
+		if q.Withheld != nil && *q.Withheld > 0 {
+			tone = toneWait
+			message += " · " + strconv.Itoa(*q.Withheld) + " withheld"
+		}
+		if q.OldestQueuedAt != nil {
+			message += " · the oldest kept " + ago(*q.OldestQueuedAt, now)
+		}
+		m.check(&lines, tone, "Session queue", message, hint, width)
 	}
 	if r := snap.Runner; r != nil && r.ConfigError != "" {
 		m.check(&lines, toneBad, "runner.json", "It cannot be read as written, so no agent is started: "+plain(r.ConfigError), "", width)

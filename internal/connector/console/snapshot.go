@@ -54,6 +54,11 @@ type Connector struct {
 	Hold *connector.HoldStatus
 	// LastChange is the last run's own record of itself.
 	LastChange *connector.ConnectionStatus
+	// SessionQueue is the requests kept for a session (--session-queue),
+	// and whether the running connector has the queue on. Nil when there is
+	// nothing to show (no connector runs the queue and none is pending) or
+	// the ledger could not be read.
+	SessionQueue *connector.SessionQueueStatus
 }
 
 // Project is a project the connector serves.

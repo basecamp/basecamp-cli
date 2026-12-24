@@ -1,10 +1,12 @@
 package connector
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -145,4 +147,76 @@ VALUES ('abc', '2026-09-17T11:00:00.000000000Z', 'recording:1', '/work/app', '/w
 	require.True(t, ok)
 	assert.Equal(t, StateBlocked, record.State)
 	assert.False(t, record.Decision.Served)
+}
+
+// migrationsBeforeSessionQueue is the last migration a ledger without the
+// session queue's columns had applied.
+const migrationsBeforeSessionQueue = 16
+
+// A ledger from before the session queue takes its columns, and what it
+// already held keeps working: a record admitted before the upgrade is
+// handed off as before, with no fingerprint and nothing kept for a session.
+func TestTheSessionQueueMigratesALedgerThatPredatesIt(t *testing.T) {
+	ctx := context.Background()
+
+	// The admitted row, as a ledger writes it, minus the new migration's
+	// columns: copied column by column into a ledger at schema 16.
+	donor := newTestLedger(t)
+	seenRecord(t, donor, 1)
+	_, err := donor.Admission().Commit(ctx, admittedVerdict(1, 0, "recording:1"))
+	require.NoError(t, err)
+	require.Equal(t, StateAdmitted, getRecord(t, donor, 1).State)
+
+	path := filepath.Join(t.TempDir(), "state", "connector.db")
+	old := applyMigrationsThrough(t, path, migrationsBeforeSessionQueue)
+	columns := tableColumns(t, old, "events")
+	require.NotContains(t, columns, "session_queued_at", "the column is the new migration's")
+	values := make([]any, len(columns))
+	pointers := make([]any, len(columns))
+	for i := range values {
+		pointers[i] = &values[i]
+	}
+	require.NoError(t, donor.db.QueryRowContext(ctx, `SELECT `+strings.Join(columns, ", ")+` FROM events WHERE id = 1`).Scan(pointers...))
+	_, err = old.ExecContext(ctx, `INSERT INTO events (`+strings.Join(columns, ", ")+`) VALUES (?`+strings.Repeat(", ?", len(columns)-1)+`)`, values...)
+	require.NoError(t, err)
+	require.NoError(t, old.Close())
+
+	ledger := openUpgraded(t, path)
+	r := getRecord(t, ledger, 1)
+	require.Equal(t, StateAdmitted, r.State, "admitted before the upgrade")
+	assert.Empty(t, r.Decision.PolicyFingerprint)
+	assert.Empty(t, r.Decision.PolicyPeople)
+	assert.Nil(t, r.SessionQueuedAt)
+	var index int
+	require.NoError(t, ledger.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'events_session_queue'`).Scan(&index))
+	assert.Equal(t, 1, index)
+
+	var out bytes.Buffer
+	require.NoError(t, handOffReady(ctx, handoffOptions(ledger, &out)))
+	assert.Contains(t, out.String(), `"type":"request"`)
+	r = getRecord(t, ledger, 1)
+	assert.Equal(t, ReasonHandedOff, r.Reason)
+	assert.Nil(t, r.SessionQueuedAt, "a printed request was never the queue's")
+
+	// A fresh ledger is at the same schema.
+	fresh := newTestLedger(t)
+	version, err := fresh.SchemaVersion(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, migrationsBeforeSessionQueue+1, version)
+}
+
+// tableColumns is table's column names, in order.
+func tableColumns(t *testing.T, db *sql.DB, table string) []string {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(), `SELECT name FROM pragma_table_info(?)`, table)
+	require.NoError(t, err)
+	defer func() { _ = rows.Close() }()
+	var names []string
+	for rows.Next() {
+		var name string
+		require.NoError(t, rows.Scan(&name))
+		names = append(names, name)
+	}
+	require.NoError(t, rows.Err())
+	return names
 }

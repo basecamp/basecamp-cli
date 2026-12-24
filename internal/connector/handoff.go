@@ -21,7 +21,9 @@ import (
 // stdout as an event line, and is done with it. Whoever reads the lines,
 // usually the person's own Claude session through the basecamp-connect skill,
 // does the work and replies. The connector starts no worker, and the boost is
-// the one thing it posts.
+// the one thing it posts. With a session queue (HandoffOptions.Session) the
+// request is kept for the session to take instead of written, and stdout
+// says only that it is queued (session_queue.go).
 
 // HandoffLine is one trusted request, as the reader gets it. It is the
 // instruction a worker used to pull, written out: the agent's own mention
@@ -162,6 +164,12 @@ type HandoffOptions struct {
 	// once. That start has to come within HandoffGrace of the request, as
 	// for any record: an older one is not run late. Nil delivers nowhere.
 	Deliver func(ctx context.Context, line HandoffLine) error
+	// Session keeps each request for a session to read instead of writing
+	// its line (--session-queue): the record becomes session_pending, a
+	// "queued" line without its content goes to Lines, and the session reads
+	// the request line itself from the queue. Nil writes the request line,
+	// as before. It and Deliver are never both set.
+	Session *SessionQueue
 }
 
 // Booster boosts a recording as the agent and returns the boost's id.
@@ -194,6 +202,8 @@ func RunHandoff(ctx context.Context, opts HandoffOptions) error {
 		return errors.New("connector: the handoff needs somewhere to write")
 	case opts.AgentID <= 0:
 		return errors.New("connector: the handoff needs the agent's Person id")
+	case opts.Session != nil && opts.Deliver != nil:
+		return errors.New("connector: the handoff keeps requests for a session or delivers them to a runner, not both")
 	}
 	if opts.Started.IsZero() {
 		opts.Started = time.Now()
@@ -249,26 +259,26 @@ func handOffReady(ctx context.Context, opts HandoffOptions) error {
 	}
 }
 
-// handOff writes one record and closes it. A record made before the run
-// started is closed without being written.
+// handOff writes one record and closes it, or keeps it for a session. A
+// record made before the run started is closed without being written.
 func handOff(ctx context.Context, opts HandoffOptions, record Record) error {
 	if record.CreatedAt.Before(opts.Started.Add(-HandoffGrace)) {
 		opts.log().Info("connector: a request from before this run started is not handed off", "event_id", record.ID, "created_at", record.CreatedAt)
 		return opts.Ledger.SetState(ctx, record.ID, StateDiscarded, ReasonBeforeThisRun)
 	}
-	goes, err := opts.Ledger.isGo(ctx, record.ID)
+	line, err := opts.Ledger.requestLine(ctx, record, opts.AgentID)
 	if err != nil {
 		return err
 	}
-	line, err := handoffLine(record, opts.AgentID, goes)
-	if err != nil {
+	if err := line.err; err != nil {
 		// Closed under its own reason, not handed_off: nothing was written.
 		// Returning the error instead would stop the connector on every
 		// start, for one record.
 		opts.log().Warn("connector: a request could not be handed off", "event_id", record.ID, "error", err)
 		return opts.Ledger.SetState(ctx, record.ID, StateDiscarded, ReasonUnreadable)
 	}
-	if line.Ack, err = acknowledge(ctx, opts, record); err != nil {
+	ack, err := acknowledge(ctx, opts, record)
+	if err != nil {
 		return err
 	}
 	// A hold can land while the boost is in flight. A record it moved is not
@@ -281,14 +291,15 @@ func handOff(ctx context.Context, opts HandoffOptions, record Record) error {
 		opts.log().Info("connector: a request that changed state while it was acknowledged is not handed off", "event_id", record.ID, "state", current.State)
 		return nil
 	}
-	// A reader that predates ack boosts whenever acknowledge says so, which
-	// would put a second boost beside the connector's.
-	line.Acknowledge = line.Acknowledge && line.Ack == nil
-	if err := opts.Lines.WriteLine(line); err != nil {
+	if opts.Session != nil {
+		return opts.Session.keep(ctx, opts.Lines, current)
+	}
+	request := line.acknowledged(ack)
+	if err := opts.Lines.WriteLine(request); err != nil {
 		return fmt.Errorf("connector: hand off event %d: %w", record.ID, err)
 	}
 	if opts.Deliver != nil {
-		if err := opts.Deliver(ctx, line); err != nil {
+		if err := opts.Deliver(ctx, request); err != nil {
 			return fmt.Errorf("connector: deliver event %d: %w", record.ID, err)
 		}
 	}
@@ -309,8 +320,8 @@ func acknowledge(ctx context.Context, opts HandoffOptions, record Record) (*Hand
 	}
 	// A boost already given is the acknowledgement even if boosting has since
 	// been turned off: without it on the line, the reader would boost again.
-	if ack, ok, err := opts.Ledger.ack(ctx, record.ID); err != nil || ok {
-		return &ack, err
+	if ack, err := opts.Ledger.recordedAck(ctx, record); err != nil || ack != nil {
+		return ack, err
 	}
 	if opts.AckContent == "" || opts.Booster == nil {
 		return nil, nil
@@ -330,6 +341,48 @@ func acknowledge(ctx context.Context, opts HandoffOptions, record Record) (*Hand
 	recordCtx, cancelRecord := context.WithTimeout(context.WithoutCancel(ctx), AckTimeout)
 	defer cancelRecord()
 	if err := opts.Ledger.recordAck(recordCtx, record.ID, ack); err != nil {
+		return nil, err
+	}
+	return &ack, nil
+}
+
+// pendingLine is a record's request line before its acknowledgement is
+// known, or why it has none.
+type pendingLine struct {
+	line HandoffLine
+	err  error
+}
+
+// requestLine is the request line of a record, from what the ledger holds
+// of it: its snapshot and whether it is a go. One that cannot be read is no
+// error here but the line's own: the record is closed over it, not the run.
+func (l *Ledger) requestLine(ctx context.Context, record Record, agentID int64) (pendingLine, error) {
+	goes, err := l.isGo(ctx, record.ID)
+	if err != nil {
+		return pendingLine{}, err
+	}
+	line, err := handoffLine(record, agentID, goes)
+	return pendingLine{line: line, err: err}, nil
+}
+
+// acknowledged is the line with the boost that acknowledged it, if any. A
+// reader that predates ack boosts whenever acknowledge says so, which would
+// put a second boost beside the connector's.
+func (p pendingLine) acknowledged(ack *HandoffAck) HandoffLine {
+	line := p.line
+	line.Ack = ack
+	line.Acknowledge = line.Acknowledge && ack == nil
+	return line
+}
+
+// recordedAck is the boost the ledger recorded acknowledging record, nil
+// when none was, or when the record is not one to acknowledge.
+func (l *Ledger) recordedAck(ctx context.Context, record Record) (*HandoffAck, error) {
+	if !record.Decision.Acknowledge {
+		return nil, nil
+	}
+	ack, ok, err := l.ack(ctx, record.ID)
+	if err != nil || !ok {
 		return nil, err
 	}
 	return &ack, nil

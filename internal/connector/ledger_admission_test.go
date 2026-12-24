@@ -579,8 +579,13 @@ func TestDropContentTakesTheVerdictToo(t *testing.T) {
 	at := time.Date(2026, 9, 17, 9, 0, 0, 0, time.UTC)
 	ledger.now = func() time.Time { return at }
 	seenRecord(t, ledger, 1)
-	_, err := ledger.Admission().Commit(ctx, admittedVerdict(1, 0, "recording:9"))
+	v := admittedVerdict(1, 0, "recording:9")
+	// The people a verdict rested on are ids like the requester's, and go
+	// with it.
+	v.PolicyPeople, v.PolicyFingerprint = []int64{adapterOperatorID, 26909558}, "fingerprint"
+	_, err := ledger.Admission().Commit(ctx, v)
 	require.NoError(t, err)
+	require.NotEmpty(t, getRecord(t, ledger, 1).Decision.PolicyPeople)
 	dispatchForTest(t, ledger, 1)
 	require.NoError(t, ledger.SetState(ctx, 1, StateCompleted, ""))
 

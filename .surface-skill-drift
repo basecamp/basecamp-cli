@@ -43,6 +43,14 @@ CMD basecamp connect say
 CMD basecamp connect stop
 CMD basecamp connect workers list
 FLAG basecamp --unserve
+# The session queue (--session-queue, and the commands a session takes its
+# requests with): hidden with the rest of connect.
+FLAG basecamp --session-queue
+CMD basecamp connect next
+FLAG basecamp --wait
+FLAG basecamp --except
+CMD basecamp connect pending
+CMD basecamp connect ack
 # Per-Campfire policy flags on the hidden connect setup command.
 FLAG basecamp --listen-campfire
 FLAG basecamp --no-listen-campfire

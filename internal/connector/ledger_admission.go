@@ -152,6 +152,16 @@ func (a Admission) commit(ctx context.Context, v admission.Verdict, state Record
 	if v.Reply != nil {
 		reply = *v.Reply
 	}
+	// The people a verdict's fingerprint covers, so a session queue checks
+	// the same people later. Empty when it has none.
+	var people string
+	if len(v.PolicyPeople) > 0 {
+		encoded, err := json.Marshal(v.PolicyPeople)
+		if err != nil {
+			return "", fmt.Errorf("connector: encode the people of %d: %w", v.EventID, err)
+		}
+		people = string(encoded)
+	}
 	revision := v.Revision
 	moved, err := l.move(ctx, tx, transition{
 		id:       v.EventID,
@@ -172,6 +182,8 @@ func (a Admission) commit(ctx context.Context, v admission.Verdict, state Record
 			{column: "recording_url", value: v.RecordingURL},
 			{column: "requester_id", value: v.RequesterID},
 			{column: "snapshot", value: snapshot},
+			{column: "policy_fingerprint", value: v.PolicyFingerprint},
+			{column: "policy_people", value: people},
 		},
 	})
 	if err != nil {

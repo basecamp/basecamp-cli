@@ -77,9 +77,9 @@ func (l *Writer) WriteLine(v any) error {
 	if l == nil || l.w == nil {
 		return nil
 	}
-	b, err := json.Marshal(v)
+	b, err := Marshal(v)
 	if err != nil {
-		return fmt.Errorf("encode line: %w", err)
+		return err
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -94,4 +94,14 @@ func (l *Writer) WriteLine(v any) error {
 		rest = rest[n:]
 	}
 	return nil
+}
+
+// Marshal encodes v as WriteLine writes it, without the newline: the bytes
+// of a line given somewhere other than this stream are the stream's own.
+func Marshal(v any) ([]byte, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("encode line: %w", err)
+	}
+	return b, nil
 }

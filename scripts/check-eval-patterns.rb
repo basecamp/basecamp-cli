@@ -18,15 +18,15 @@ runner = File.join(root, "skill-evals", "run")
 cases = Dir.glob(File.join(root, "skill-evals", "cases", "**", "*.yml")).sort
 
 # Where a pattern lives in a case file: a list of strings, or a list of hashes
-# with the pattern under one key. Mirrors the six Regexp.new sites in the
+# with the pattern under one key. Mirrors the seven Regexp.new sites in the
 # runner.
 STRING_LISTS = %w[accept reject accept_response reject_response].freeze
-MATCH_LISTS = { "mocks" => "match", "expect_sequence" => "match" }.freeze
+MATCH_LISTS = { "mocks" => "match", "expect_sequence" => "match", "reject_sequence" => "match" }.freeze
 MODELLED_SITES = STRING_LISTS.length + MATCH_LISTS.length
 # Case keys the runner reads that carry no pattern. Declared rather than
 # inferred: a key the runner starts reading has to be classified by someone, and
 # the failure when it is not is this check going red.
-NON_PATTERN_KEYS = %w[context file max_commands tags task].freeze
+NON_PATTERN_KEYS = %w[context file max_commands session_tools tags task].freeze
 
 errors = []
 patterns = 0
@@ -34,7 +34,7 @@ patterns = 0
 # A checker that has fallen behind the runner reports success over the keys it
 # still knows. Two questions, because cardinality alone answers neither: a
 # runner edit that drops one pattern key and adds another in the same commit
-# leaves the count at six, and this checker would go on scanning the key that
+# leaves the count unchanged, and this checker would go on scanning the key that
 # no longer exists while never seeing the new one (Copilot on #768).
 runner_src = File.read(runner)
 modelled_keys = (STRING_LISTS + MATCH_LISTS.keys).sort

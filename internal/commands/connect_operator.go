@@ -436,6 +436,10 @@ func runConnectStatus(cmd *cobra.Command, shadow bool) error {
 		status.Tasks[i].Worker = recordedWorkerState(t)
 		status.Tasks[i].Taker = recordedTakerState(t)
 	}
+	if !shadow {
+		// Only the running connector can say what it would hand a session.
+		status.SessionQueue = probeConnectSessionQueue(cmd.Context(), dir, status.SessionQueue, connectSessionQueueProbeTimeout)
+	}
 	report := connectStatusReport{Profile: p.name, Shadow: shadow, Status: status}
 	if p.broken() {
 		report.Config = &connectStatusConfig{Error: setup.ErrorText(p.fileErr), Hint: connectResetHint(p.name),
@@ -551,12 +555,21 @@ func renderConnectStatus(w io.Writer, r connectStatusReport) {
 	}
 
 	fmt.Fprintf(w, "\n  Queues        ")
-	for _, state := range []string{"seen", "admitted", "queued", "blocked", "dispatched", "held"} {
+	states := []string{"seen", "admitted", "queued", "blocked", "dispatched", "held"}
+	if s.SessionQueue != nil {
+		// Only where the queue runs or holds something: a profile that never
+		// ran it reads as it always has.
+		states = append(states, "session_pending")
+	}
+	for _, state := range states {
 		fmt.Fprintf(w, " %s %d", state, s.Queues[state])
 	}
 	fmt.Fprintln(w)
 	for reason, n := range s.Blocked {
 		fmt.Fprintf(w, "  Blocked        %s: %d\n", clean(reason), n)
+	}
+	if q := s.SessionQueue; q != nil {
+		fmt.Fprintf(w, "  Session queue  %s\n", connectSessionQueueWords(*q))
 	}
 	if s.Review > 0 || s.AuthorizedBlocked > 0 || s.RedispatchPending > 0 {
 		fmt.Fprintf(w, "  Review         %d tagged, %d authorized and blocked, %d redispatches waiting for their task\n", s.Review, s.AuthorizedBlocked, s.RedispatchPending)
@@ -598,6 +611,28 @@ func renderConnectStatus(w io.Writer, r connectStatusReport) {
 }
 
 func (r connectStatusReport) name() string { return r.Profile }
+
+// connectSessionQueueWords is the session queue as a person reads it.
+func connectSessionQueueWords(q connector.SessionQueueStatus) string {
+	words := "off"
+	switch {
+	case q.On:
+		words = "on"
+	case q.Unknown:
+		words = "unknown (the connector's socket did not answer: " + richtext.SanitizeSingleLine(q.ProbeError) + ")"
+	}
+	words += fmt.Sprintf(": %d pending", q.Pending)
+	if q.Withheld != nil {
+		words += fmt.Sprintf(", %d withheld", *q.Withheld)
+	}
+	if q.OldestQueuedAt != nil {
+		words += fmt.Sprintf(", the oldest kept %s ago", (time.Duration(q.OldestAgeSeconds) * time.Second).String())
+	}
+	if !q.On && !q.Unknown && q.Pending > 0 {
+		words += "; they wait for a connector started with --session-queue"
+	}
+	return words
+}
 
 // connectAgent is the agent a profile's credential proved to be, checked
 // against connect.json.
@@ -671,8 +706,9 @@ func newConnectDiscardCmd() *cobra.Command {
 		Use:   "discard <event_id>",
 		Short: "Close a held, blocked or unknown record without running it",
 		Long: `Close a record without running it, as discarded(by_operator), and record who
-decided. Accepted for a held record, a blocked one, and a completed one whose
-outcome is unknown. A lifecycle message still pending for it is not sent.`,
+decided. Accepted for a held record, a blocked one, a completed one whose
+outcome is unknown, and a request a connector started with --session-queue
+keeps for a session. A lifecycle message still pending for it is not sent.`,
 		Example: `  basecamp connect discard -P agent 9876543210`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
