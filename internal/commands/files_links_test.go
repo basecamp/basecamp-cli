@@ -141,9 +141,10 @@ func TestCloudFilesCreateRefusesBeforeAnyRequest(t *testing.T) {
 	}
 }
 
-// Basecamp replaces the whole cloud file on update, so the fields no flag
-// names go back as they were read.
-func TestCloudFilesUpdateSendsBackWhatItDoesNotChange(t *testing.T) {
+// Basecamp keeps the fields an update leaves out, so only what a flag names is
+// sent, beside the url and service every update requires. Sending the title or
+// description back as read would undo an edit saved since.
+func TestCloudFilesUpdateSendsOnlyWhatItChanges(t *testing.T) {
 	app, transport := setupRecordingTestApp(t,
 		stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
 		stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
@@ -155,51 +156,10 @@ func TestCloudFilesUpdateSendsBackWhatItDoesNotChange(t *testing.T) {
 	last := transport.last(t)
 	assert.Equal(t, http.MethodPut, last.Method)
 	assert.Equal(t, map[string]any{
-		"url":         "https://www.dropbox.com/s/abc/plan.pdf",
-		"service":     "dropbox",
-		"title":       "Plan (final)",
-		"description": "<div>Kept</div>",
+		"url":     "https://www.dropbox.com/s/abc/plan.pdf",
+		"service": "dropbox",
+		"title":   "Plan (final)",
 	}, sentBody(t, last.Body))
-}
-
-// A description read back holds its mentions expanded; sent back that way,
-// Basecamp stores the figure as content and every edit adds another copy. An
-// update that leaves the description alone sends its mentions back bare.
-func TestLinkUpdatesSendAnUnchangedDescriptionsMentionsBackBare(t *testing.T) {
-	expanded := `<div>Ask <bc-attachment sgid="BAh7" content-type="application/vnd.basecamp.mention" ` +
-		`content="&lt;bc-mention&gt;Jo&lt;/bc-mention&gt;"><figure><img src="https://example.com/jo.png">` +
-		`<figcaption>Jo</figcaption></figure></bc-attachment> first.</div>`
-	bare := `<div>Ask <bc-attachment sgid="BAh7" content-type="application/vnd.basecamp.mention"></bc-attachment> first.</div>`
-	withDescription := func(record string) string {
-		quoted, err := json.Marshal(expanded)
-		if err != nil {
-			panic(err)
-		}
-		return strings.Replace(record, `"description":"<div>Kept</div>"`, `"description":`+string(quoted), 1)
-	}
-
-	for name, c := range map[string]struct {
-		path, record string
-		args         []string
-	}{
-		"cloud file":      {"/99999/cloud_files/456.json", cloudFileJSON, []string{"cloud-files", "update", "456", "--title", "Plan (final)"}},
-		"google document": {"/99999/google_documents/789.json", googleDocJSON, []string{"google-docs", "update", "789", "--title", "Spec (final)"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			record := withDescription(c.record)
-			app, transport := setupRecordingTestApp(t,
-				stubRoute{method: http.MethodGet, path: c.path, status: http.StatusOK, body: record},
-				stubRoute{method: http.MethodPut, path: c.path, status: http.StatusOK, body: record},
-			)
-
-			err := executeRecordingCommand(NewFilesCmd(), app, c.args...)
-			require.NoError(t, err)
-
-			last := transport.last(t)
-			assert.Equal(t, http.MethodPut, last.Method)
-			assert.Equal(t, bare, sentBody(t, last.Body)["description"])
-		})
-	}
 }
 
 func TestCloudFilesUpdateURLInfersAKnownServiceOnly(t *testing.T) {
@@ -218,22 +178,42 @@ func TestCloudFilesUpdateURLInfersAKnownServiceOnly(t *testing.T) {
 		body := sentBody(t, transport.last(t).Body)
 		assert.Equal(t, url, body["url"])
 		assert.Equal(t, service, body["service"], "url %s", url)
-		assert.Equal(t, "Plan", body["title"])
+		assert.NotContains(t, body, "title", "left out, Basecamp keeps it")
 	}
 }
 
-func TestCloudFilesUpdateEmptyDescriptionClearsIt(t *testing.T) {
-	app, transport := setupRecordingTestApp(t,
-		stubRoute{method: http.MethodGet, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
-		stubRoute{method: http.MethodPut, path: "/99999/cloud_files/456.json", status: http.StatusOK, body: cloudFileJSON},
-	)
+// Basecamp keeps a description the request leaves out, so a clear has to be
+// sent as an explicit "".
+func TestLinkUpdatesSendAnEmptyDescriptionToClearIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		path, record string
+		args         []string
+		want         map[string]any
+	}{
+		"cloud file": {
+			path: "/99999/cloud_files/456.json", record: cloudFileJSON,
+			args: []string{"cloud-files", "update", "456", "--description", ""},
+			want: map[string]any{"url": "https://www.dropbox.com/s/abc/plan.pdf", "service": "dropbox", "description": ""},
+		},
+		"Google document": {
+			path: "/99999/google_documents/789.json", record: googleDocJSON,
+			args: []string{"google-docs", "update", "789", "--description", ""},
+			want: map[string]any{"url": "https://docs.google.com/document/d/abc/edit", "document_type": "doc", "description": ""},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, transport := setupRecordingTestApp(t,
+				stubRoute{method: http.MethodGet, path: c.path, status: http.StatusOK, body: c.record},
+				stubRoute{method: http.MethodPut, path: c.path, status: http.StatusOK, body: c.record},
+			)
 
-	err := executeRecordingCommand(NewFilesCmd(), app, "cloud-files", "update", "456", "--description", "")
-	require.NoError(t, err)
+			require.NoError(t, executeRecordingCommand(NewFilesCmd(), app, c.args...))
 
-	body := sentBody(t, transport.last(t).Body)
-	assert.NotContains(t, body, "description", "left out, Basecamp clears it")
-	assert.Equal(t, "Plan", body["title"])
+			last := transport.last(t)
+			assert.Equal(t, http.MethodPut, last.Method)
+			assert.Equal(t, c.want, sentBody(t, last.Body))
+		})
+	}
 }
 
 func TestCloudFilesUpdateRefusesBeforeAnyRequest(t *testing.T) {
@@ -307,7 +287,7 @@ func TestGoogleDocsCreateRefusesAnUnknownType(t *testing.T) {
 	assert.Empty(t, transport.recorded())
 }
 
-func TestGoogleDocsUpdateSendsBackWhatItDoesNotChange(t *testing.T) {
+func TestGoogleDocsUpdateSendsOnlyWhatItChanges(t *testing.T) {
 	app, transport := setupRecordingTestApp(t,
 		stubRoute{method: http.MethodGet, path: "/99999/google_documents/789.json", status: http.StatusOK, body: googleDocJSON},
 		stubRoute{method: http.MethodPut, path: "/99999/google_documents/789.json", status: http.StatusOK, body: googleDocJSON},
@@ -322,7 +302,6 @@ func TestGoogleDocsUpdateSendsBackWhatItDoesNotChange(t *testing.T) {
 		"url":           "https://docs.google.com/document/d/abc/edit",
 		"document_type": "doc",
 		"title":         "Spec (final)",
-		"description":   "<div>Kept</div>",
 	}, sentBody(t, last.Body), "no status, so the draft stays a draft; no subscriptions, so its subscribers stay")
 }
 
@@ -340,7 +319,7 @@ func TestGoogleDocsUpdatePublishesWithSubscribers(t *testing.T) {
 	assert.Equal(t, "active", body["status"])
 	assert.Equal(t, []any{float64(11), float64(22)}, body["subscriptions"])
 	assert.Equal(t, "slide", body["document_type"], "a new docs.google.com url brings its type")
-	assert.Equal(t, "Spec", body["title"])
+	assert.NotContains(t, body, "title", "left out, Basecamp keeps it")
 }
 
 func TestGoogleDocsUpdateExplicitTypeWinsOverTheURL(t *testing.T) {

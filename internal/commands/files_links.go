@@ -11,7 +11,6 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/hostutil"
 	"github.com/basecamp/basecamp-cli/internal/output"
-	"github.com/basecamp/basecamp-cli/internal/richtext"
 	"github.com/basecamp/basecamp-cli/internal/urlarg"
 )
 
@@ -19,13 +18,11 @@ import (
 // Docs & Files beside documents and uploads. files show reads them; the
 // commands here add and change them.
 //
-// Basecamp replaces the whole record on update (CloudFilesController#update
-// and GoogleDocumentsController#update build a new recordable from the
-// permitted params alone), so a field the request leaves out is erased. The
-// update commands read the record first and send back every field no flag
-// changes, so only what was asked for changes. The description goes back with
-// its mentions and files reduced to bare tags (richtext.CollapseAttachments):
-// Basecamp returns them expanded, and stores an expanded one as more content.
+// Basecamp keeps every field an update leaves out (bc3#15113), so the update
+// commands send only what a flag changes, and clear a description by saying so
+// (ClearDescription): an empty one is not sent. The SDK requires the url and
+// the service or type on every update, so those are read first and sent back
+// when no flag names them.
 
 // googleDocumentTypes are the document types Basecamp accepts.
 var googleDocumentTypes = []string{"doc", "sheet", "slide", "other"}
@@ -173,7 +170,7 @@ files show reads one, by the ID create prints or its Basecamp URL.`,
 		Annotations: map[string]string{
 			"agent_notes": "create needs --url and --in <project>; --service is inferred from the URL's host, other when unknown.\n" +
 				"--subscribe/--no-subscribe on create choose who is subscribed and notified; omitted, Basecamp's default applies.\n" +
-				"update reads the cloud file first and sends back every field no flag changes, because Basecamp replaces the whole record.\n" +
+				"update changes only the fields its flags name; --description \"\" clears the description.\n" +
 				"Basecamp publishes a draft cloud file on any update, so updating a draft needs --publish.",
 		},
 	}
@@ -305,9 +302,7 @@ func newCloudFilesUpdateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update <id|url>",
 		Short: "Update a cloud file",
-		Long: `Update a cloud file. Only the flags given change: the cloud file is read
-first and everything else is sent back as it is, because Basecamp replaces the
-whole record on update.
+		Long: `Update a cloud file. Only the flags given change; Basecamp keeps the rest.
 
 A new --url without --service changes the service too when the URL's host names
 a known one (dropbox.com, figma.com, ...); otherwise the service stays as it is.
@@ -358,10 +353,8 @@ refused unless --publish says to publish it.
 			}
 
 			req := &basecamp.UpdateCloudFileRequest{
-				URL:         current.URL,
-				Service:     current.Service.Code,
-				Title:       current.Title,
-				Description: richtext.CollapseAttachments(current.Description),
+				URL:     current.URL,
+				Service: current.Service.Code,
 			}
 			if cmd.Flags().Changed("url") {
 				req.URL = linkURL
@@ -379,6 +372,7 @@ refused unless --publish says to publish it.
 				if req.Description, err = linkDescription(cmd, app, description); err != nil {
 					return err
 				}
+				req.ClearDescription = req.Description == ""
 			}
 
 			cloudFile, err := app.Account().CloudFiles().Update(cmd.Context(), current.ID, req)
@@ -422,7 +416,7 @@ files show reads one, by the ID create prints or its Basecamp URL.`,
 		Annotations: map[string]string{
 			"agent_notes": "create needs --url and --in <project>; --type (doc, sheet, slide, other) is inferred from a docs.google.com URL.\n" +
 				"create publishes unless --draft; --subscribe/--no-subscribe choose who is subscribed and notified.\n" +
-				"update reads the document first and sends back every field no flag changes, because Basecamp replaces the whole record.\n" +
+				"update changes only the fields its flags name; --description \"\" clears the description.\n" +
 				"update --subscribe/--no-subscribe change a draft's subscribers only; --publish publishes a draft.",
 		},
 	}
@@ -579,9 +573,7 @@ func newGoogleDocsUpdateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update <id|url>",
 		Short: "Update a Google Doc",
-		Long: `Update a Google document. Only the flags given change: the document is read
-first and everything else is sent back as it is, because Basecamp replaces the
-whole record on update.
+		Long: `Update a Google document. Only the flags given change; Basecamp keeps the rest.
 
 A new docs.google.com --url without --type changes the type to match it.
 --description "" clears the description. --publish publishes a draft.
@@ -639,8 +631,6 @@ subscribers alone.
 			req := &basecamp.UpdateGoogleDocumentRequest{
 				URL:           current.URL,
 				DocumentType:  current.DocumentType,
-				Title:         current.Title,
-				Description:   richtext.CollapseAttachments(current.Description),
 				Subscriptions: subs,
 			}
 			documentType := string(current.DocumentType)
@@ -661,6 +651,7 @@ subscribers alone.
 				if req.Description, err = linkDescription(cmd, app, description); err != nil {
 					return err
 				}
+				req.ClearDescription = req.Description == ""
 			}
 			if publish {
 				req.Status = "active"
