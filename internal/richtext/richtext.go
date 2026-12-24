@@ -87,17 +87,28 @@ var (
 // Does not match mid-word (e.g., user@example.com).
 var reMentionInput = regexp.MustCompile(`(^|[\s>(\["'])(@[\pL\pN_]+(?:[.-][\pL\pN_]+)*)`)
 
+// The characters that can join the parts of one word of a name, or separate its
+// words, as themselves or as the character references HTML may hold instead.
+const (
+	mentionApostrophe = `(?:['’]|&(?:apos|rsquo|#0*39|#0*8217|#[xX]0*27|#[xX]0*2019);)`
+	mentionHyphen     = `(?:[\x{2010}\x{2011}-]|&(?:hyphen|dash|#0*45|#0*820[89]|#[xX]0*2[dD]|#[xX]0*201[01]);)`
+	mentionSpace      = `(?:[ \x{00a0}]|&(?:nbsp|#0*160|#[xX]0*[aA]0);)`
+)
+
 // reMentionWord matches one word of a name written with spaces, at the start of
-// the text: "McGill", "O'Brien", "Smith-Jones", "J." An apostrophe may be an
-// entity, since the text is HTML, and a hyphen may be a Unicode one.
-var reMentionWord = regexp.MustCompile(`^[\pL\pM\pN_]+(?:(?:[.'’\x{2010}\x{2011}-]|&#39;|&apos;)[\pL\pM\pN_]+)*\.?`)
+// the text: "McGill", "O'Brien", "Smith-Jones", "J."
+var reMentionWord = regexp.MustCompile(`^[\pL\pM\pN_]+(?:(?:\.|` + mentionApostrophe + `|` + mentionHyphen + `)[\pL\pM\pN_]+)*\.?`)
 
 // reMentionGap matches what may separate the words of one name: spaces, or a
 // single line break, which hard-wrapped Markdown can put inside a name.
-var reMentionGap = regexp.MustCompile(`^(?:[ \x{00a0}]|&nbsp;)*(?:[ \x{00a0}]|&nbsp;|\r?\n *)`)
+// MarkdownToHTML writes that break as <br> and a newline in lists and quotes.
+var reMentionGap = regexp.MustCompile(`^` + mentionSpace + `*(?:` + mentionSpace + `|(?:<br ?/?>)?\r?\n *)`)
 
 // rePossessive matches the 's that can follow a name.
-var rePossessive = regexp.MustCompile(`(?:['’]|&#39;|&apos;)s$`)
+var rePossessive = regexp.MustCompile(mentionApostrophe + `s$`)
+
+// reMentionHyphen matches a hyphen at the start of the text.
+var reMentionHyphen = regexp.MustCompile(`^` + mentionHyphen)
 
 // maxMentionWords bounds how many words after an @ are tried as one name. It is
 // well past long real names, such as "Maria del Carmen Garcia de la Cruz", since
@@ -1665,33 +1676,32 @@ type mentionCandidate struct {
 // that could be one full name, longest first. Each word is offered with and
 // without what may belong to the sentence rather than the name: a final period
 // ("Cal Ripken Jr.") and a possessive 's.
-func fullNameCandidates(html string, start int) []mentionCandidate {
+func fullNameCandidates(text string, start int) []mentionCandidate {
 	var candidates []mentionCandidate
 	prefix, pos := "", start
 	for n := range maxMentionWords {
 		if n > 0 {
-			gap := reMentionGap.FindString(html[pos:])
+			gap := reMentionGap.FindString(text[pos:])
 			if gap == "" {
 				break
 			}
 			pos += len(gap)
 			prefix += " "
 		}
-		word := reMentionWord.FindString(html[pos:])
+		word := reMentionWord.FindString(text[pos:])
 		if word == "" {
 			break
 		}
 		// Followed by a hyphen, the word is part of something longer.
-		next, _ := utf8.DecodeRuneInString(html[pos+len(word):])
-		cut := strings.ContainsRune("-\u2010\u2011", next)
+		cut := reMentionHyphen.MatchString(text[pos+len(word):])
 		if n > 0 && !cut {
 			bare := strings.TrimSuffix(word, ".")
 			forms := []string{rePossessive.ReplaceAllString(bare, ""), bare, word}
 			for _, form := range slices.Compact(forms) {
-				candidates = append(candidates, mentionCandidate{name: prefix + unescapeHTML(form), end: pos + len(form)})
+				candidates = append(candidates, mentionCandidate{name: prefix + html.UnescapeString(form), end: pos + len(form)})
 			}
 		}
-		prefix += unescapeHTML(word)
+		prefix += html.UnescapeString(word)
 		pos += len(word)
 	}
 	slices.Reverse(candidates)
