@@ -369,30 +369,19 @@ func TestJSONHelpProducesStructuredJSON(t *testing.T) {
 	assert.Contains(t, out, `"command"`)
 }
 
-func TestGroupHelpWithJSONProducesJSON(t *testing.T) {
-	// Asking for help is what separates these from "todos --json", which is a
-	// usage error. "help todos" never parses todos' own flags.
-	for _, args := range [][]string{
-		{"todos", "--help", "--json"},
-		{"help", "todos", "--json"},
-	} {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			isolateHelpTest(t)
+func TestBareGroupJSONHelpProducesJSON(t *testing.T) {
+	isolateHelpTest(t)
 
-			var buf bytes.Buffer
-			cmd := NewRootCmd()
-			cmd.AddCommand(commands.NewTodosCmd())
-			cmd.SetOut(&buf)
-			cmd.SetArgs(args)
-			executedCmd, err := cmd.ExecuteC()
-			require.NoError(t, err)
+	var buf bytes.Buffer
+	cmd := NewRootCmd()
+	cmd.AddCommand(commands.NewTodosCmd())
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"todos", "--json"})
+	_ = cmd.Execute()
 
-			out := buf.String()
-			assert.True(t, strings.HasPrefix(out, "{"), "should produce JSON, got: %s", out)
-			assert.Contains(t, out, `"subcommands"`)
-			assert.False(t, isBareGroupWithFlags(executedCmd))
-		})
-	}
+	out := buf.String()
+	assert.True(t, strings.HasPrefix(out, "{"), "bare group --json should produce JSON, got: %s", out)
+	assert.Contains(t, out, `"subcommands"`)
 }
 
 func TestBareGroupTextHelpUnchanged(t *testing.T) {
@@ -630,8 +619,8 @@ func TestRootHelpContainsJQFlag(t *testing.T) {
 }
 
 func TestBareGroupWithFlagsSuppressesHelp(t *testing.T) {
-	// Bare group invocation with local flags, a project or --json suppresses help
-	// output so cli.Execute() can emit a usage error. Cobra still returns nil —
+	// Bare group invocation with explicit local flags or a project suppresses help output
+	// so cli.Execute() can emit a usage error. Cobra still returns nil —
 	// the error conversion happens in Execute() which calls os.Exit.
 	isolateHelpTest(t)
 
@@ -648,11 +637,9 @@ func TestBareGroupWithFlagsSuppressesHelp(t *testing.T) {
 		// These groups have no project flag of their own and inherit the root's.
 		{"todos --in", []string{"todos", "--in", "myproject"}, commands.NewTodosCmd},
 		{"todos -p", []string{"todos", "-p", "myproject"}, commands.NewTodosCmd},
-		{"todos --json", []string{"todos", "--json"}, commands.NewTodosCmd},
 		{"todos --in --json", []string{"todos", "--in", "myproject", "--json"}, commands.NewTodosCmd},
-		{"templates --json", []string{"templates", "--json"}, commands.NewTemplatesCmd},
-		{"people --json", []string{"people", "--json"}, commands.NewPeopleCmd},
-		{"messages --json", []string{"messages", "--json"}, commands.NewMessagesCmd},
+		{"templates --in --json", []string{"templates", "--in", "myproject", "--json"}, commands.NewTemplatesCmd},
+		{"people --in --json", []string{"people", "--in", "myproject", "--json"}, commands.NewPeopleCmd},
 	}
 
 	for _, tt := range tests {
@@ -702,6 +689,21 @@ func TestBareGroupWithFlagsAndHelpShowsHelp(t *testing.T) {
 	out := buf.String()
 	assert.Contains(t, out, "COMMANDS")
 	assert.Contains(t, out, "USAGE")
+}
+
+func TestHelpCommandForAGroupWithAProjectShowsHelp(t *testing.T) {
+	isolateHelpTest(t)
+
+	var buf bytes.Buffer
+	cmd := NewRootCmd()
+	cmd.AddCommand(commands.NewTodosCmd())
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"help", "todos", "--in", "myproject"})
+	executedCmd, err := cmd.ExecuteC()
+
+	require.NoError(t, err)
+	assert.Contains(t, buf.String(), "COMMANDS")
+	assert.False(t, isBareGroupWithFlags(executedCmd))
 }
 
 func TestBareGroupWithUnknownArgSuppressesHelp(t *testing.T) {

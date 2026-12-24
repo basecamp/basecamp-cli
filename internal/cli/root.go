@@ -426,8 +426,7 @@ func Execute() {
 	}
 
 	// Bare group command with explicit flags but no positional (e.g. "cards
-	// --in X", "todos --json"): the help function suppressed output. Convert to
-	// a usage error.
+	// --in X"): the help function suppressed output. Convert to a usage error.
 	if err == nil && executedCmd != cmd && isBareGroupWithFlags(executedCmd) {
 		err = output.ErrUsageHint(
 			"subcommand required",
