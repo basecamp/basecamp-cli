@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
 const subtaskFixture = `{
@@ -173,6 +175,37 @@ func TestSubtasksCreateOmitsUnsetFields(t *testing.T) {
 
 	body := decodeSubtaskBody(t, transport.last(t))
 	assert.Equal(t, map[string]any{"title": "Book the venue"}, body)
+}
+
+// Basecamp refuses to create a subtask under anything but a to-do or a card.
+func TestSubtasksCreateReportsAnUnsupportedParentAsForbidden(t *testing.T) {
+	app, transport, out := setupPersonalFeedApp(t,
+		subtaskRoute(http.MethodPost, subtasksListPath(123), http.StatusForbidden, ""))
+
+	err := executeRecordingCommand(NewSubtasksCmd(), app, "create", "123", "Book the venue")
+
+	var outErr *output.Error
+	require.ErrorAs(t, err, &outErr)
+	assert.Equal(t, output.CodeForbidden, outErr.Code)
+	assert.Equal(t, http.StatusForbidden, outErr.HTTPStatus)
+	assert.Equal(t, http.MethodPost, transport.last(t).Method)
+	assert.Empty(t, out.String())
+}
+
+// Only creation checks the parent's type, so the notes must not promise a 403
+// from the other verbs, nor let an empty list pass for a supported parent.
+func TestSubtasksNotesScopeTheForbiddenParentToCreate(t *testing.T) {
+	notes := NewSubtasksCmd().Annotations["agent_notes"]
+
+	var forbidden []string
+	for note := range strings.SplitSeq(notes, "\n") {
+		if strings.Contains(note, "403") {
+			forbidden = append(forbidden, note)
+		}
+	}
+	require.Len(t, forbidden, 1)
+	assert.Contains(t, forbidden[0], "`subtasks create`")
+	assert.Contains(t, notes, "an empty list does not show that a recording can hold subtasks")
 }
 
 func TestSubtasksCreateRejectsAnEmptyTitle(t *testing.T) {

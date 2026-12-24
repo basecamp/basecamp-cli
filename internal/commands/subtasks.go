@@ -40,7 +40,8 @@ URL (a parent URL ending in #__recording_<id>).
   basecamp subtasks complete 456
   basecamp subtasks move 456 --position 1`,
 		Annotations: map[string]string{
-			"agent_notes": "Parents are to-dos and cards only; any other recording answers 403.\n" +
+			"agent_notes": "Parents are to-dos and cards only: `subtasks create` under any other recording is refused with HTTP 403.\n" +
+				"`subtasks list` does not check the parent's type, so an empty list does not show that a recording can hold subtasks.\n" +
 				"Account-scoped — no --in <project> needed.\n" +
 				"Same records as `cards steps`/`cards step` (the wire type is Kanban::Step); subtasks also cover to-dos.\n" +
 				"A parent embeds at most 100 subtasks under steps; `subtasks list --all` reads every one.\n" +
