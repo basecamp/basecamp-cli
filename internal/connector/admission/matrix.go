@@ -184,7 +184,7 @@ const (
 	// named — moved since the event, most likely.
 	ReasonBucketMismatch Reason = "bucket_mismatch"
 	// ReasonUnroutable: the SDK has no typed read for the pointer's type. Not
-	// retried on a timer; only a redispatch re-runs it.
+	// retried: the pointer's type never changes.
 	ReasonUnroutable Reason = "unroutable"
 	// ReasonNoRoute: shared by both states — a mentioned or assigned record in
 	// a project connect.json does not serve is blocked (and answered with a
