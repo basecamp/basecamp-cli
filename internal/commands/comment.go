@@ -33,7 +33,7 @@ func NewCommentsCmd() *cobra.Command {
 		Use:         "comments",
 		Short:       "List and manage comments",
 		Long:        "List, show, and update comments on items.",
-		Annotations: map[string]string{"agent_notes": "Comments are flat — reply to parent item, not to other comments\nURL fragments (#__recording_456) are comment IDs — comment on the parent recording_id, not the comment_id\nComments are on items (todos, messages, cards, etc.) — not on other comments\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First.Last for fuzzy matching"},
+		Annotations: map[string]string{"agent_notes": "Comments are flat — reply to parent item, not to other comments\nURL fragments (#__recording_456) are comment IDs — comment on the parent recording_id, not the comment_id\nComments are on items (todos, messages, cards, etc.) — not on other comments\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -1108,8 +1108,8 @@ Comma-separated IDs add the same comment to multiple items:
 Content can be piped from stdin by passing - as the content argument:
   printf 'Looks good!' | basecamp comments create 789 -
 
-Content is Markdown, converted to HTML, and supports @mentions (@Name or
-@First.Last):
+Content is Markdown, converted to HTML, and supports @mentions (@Name,
+@First Last or @First.Last):
   basecamp comments create 789 "Hey @Jane.Smith, **please review**"
 
 To send HTML without Markdown conversion, pass --format html (@mentions and

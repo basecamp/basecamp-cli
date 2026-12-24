@@ -3,6 +3,7 @@ package names
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -95,6 +96,83 @@ func (r *Resolver) ResolveMentionByName(ctx context.Context, input string, scope
 		return nil, output.ErrNotFoundHint("Person", input, "Did you mean: "+strings.Join(suggestions, ", "))
 	}
 	return nil, output.ErrNotFound("Person", input)
+}
+
+// ResolveMentionByFullName resolves an @mention written with spaces, as in
+// "@Jimmy McGill". Nothing marks where such a name ends, so candidates holds
+// every reading of the text, longest first, and only somebody's whole name
+// (ignoring case) counts as a match. It returns the matching candidate's index,
+// or -1 when the words are nobody's full name; the caller then falls back to
+// ResolveMentionByName with name, the mention's first word.
+//
+// People and agents are drawn from the same places as there. An agent on the
+// project whose name is longer than a pingable person's match wins, so
+// "@Ann Lee Wong" never reaches Ann Lee when Ann Lee Wong is an agent there. The
+// project is consulted only when the text could hold such a name, and a pingable
+// match stands when the project cannot be read. A full name that several share is
+// ambiguous, returned with its index.
+func (r *Resolver) ResolveMentionByFullName(ctx context.Context, name string, candidates []string, scope ProjectScope) (*Person, int, error) {
+	pingable, err := r.getPingable(ctx)
+	if err != nil {
+		return nil, -1, err
+	}
+	person, index, personErr := FullNameAmong(candidates, pingable)
+
+	longer := candidates
+	if index >= 0 {
+		longer = candidates[:index]
+	}
+	named := slices.ContainsFunc(pingable, func(p Person) bool { return strings.EqualFold(p.Name, name) })
+	// A dotted @First.Last that is somebody's name says where it ends.
+	if len(longer) == 0 || (named && strings.Contains(name, " ")) {
+		return person, index, personErr
+	}
+
+	agents, err := r.scopedAgents(ctx, scope)
+	if err != nil {
+		// Only a mention that nothing pingable answers needs the project. A
+		// failed fetch of its people is remembered, so ResolveMentionByName
+		// reports it if the mention cannot do without them.
+		var scopeErr *ScopeError
+		if index < 0 && !named && errors.As(err, &scopeErr) {
+			return nil, -1, err
+		}
+		return person, index, personErr
+	}
+	if agent, i, agentErr := FullNameAmong(longer, agents); i >= 0 {
+		return agent, i, agentErr
+	}
+	return person, index, personErr
+}
+
+// FullNameAmong returns the person whose whole name is the first of candidates
+// to be anyone's, ignoring case, and that candidate's index, or -1 when none is.
+// A name that several people share is ambiguous.
+func FullNameAmong(candidates []string, people []Person) (*Person, int, error) {
+	for i, candidate := range candidates {
+		var matches []Person
+		for _, p := range people {
+			if strings.EqualFold(foldName(p.Name), foldName(candidate)) {
+				matches = append(matches, p)
+			}
+		}
+		switch len(matches) {
+		case 0:
+		case 1:
+			return &matches[0], i, nil
+		default:
+			return nil, i, ambiguousPeople(matches)
+		}
+	}
+	return nil, -1, nil
+}
+
+var foldPunctuation = strings.NewReplacer("’", "'", "\u2010", "-", "\u2011", "-")
+
+// foldName evens out the ways one name can be typed: curly or straight
+// apostrophes, Unicode or plain hyphens, and any run of spaces between words.
+func foldName(name string) string {
+	return strings.Join(strings.Fields(foldPunctuation.Replace(name)), " ")
 }
 
 func (r *Resolver) scopedAgents(ctx context.Context, scope ProjectScope) ([]Person, error) {

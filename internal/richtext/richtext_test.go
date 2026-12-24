@@ -2,6 +2,7 @@ package richtext
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -2282,7 +2283,7 @@ func TestResolveMentions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := ResolveMentions(tt.input, lookup, nil)
+			result, err := ResolveMentions(tt.input, lookup, nil, nil)
 			if tt.wantErr {
 				if err == nil {
 					t.Error("expected error, got nil")
@@ -2354,7 +2355,7 @@ func TestResolveMentions_MentionSGID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := ResolveMentions(tt.input, nil, nil)
+			result, err := ResolveMentions(tt.input, nil, nil, nil)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -2407,7 +2408,7 @@ func TestResolveMentions_PersonID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := ResolveMentions(tt.input, nil, lookupByID)
+			result, err := ResolveMentions(tt.input, nil, nil, lookupByID)
 			if tt.wantErr {
 				if err == nil {
 					t.Error("expected error, got nil")
@@ -2454,7 +2455,7 @@ func TestResolveMentions_SGIDInline(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := ResolveMentions(tt.input, nil, nil)
+			result, err := ResolveMentions(tt.input, nil, nil, nil)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -2476,7 +2477,7 @@ func TestResolveMentions_Mixed(t *testing.T) {
 	t.Run("markdown mention resolved first then fuzzy", func(t *testing.T) {
 		input := `<p><a href="mention:BAh7">@Jane</a> and @John</p>`
 		expected := `<p>` + MentionToHTML("BAh7", "Jane") + ` and ` + MentionToHTML("sgid-john", "John Doe") + `</p>`
-		result, err := ResolveMentions(input, lookup, nil)
+		result, err := ResolveMentions(input, lookup, nil, nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -2488,7 +2489,7 @@ func TestResolveMentions_Mixed(t *testing.T) {
 
 func TestResolveMentions_PersonSchemeNilLookup(t *testing.T) {
 	input := `<a href="person:42000">@Jane</a>`
-	_, err := ResolveMentions(input, nil, nil)
+	_, err := ResolveMentions(input, nil, nil, nil)
 	if err == nil {
 		t.Error("expected error for person: scheme with nil lookupByID")
 	}
@@ -2509,7 +2510,7 @@ func TestResolveMentions_ErrMentionSkip(t *testing.T) {
 
 	t.Run("mixed valid and invalid mentions", func(t *testing.T) {
 		input := `<p>Hey @John, @Beth, and @Bobby are you around</p>`
-		result, err := ResolveMentions(input, lookup, nil)
+		result, err := ResolveMentions(input, lookup, nil, nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -2526,7 +2527,7 @@ func TestResolveMentions_ErrMentionSkip(t *testing.T) {
 
 	t.Run("all invalid fuzzy mentions preserves input order", func(t *testing.T) {
 		input := `<p>Hey @Unknown and @Nobody</p>`
-		result, err := ResolveMentions(input, lookup, nil)
+		result, err := ResolveMentions(input, lookup, nil, nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -2547,7 +2548,7 @@ func TestResolveMentions_ErrMentionSkip(t *testing.T) {
 
 	t.Run("all valid mentions returns empty unresolved", func(t *testing.T) {
 		input := `<p>Hey @John and @Beth</p>`
-		result, err := ResolveMentions(input, lookup, nil)
+		result, err := ResolveMentions(input, lookup, nil, nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -2562,7 +2563,7 @@ func TestResolveMentions_ErrMentionSkip(t *testing.T) {
 			return "", "", fmt.Errorf("network timeout")
 		}
 		input := `<p>Hey @John</p>`
-		_, err := ResolveMentions(input, failLookup, nil)
+		_, err := ResolveMentions(input, failLookup, nil, nil)
 		if err == nil {
 			t.Error("expected error for non-skip failure")
 		}
@@ -2573,7 +2574,7 @@ func TestResolveMentions_ErrMentionSkip(t *testing.T) {
 			return "", "", fmt.Errorf("not pingable")
 		}
 		input := `<a href="person:99999">@Ghost</a>`
-		_, err := ResolveMentions(input, lookup, lookupByID)
+		_, err := ResolveMentions(input, lookup, nil, lookupByID)
 		if err == nil {
 			t.Error("expected error for person:ID resolution failure")
 		}
@@ -3158,7 +3159,7 @@ func TestResolveMentions_MarkdownLinkInHTMLBlock(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := ResolveMentions(tt.input, lookup, lookupByID)
+			result, err := ResolveMentions(tt.input, lookup, nil, lookupByID)
 			if err != nil {
 				t.Fatalf("ResolveMentions() error = %v", err)
 			}
@@ -3176,7 +3177,7 @@ func TestResolveMentions_MarkdownLinkInHTMLBlock(t *testing.T) {
 
 func TestResolveMentions_MarkdownLinkDoesNotCrossHTML(t *testing.T) {
 	input := `<div>[@Jorge <strong>Manrubia</strong>](mention:SGID)</div>`
-	result, err := ResolveMentions(input, nil, nil)
+	result, err := ResolveMentions(input, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("ResolveMentions() error = %v", err)
 	}
@@ -3189,7 +3190,7 @@ func TestResolveMentions_MarkdownPersonLinkErrors(t *testing.T) {
 	input := `<div>[@Jane](person:42)</div>`
 
 	t.Run("nil lookup", func(t *testing.T) {
-		_, err := ResolveMentions(input, nil, nil)
+		_, err := ResolveMentions(input, nil, nil, nil)
 		if err == nil || !strings.Contains(err.Error(), "requires a person lookup function") {
 			t.Fatalf("ResolveMentions() error = %v", err)
 		}
@@ -3199,7 +3200,7 @@ func TestResolveMentions_MarkdownPersonLinkErrors(t *testing.T) {
 		lookupByID := func(id string) (string, string, error) {
 			return "", "", fmt.Errorf("not pingable: %s", id)
 		}
-		_, err := ResolveMentions(input, nil, lookupByID)
+		_, err := ResolveMentions(input, nil, nil, lookupByID)
 		if err == nil || !strings.Contains(err.Error(), "failed to resolve person:42") {
 			t.Fatalf("ResolveMentions() error = %v", err)
 		}
@@ -3221,7 +3222,7 @@ func TestMentionInHTMLBlock_FullPipeline(t *testing.T) {
 	input := `<div dir="auto">Ready for your review. [@Jorge Manrubia](mention:` + sgid + `)</div>`
 
 	html := MarkdownToHTML(input)
-	res, err := ResolveMentions(html, lookup, nil)
+	res, err := ResolveMentions(html, lookup, nil, nil)
 	if err != nil {
 		t.Fatalf("pipeline error = %v", err)
 	}
@@ -3327,6 +3328,87 @@ func TestIsHTMLDocument(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := IsHTMLDocument(tt.input); got != tt.want {
 				t.Errorf("IsHTMLDocument(%q) = %v, want %v", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestResolveMentions_FullNameWithSpaces(t *testing.T) {
+	// The first-name lookup finds a different person than each full name does,
+	// so a result shows which lookup answered.
+	lookup := func(name string) (string, string, error) {
+		return "sgid-first", name + " Fuzzy", nil
+	}
+	people := map[string]string{
+		"Jimmy McGill":                       "sgid-jimmy",
+		"Ann Lee":                            "sgid-ann",
+		"Ann Lee Wong":                       "sgid-wong",
+		"Ann Lee\u2011Wong":                  "sgid-lee-wong",
+		"Conan O":                            "sgid-conan-o",
+		"Conan O’Brien":                      "sgid-conan",
+		"Mary-Kate O":                        "sgid-mary-o",
+		"Mary-Kate O'Hara":                   "sgid-mary",
+		"Maria del Carmen Garcia":            "sgid-garcia",
+		"Maria del Carmen Garcia de la Cruz": "sgid-cruz",
+		"Cal Ripken Jr.":                     "sgid-cal",
+		"J. Smith":                           "sgid-j",
+		"José García":                        "sgid-jose",
+	}
+	fullName := func(_ string, candidates []string) (int, string, string, error) {
+		for i, c := range candidates {
+			if c == "Sam Hill" {
+				return i, "", "", fmt.Errorf("two of them: %w", ErrMentionSkip)
+			}
+			if sgid, ok := people[c]; ok {
+				return i, sgid, c, nil
+			}
+		}
+		return -1, "", "", nil
+	}
+	jimmy := MentionToHTML("sgid-jimmy", "Jimmy McGill")
+	fuzzy := MentionToHTML("sgid-first", "Jimmy Fuzzy")
+
+	tests := []struct {
+		name, input, expected string
+		unresolved            []string
+	}{
+		{name: "whole name consumed", input: `<p>Hey @Jimmy McGill, testing</p>`, expected: `<p>Hey ` + jimmy + `, testing</p>`},
+		{name: "text after the name kept", input: `<p>@Jimmy McGill please look</p>`, expected: `<p>` + jimmy + ` please look</p>`},
+		{name: "end of sentence", input: `<p>Ask @Jimmy McGill. Thanks</p>`, expected: `<p>Ask ` + jimmy + `. Thanks</p>`},
+		{name: "possessive", input: `<p>@Jimmy McGill's card</p>`, expected: `<p>` + jimmy + `'s card</p>`},
+		{name: "hard-wrapped", input: "<p>Hey @Jimmy\nMcGill, hi</p>", expected: `<p>Hey ` + jimmy + `, hi</p>`},
+		{name: "non-breaking space", input: `<p>@Jimmy&nbsp;McGill hi</p>`, expected: `<p>` + jimmy + ` hi</p>`},
+		{name: "two in one line", input: `<p>@Jimmy McGill and @Ann Lee</p>`, expected: `<p>` + jimmy + ` and ` + MentionToHTML("sgid-ann", "Ann Lee") + `</p>`},
+		{name: "longest name wins", input: `<p>@Ann Lee Wong hi</p>`, expected: `<p>` + MentionToHTML("sgid-wong", "Ann Lee Wong") + ` hi</p>`},
+		{name: "a long name is not cut short", input: `<p>@Maria del Carmen Garcia de la Cruz hi</p>`, expected: `<p>` + MentionToHTML("sgid-cruz", "Maria del Carmen Garcia de la Cruz") + ` hi</p>`},
+		{name: "hyphen and escaped apostrophe", input: `<p>@Mary-Kate O&#39;Hara hi</p>`, expected: `<p>` + MentionToHTML("sgid-mary", "Mary-Kate O'Hara") + ` hi</p>`},
+		{name: "a non-breaking hyphen does not end the name", input: "<p>@Ann Lee\u2011Wong hi</p>", expected: `<p>` + MentionToHTML("sgid-lee-wong", "Ann Lee\u2011Wong") + ` hi</p>`},
+		{name: "apostrophe as a named reference", input: `<p>@Conan O&rsquo;Brien hi</p>`, expected: `<p>` + MentionToHTML("sgid-conan", "Conan O’Brien") + ` hi</p>`},
+		{name: "apostrophe as a hex reference", input: `<p>@Mary-Kate O&#x27;Hara hi</p>`, expected: `<p>` + MentionToHTML("sgid-mary", "Mary-Kate O'Hara") + ` hi</p>`},
+		{name: "wrapped inside a list", input: MarkdownToHTML("- @Ann Lee\n  Wong hi"), expected: strings.Replace(MarkdownToHTML("- MENTION hi"), "MENTION", MentionToHTML("sgid-wong", "Ann Lee Wong"), 1)},
+		{name: "wrapped inside a quote", input: MarkdownToHTML("> @Ann Lee\n> Wong hi"), expected: strings.Replace(MarkdownToHTML("> MENTION hi"), "MENTION", MentionToHTML("sgid-wong", "Ann Lee Wong"), 1)},
+		{name: "blank line ends the name", input: "<p>@Ann Lee\n\nWong</p>", expected: `<p>` + MentionToHTML("sgid-ann", "Ann Lee") + "\n\nWong</p>"},
+		{name: "suffix with a period", input: `<p>@Cal Ripken Jr. hi</p>`, expected: `<p>` + MentionToHTML("sgid-cal", "Cal Ripken Jr.") + ` hi</p>`},
+		{name: "initial", input: `<p>@J. Smith hi</p>`, expected: `<p>` + MentionToHTML("sgid-j", "J. Smith") + ` hi</p>`},
+		{name: "accents", input: `<p>@José García hi</p>`, expected: `<p>` + MentionToHTML("sgid-jose", "José García") + ` hi</p>`},
+		{name: "first name alone still fuzzy", input: `<p>@Jimmy please look</p>`, expected: `<p>` + fuzzy + ` please look</p>`},
+		{name: "longer last name is not the name", input: `<p>@Jimmy McGillicuddy</p>`, expected: `<p>` + fuzzy + ` McGillicuddy</p>`},
+		{name: "name does not cross a tag", input: `<p>@Jimmy</p><p>McGill</p>`, expected: `<p>` + fuzzy + `</p><p>McGill</p>`},
+		{name: "code left alone", input: `<code>@Jimmy McGill</code>`, expected: `<code>@Jimmy McGill</code>`},
+		{name: "hyphenated first name alone still fuzzy", input: `<p>@Mary-Kate hi</p>`, expected: `<p>` + MentionToHTML("sgid-first", "Mary-Kate Fuzzy") + ` hi</p>`},
+		{name: "shared full name left as text", input: `<p>@Sam Hill hi</p>`, expected: `<p>@Sam Hill hi</p>`, unresolved: []string{"@Sam Hill"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := ResolveMentions(tt.input, lookup, fullName, nil)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if result.HTML != tt.expected {
+				t.Errorf("ResolveMentions() =\n  %q\nwant:\n  %q", result.HTML, tt.expected)
+			}
+			if !slices.Equal(result.Unresolved, tt.unresolved) {
+				t.Errorf("Unresolved = %q, want %q", result.Unresolved, tt.unresolved)
 			}
 		})
 	}
