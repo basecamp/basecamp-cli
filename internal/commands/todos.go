@@ -1404,7 +1404,7 @@ Use - as the content argument to read the todo title from stdin:
 					},
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         fmt.Sprintf("basecamp todos --in %s", project),
+						Cmd:         fmt.Sprintf("basecamp todos list --in %s", project),
 						Description: "List todos",
 					},
 				),
@@ -2015,7 +2015,7 @@ Examples:
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         fmt.Sprintf("basecamp todos --in %s", project),
+						Cmd:         fmt.Sprintf("basecamp todos list --in %s", project),
 						Description: "List todos",
 					},
 				),

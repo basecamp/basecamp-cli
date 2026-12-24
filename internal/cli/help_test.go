@@ -619,7 +619,7 @@ func TestRootHelpContainsJQFlag(t *testing.T) {
 }
 
 func TestBareGroupWithFlagsSuppressesHelp(t *testing.T) {
-	// Bare group invocation with explicit local flags suppresses help output
+	// Bare group invocation with explicit local flags or a project suppresses help output
 	// so cli.Execute() can emit a usage error. Cobra still returns nil —
 	// the error conversion happens in Execute() which calls os.Exit.
 	isolateHelpTest(t)
@@ -634,6 +634,12 @@ func TestBareGroupWithFlagsSuppressesHelp(t *testing.T) {
 		{"cards --in --json", []string{"cards", "--in", "myproject", "--json"}, commands.NewCardsCmd},
 		{"cards --in --agent", []string{"cards", "--in", "myproject", "--agent"}, commands.NewCardsCmd},
 		{"messages --in", []string{"messages", "--in", "myproject"}, commands.NewMessagesCmd},
+		// These groups have no project flag of their own and inherit the root's.
+		{"todos --in", []string{"todos", "--in", "myproject"}, commands.NewTodosCmd},
+		{"todos -p", []string{"todos", "-p", "myproject"}, commands.NewTodosCmd},
+		{"todos --in --json", []string{"todos", "--in", "myproject", "--json"}, commands.NewTodosCmd},
+		{"templates --in --json", []string{"templates", "--in", "myproject", "--json"}, commands.NewTemplatesCmd},
+		{"people --in --json", []string{"people", "--in", "myproject", "--json"}, commands.NewPeopleCmd},
 	}
 
 	for _, tt := range tests {
@@ -683,6 +689,21 @@ func TestBareGroupWithFlagsAndHelpShowsHelp(t *testing.T) {
 	out := buf.String()
 	assert.Contains(t, out, "COMMANDS")
 	assert.Contains(t, out, "USAGE")
+}
+
+func TestHelpCommandForAGroupWithAProjectShowsHelp(t *testing.T) {
+	isolateHelpTest(t)
+
+	var buf bytes.Buffer
+	cmd := NewRootCmd()
+	cmd.AddCommand(commands.NewTodosCmd())
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"help", "todos", "--in", "myproject"})
+	executedCmd, err := cmd.ExecuteC()
+
+	require.NoError(t, err)
+	assert.Contains(t, buf.String(), "COMMANDS")
+	assert.False(t, isBareGroupWithFlags(executedCmd))
 }
 
 func TestBareGroupWithUnknownArgSuppressesHelp(t *testing.T) {

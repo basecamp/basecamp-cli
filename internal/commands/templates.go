@@ -406,7 +406,7 @@ func newTemplatesShowCmd() *cobra.Command {
 					},
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         "basecamp templates",
+						Cmd:         "basecamp templates list",
 						Description: "List all templates",
 					},
 				),
@@ -584,12 +584,12 @@ func newTemplatesDeleteCmd() *cobra.Command {
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         "basecamp templates",
+						Cmd:         "basecamp templates list",
 						Description: "List templates",
 					},
 					output.Breadcrumb{
 						Action:      "trashed",
-						Cmd:         "basecamp templates --status trashed",
+						Cmd:         "basecamp templates list --status trashed",
 						Description: "View trashed templates",
 					},
 				),

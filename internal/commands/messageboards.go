@@ -102,7 +102,7 @@ func runMessageboardShow(cmd *cobra.Command, project, boardIDStr string) error {
 		output.WithBreadcrumbs(
 			output.Breadcrumb{
 				Action:      "messages",
-				Cmd:         fmt.Sprintf("basecamp messages --in %s", resolvedProjectID),
+				Cmd:         fmt.Sprintf("basecamp messages list --in %s", resolvedProjectID),
 				Description: "List all messages",
 			},
 			output.Breadcrumb{

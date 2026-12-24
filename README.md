@@ -134,9 +134,9 @@ basecamp comments create 67890 "@Jane.Smith, done!"    # Comment with @mention
 ### Output Formats
 
 ```bash
-basecamp projects              # Styled output in terminal, JSON when piped
-basecamp projects --json       # JSON with envelope and breadcrumbs
-basecamp projects --quiet      # Raw JSON data only
+basecamp projects list              # Styled output in terminal, JSON when piped
+basecamp projects list --json       # JSON with envelope and breadcrumbs
+basecamp projects list --quiet      # Raw JSON data only
 ```
 
 ### JSON Envelope

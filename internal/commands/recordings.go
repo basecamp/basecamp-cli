@@ -122,7 +122,7 @@ func recordingsAssigneeRedirect(assignee, project string) error {
 	if project != "" {
 		return output.ErrUsageHint(
 			"recordings does not support --assignee (no assignee data available)",
-			fmt.Sprintf("Use: basecamp todos --assignee %q --in %q --json", assignee, project),
+			fmt.Sprintf("Use: basecamp todos list --assignee %q --in %q --json", assignee, project),
 		)
 	}
 	if assignee != "" && !strings.EqualFold(assignee, "me") {
