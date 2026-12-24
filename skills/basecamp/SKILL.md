@@ -112,11 +112,11 @@ The CLI is the command reference; this skill sets operating rules.
 5. Execute with an explicit output mode, then read structured errors and
    breadcrumbs before deciding what to do next.
 
-Do not load root help to confirm global flags documented here. For obvious Docs & Files requests, route
-straight to `files list`, `files download`, or `files uploads create` before
-trying parent or root help. A subcommand's `inherited_flags` is intentionally
-short; global flags such as `--agent`, `--jq`, `--profile`, and `--verbose` still
-apply where supported.
+Do not load root help to confirm global flags documented here. For Docs & Files,
+go straight to `files list`, `files show`, `files update`, `files download` or
+`files uploads create`. A subcommand's `inherited_flags` is intentionally short;
+global flags such as `--agent`, `--jq`, `--profile`, and `--verbose` still apply
+where supported.
 
 ## Non-negotiable rules
 
@@ -144,8 +144,8 @@ apply where supported.
   copy: Basecamp files it in the background, so a copy that is still running or
   lost its answer may already exist. Check with `basecamp filings show <id>`
   or the hint it printed.
-- To edit a message or document, pass `--content-version` with the
-  `content_version` of the read your new text was built from. Never read it
+- To edit a message or document (`files update`), pass `--content-version` with
+  the `content_version` of the read your new text was built from. Never read it
   again just to get a version: a fresh one always matches, and the update then
   overwrites whatever a person saved since. On a conflict nothing was saved:
   read it again, rebuild your change on what is there now, and send that
@@ -332,13 +332,14 @@ with `--format html` where documented. Do not guess a `--title`, `--body`, or
 `--content` flag when help shows a positional argument.
 
 For multiline, non-ASCII, or shell-sensitive content, pass `-` in the documented
-content position and pipe stdin:
+content position or flag and pipe stdin:
 
 ```bash
 printf '%s\n' 'First line' '' 'Second line' |
   basecamp <leaf-command> <other-args> - --json
 ```
 
+For a file, end with `< body.md`; `@file` is not read.
 A pipe is never consumed implicitly. Only one input may read stdin in an
 invocation. Do not use shell-specific ANSI-C quoting such as `$'line 1\nline 2'`
 in portable commands.
