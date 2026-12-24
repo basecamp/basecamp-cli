@@ -83,18 +83,14 @@ func linkFolder(cmd *cobra.Command, app *appctx.App, project, vaultID string) (s
 	return resolvedProjectID, bucketID, vaultIDNum, nil
 }
 
-// linkDescription converts a --description value (Markdown, or - for stdin)
-// to the rich text Basecamp stores, uploading any local images it names. An
-// empty value stays empty.
+// linkDescription converts a --description, already read from stdin if it was
+// "-", to the rich text Basecamp stores, uploading any local images it names.
+// An empty value stays empty.
 func linkDescription(cmd *cobra.Command, app *appctx.App, value string) (string, error) {
-	desc, err := resolveContentValue(cmd, value, -1, "--description")
-	if err != nil {
-		return "", err
-	}
-	if desc == "" {
+	if value == "" {
 		return "", nil
 	}
-	return resolveLocalImages(cmd, app, richTextToHTML(cmd, desc))
+	return resolveLocalImages(cmd, app, richTextToHTML(cmd, value))
 }
 
 // linkIDArg reads a cloud file's or Google document's ID, or the ID in its
@@ -224,6 +220,13 @@ nobody. --description is Markdown, converted to rich text (- reads stdin).
 				return err
 			}
 
+			// Read stdin before any account or network work, so an empty pipe is
+			// what's reported.
+			description, err := resolveContentValue(cmd, description, -1, "--description")
+			if err != nil {
+				return err
+			}
+
 			app := appctx.FromContext(cmd.Context())
 			// Taken before the account is resolved or adopted from a URL, so
 			// the follow-ups name the account this run used.
@@ -330,6 +333,12 @@ refused unless --publish says to publish it.
 			scope := newFollowUpScope(app)
 			cloudFileID, err := linkIDArg(app, args[0], "cloud_files", "cloud file",
 				"Pass the cloud file's ID, or its URL (…/buckets/<project>/cloud_files/<id>); create prints the ID")
+			if err != nil {
+				return err
+			}
+			// Read stdin before any account or network work, so an empty pipe is
+			// what's reported.
+			description, err = resolveContentValue(cmd, description, -1, "--description")
 			if err != nil {
 				return err
 			}
@@ -486,6 +495,13 @@ converted to rich text (- reads stdin).
 				return err
 			}
 
+			// Read stdin before any account or network work, so an empty pipe is
+			// what's reported.
+			description, err = resolveContentValue(cmd, description, -1, "--description")
+			if err != nil {
+				return err
+			}
+
 			app := appctx.FromContext(cmd.Context())
 			// Taken before the account is resolved or adopted from a URL, so
 			// the follow-ups name the account this run used.
@@ -598,12 +614,22 @@ subscribers alone.
 			if err := rejectSubscribeConflict(cmd.Flags().Changed("subscribe"), noSubscribe, subscribe); err != nil {
 				return err
 			}
+			// An invalid --type is refused before anything is read.
+			if _, err := googleDocumentType(cmd, docType, "", ""); err != nil {
+				return err
+			}
 			app := appctx.FromContext(cmd.Context())
 			// Taken before the account is resolved or adopted from a URL, so
 			// the follow-ups name the account this run used.
 			scope := newFollowUpScope(app)
 			docID, err := linkIDArg(app, args[0], "google_documents", "Google document",
 				"Pass the Google document's ID, or its URL (…/buckets/<project>/google_documents/<id>); create prints the ID")
+			if err != nil {
+				return err
+			}
+			// Read stdin before any account or network work, so an empty pipe is
+			// what's reported.
+			description, err = resolveContentValue(cmd, description, -1, "--description")
 			if err != nil {
 				return err
 			}

@@ -342,6 +342,7 @@ func TestGoogleDocsUpdateRefusesBeforeAnyRequest(t *testing.T) {
 		"unpublish":            {"google-docs", "update", "789", "--publish=false"},
 		"subscribe and silent": {"google-docs", "update", "789", "--subscribe", "11", "--no-subscribe"},
 		"empty type":           {"google-docs", "update", "789", "--type", ""},
+		"unknown type":         {"google-docs", "update", "789", "--type", "pdf"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			app, transport := setupRecordingTestApp(t)
