@@ -134,7 +134,7 @@ You can pass either an ID or a Basecamp URL:
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "show",
-						Cmd:         fmt.Sprintf("basecamp subscriptions %s", recordingIDStr),
+						Cmd:         fmt.Sprintf("basecamp subscriptions show %s", recordingIDStr),
 						Description: "View subscribers",
 					},
 					output.Breadcrumb{
@@ -184,7 +184,7 @@ You can pass either an ID or a Basecamp URL:
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "show",
-						Cmd:         fmt.Sprintf("basecamp subscriptions %s", recordingIDStr),
+						Cmd:         fmt.Sprintf("basecamp subscriptions show %s", recordingIDStr),
 						Description: "View subscribers",
 					},
 					output.Breadcrumb{
@@ -310,7 +310,7 @@ func runSubscriptionsUpdate(cmd *cobra.Command, args []string, peopleIDs, mode s
 		output.WithBreadcrumbs(
 			output.Breadcrumb{
 				Action:      "show",
-				Cmd:         fmt.Sprintf("basecamp subscriptions %s", recordingIDStr),
+				Cmd:         fmt.Sprintf("basecamp subscriptions show %s", recordingIDStr),
 				Description: "View subscribers",
 			},
 		),

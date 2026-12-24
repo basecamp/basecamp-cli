@@ -432,7 +432,7 @@ func apiBreadcrumbs(path string) []output.Breadcrumb {
 		breadcrumbs = append(breadcrumbs,
 			output.Breadcrumb{
 				Action:      "cards",
-				Cmd:         fmt.Sprintf("basecamp cards --in %s", bucket),
+				Cmd:         fmt.Sprintf("basecamp cards list --in %s", bucket),
 				Description: "List cards",
 			},
 			output.Breadcrumb{
@@ -456,7 +456,7 @@ func apiBreadcrumbs(path string) []output.Breadcrumb {
 			},
 			output.Breadcrumb{
 				Action:      "todos",
-				Cmd:         fmt.Sprintf("basecamp todos --in %s", bucket),
+				Cmd:         fmt.Sprintf("basecamp todos list --in %s", bucket),
 				Description: "List todos",
 			},
 		)

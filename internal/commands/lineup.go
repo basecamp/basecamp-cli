@@ -128,7 +128,7 @@ The date accepts natural language dates:
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         "basecamp lineup",
+						Cmd:         "basecamp lineup list",
 						Description: "View all markers",
 					},
 				),

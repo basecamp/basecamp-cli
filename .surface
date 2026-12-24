@@ -146,10 +146,16 @@ ARG basecamp docs cloud-files update 00 <id|url>
 ARG basecamp docs copy 00 <id|url>...
 ARG basecamp docs doc create 00 <title>
 ARG basecamp docs doc create 01 [content]
+ARG basecamp docs doc show 00 <id|url>
+ARG basecamp docs doc update 00 <id|url>
 ARG basecamp docs document create 00 <title>
 ARG basecamp docs document create 01 [content]
+ARG basecamp docs document show 00 <id|url>
+ARG basecamp docs document update 00 <id|url>
 ARG basecamp docs documents create 00 <title>
 ARG basecamp docs documents create 01 [content]
+ARG basecamp docs documents show 00 <id|url>
+ARG basecamp docs documents update 00 <id|url>
 ARG basecamp docs download 00 <upload-id|url>
 ARG basecamp docs folder create 00 <name>
 ARG basecamp docs folders create 00 <name>
@@ -175,10 +181,16 @@ ARG basecamp documents cloud-files update 00 <id|url>
 ARG basecamp documents copy 00 <id|url>...
 ARG basecamp documents doc create 00 <title>
 ARG basecamp documents doc create 01 [content]
+ARG basecamp documents doc show 00 <id|url>
+ARG basecamp documents doc update 00 <id|url>
 ARG basecamp documents document create 00 <title>
 ARG basecamp documents document create 01 [content]
+ARG basecamp documents document show 00 <id|url>
+ARG basecamp documents document update 00 <id|url>
 ARG basecamp documents documents create 00 <title>
 ARG basecamp documents documents create 01 [content]
+ARG basecamp documents documents show 00 <id|url>
+ARG basecamp documents documents update 00 <id|url>
 ARG basecamp documents download 00 <upload-id|url>
 ARG basecamp documents folder create 00 <name>
 ARG basecamp documents folders create 00 <name>
@@ -215,10 +227,16 @@ ARG basecamp file cloud-files update 00 <id|url>
 ARG basecamp file copy 00 <id|url>...
 ARG basecamp file doc create 00 <title>
 ARG basecamp file doc create 01 [content]
+ARG basecamp file doc show 00 <id|url>
+ARG basecamp file doc update 00 <id|url>
 ARG basecamp file document create 00 <title>
 ARG basecamp file document create 01 [content]
+ARG basecamp file document show 00 <id|url>
+ARG basecamp file document update 00 <id|url>
 ARG basecamp file documents create 00 <title>
 ARG basecamp file documents create 01 [content]
+ARG basecamp file documents show 00 <id|url>
+ARG basecamp file documents update 00 <id|url>
 ARG basecamp file download 00 <upload-id|url>
 ARG basecamp file folder create 00 <name>
 ARG basecamp file folders create 00 <name>
@@ -244,10 +262,16 @@ ARG basecamp files cloud-files update 00 <id|url>
 ARG basecamp files copy 00 <id|url>...
 ARG basecamp files doc create 00 <title>
 ARG basecamp files doc create 01 [content]
+ARG basecamp files doc show 00 <id|url>
+ARG basecamp files doc update 00 <id|url>
 ARG basecamp files document create 00 <title>
 ARG basecamp files document create 01 [content]
+ARG basecamp files document show 00 <id|url>
+ARG basecamp files document update 00 <id|url>
 ARG basecamp files documents create 00 <title>
 ARG basecamp files documents create 01 [content]
+ARG basecamp files documents show 00 <id|url>
+ARG basecamp files documents update 00 <id|url>
 ARG basecamp files download 00 <upload-id|url>
 ARG basecamp files folder create 00 <name>
 ARG basecamp files folders create 00 <name>
@@ -274,10 +298,16 @@ ARG basecamp folders cloud-files update 00 <id|url>
 ARG basecamp folders copy 00 <id|url>...
 ARG basecamp folders doc create 00 <title>
 ARG basecamp folders doc create 01 [content]
+ARG basecamp folders doc show 00 <id|url>
+ARG basecamp folders doc update 00 <id|url>
 ARG basecamp folders document create 00 <title>
 ARG basecamp folders document create 01 [content]
+ARG basecamp folders document show 00 <id|url>
+ARG basecamp folders document update 00 <id|url>
 ARG basecamp folders documents create 00 <title>
 ARG basecamp folders documents create 01 [content]
+ARG basecamp folders documents show 00 <id|url>
+ARG basecamp folders documents update 00 <id|url>
 ARG basecamp folders download 00 <upload-id|url>
 ARG basecamp folders folder create 00 <name>
 ARG basecamp folders folders create 00 <name>
@@ -553,10 +583,16 @@ ARG basecamp vault cloud-files update 00 <id|url>
 ARG basecamp vault copy 00 <id|url>...
 ARG basecamp vault doc create 00 <title>
 ARG basecamp vault doc create 01 [content]
+ARG basecamp vault doc show 00 <id|url>
+ARG basecamp vault doc update 00 <id|url>
 ARG basecamp vault document create 00 <title>
 ARG basecamp vault document create 01 [content]
+ARG basecamp vault document show 00 <id|url>
+ARG basecamp vault document update 00 <id|url>
 ARG basecamp vault documents create 00 <title>
 ARG basecamp vault documents create 01 [content]
+ARG basecamp vault documents show 00 <id|url>
+ARG basecamp vault documents update 00 <id|url>
 ARG basecamp vault download 00 <upload-id|url>
 ARG basecamp vault folder create 00 <name>
 ARG basecamp vault folders create 00 <name>
@@ -582,10 +618,16 @@ ARG basecamp vaults cloud-files update 00 <id|url>
 ARG basecamp vaults copy 00 <id|url>...
 ARG basecamp vaults doc create 00 <title>
 ARG basecamp vaults doc create 01 [content]
+ARG basecamp vaults doc show 00 <id|url>
+ARG basecamp vaults doc update 00 <id|url>
 ARG basecamp vaults document create 00 <title>
 ARG basecamp vaults document create 01 [content]
+ARG basecamp vaults document show 00 <id|url>
+ARG basecamp vaults document update 00 <id|url>
 ARG basecamp vaults documents create 00 <title>
 ARG basecamp vaults documents create 01 [content]
+ARG basecamp vaults documents show 00 <id|url>
+ARG basecamp vaults documents update 00 <id|url>
 ARG basecamp vaults download 00 <upload-id|url>
 ARG basecamp vaults folder create 00 <name>
 ARG basecamp vaults folders create 00 <name>
@@ -813,12 +855,18 @@ CMD basecamp docs copy
 CMD basecamp docs doc
 CMD basecamp docs doc create
 CMD basecamp docs doc list
+CMD basecamp docs doc show
+CMD basecamp docs doc update
 CMD basecamp docs document
 CMD basecamp docs document create
 CMD basecamp docs document list
+CMD basecamp docs document show
+CMD basecamp docs document update
 CMD basecamp docs documents
 CMD basecamp docs documents create
 CMD basecamp docs documents list
+CMD basecamp docs documents show
+CMD basecamp docs documents update
 CMD basecamp docs download
 CMD basecamp docs folder
 CMD basecamp docs folder create
@@ -860,12 +908,18 @@ CMD basecamp documents copy
 CMD basecamp documents doc
 CMD basecamp documents doc create
 CMD basecamp documents doc list
+CMD basecamp documents doc show
+CMD basecamp documents doc update
 CMD basecamp documents document
 CMD basecamp documents document create
 CMD basecamp documents document list
+CMD basecamp documents document show
+CMD basecamp documents document update
 CMD basecamp documents documents
 CMD basecamp documents documents create
 CMD basecamp documents documents list
+CMD basecamp documents documents show
+CMD basecamp documents documents update
 CMD basecamp documents download
 CMD basecamp documents folder
 CMD basecamp documents folder create
@@ -926,12 +980,18 @@ CMD basecamp file copy
 CMD basecamp file doc
 CMD basecamp file doc create
 CMD basecamp file doc list
+CMD basecamp file doc show
+CMD basecamp file doc update
 CMD basecamp file document
 CMD basecamp file document create
 CMD basecamp file document list
+CMD basecamp file document show
+CMD basecamp file document update
 CMD basecamp file documents
 CMD basecamp file documents create
 CMD basecamp file documents list
+CMD basecamp file documents show
+CMD basecamp file documents update
 CMD basecamp file download
 CMD basecamp file folder
 CMD basecamp file folder create
@@ -972,12 +1032,18 @@ CMD basecamp files copy
 CMD basecamp files doc
 CMD basecamp files doc create
 CMD basecamp files doc list
+CMD basecamp files doc show
+CMD basecamp files doc update
 CMD basecamp files document
 CMD basecamp files document create
 CMD basecamp files document list
+CMD basecamp files document show
+CMD basecamp files document update
 CMD basecamp files documents
 CMD basecamp files documents create
 CMD basecamp files documents list
+CMD basecamp files documents show
+CMD basecamp files documents update
 CMD basecamp files download
 CMD basecamp files folder
 CMD basecamp files folder create
@@ -1020,12 +1086,18 @@ CMD basecamp folders copy
 CMD basecamp folders doc
 CMD basecamp folders doc create
 CMD basecamp folders doc list
+CMD basecamp folders doc show
+CMD basecamp folders doc update
 CMD basecamp folders document
 CMD basecamp folders document create
 CMD basecamp folders document list
+CMD basecamp folders document show
+CMD basecamp folders document update
 CMD basecamp folders documents
 CMD basecamp folders documents create
 CMD basecamp folders documents list
+CMD basecamp folders documents show
+CMD basecamp folders documents update
 CMD basecamp folders download
 CMD basecamp folders folder
 CMD basecamp folders folder create
@@ -1402,12 +1474,18 @@ CMD basecamp vault copy
 CMD basecamp vault doc
 CMD basecamp vault doc create
 CMD basecamp vault doc list
+CMD basecamp vault doc show
+CMD basecamp vault doc update
 CMD basecamp vault document
 CMD basecamp vault document create
 CMD basecamp vault document list
+CMD basecamp vault document show
+CMD basecamp vault document update
 CMD basecamp vault documents
 CMD basecamp vault documents create
 CMD basecamp vault documents list
+CMD basecamp vault documents show
+CMD basecamp vault documents update
 CMD basecamp vault download
 CMD basecamp vault folder
 CMD basecamp vault folder create
@@ -1448,12 +1526,18 @@ CMD basecamp vaults copy
 CMD basecamp vaults doc
 CMD basecamp vaults doc create
 CMD basecamp vaults doc list
+CMD basecamp vaults doc show
+CMD basecamp vaults doc update
 CMD basecamp vaults document
 CMD basecamp vaults document create
 CMD basecamp vaults document list
+CMD basecamp vaults document show
+CMD basecamp vaults document update
 CMD basecamp vaults documents
 CMD basecamp vaults documents create
 CMD basecamp vaults documents list
+CMD basecamp vaults documents show
+CMD basecamp vaults documents update
 CMD basecamp vaults download
 CMD basecamp vaults folder
 CMD basecamp vaults folder create
@@ -6081,6 +6165,62 @@ FLAG basecamp docs doc list --styled type=bool
 FLAG basecamp docs doc list --todolist type=string
 FLAG basecamp docs doc list --vault type=string
 FLAG basecamp docs doc list --verbose type=count
+FLAG basecamp docs doc show --account type=string
+FLAG basecamp docs doc show --agent type=bool
+FLAG basecamp docs doc show --all-comments type=bool
+FLAG basecamp docs doc show --cache-dir type=string
+FLAG basecamp docs doc show --comments type=bool
+FLAG basecamp docs doc show --count type=bool
+FLAG basecamp docs doc show --download-attachments type=string
+FLAG basecamp docs doc show --folder type=string
+FLAG basecamp docs doc show --help type=bool
+FLAG basecamp docs doc show --hints type=bool
+FLAG basecamp docs doc show --ids-only type=bool
+FLAG basecamp docs doc show --in type=string
+FLAG basecamp docs doc show --jq type=string
+FLAG basecamp docs doc show --json type=bool
+FLAG basecamp docs doc show --markdown type=bool
+FLAG basecamp docs doc show --md type=bool
+FLAG basecamp docs doc show --no-comments type=bool
+FLAG basecamp docs doc show --no-hints type=bool
+FLAG basecamp docs doc show --no-stats type=bool
+FLAG basecamp docs doc show --profile type=string
+FLAG basecamp docs doc show --project type=string
+FLAG basecamp docs doc show --quiet type=bool
+FLAG basecamp docs doc show --stats type=bool
+FLAG basecamp docs doc show --styled type=bool
+FLAG basecamp docs doc show --todolist type=string
+FLAG basecamp docs doc show --type type=string
+FLAG basecamp docs doc show --vault type=string
+FLAG basecamp docs doc show --verbose type=count
+FLAG basecamp docs doc update --account type=string
+FLAG basecamp docs doc update --agent type=bool
+FLAG basecamp docs doc update --cache-dir type=string
+FLAG basecamp docs doc update --content type=string
+FLAG basecamp docs doc update --content-version type=string
+FLAG basecamp docs doc update --count type=bool
+FLAG basecamp docs doc update --folder type=string
+FLAG basecamp docs doc update --format type=string
+FLAG basecamp docs doc update --help type=bool
+FLAG basecamp docs doc update --hints type=bool
+FLAG basecamp docs doc update --ids-only type=bool
+FLAG basecamp docs doc update --in type=string
+FLAG basecamp docs doc update --jq type=string
+FLAG basecamp docs doc update --json type=bool
+FLAG basecamp docs doc update --markdown type=bool
+FLAG basecamp docs doc update --md type=bool
+FLAG basecamp docs doc update --no-hints type=bool
+FLAG basecamp docs doc update --no-stats type=bool
+FLAG basecamp docs doc update --overwrite type=bool
+FLAG basecamp docs doc update --profile type=string
+FLAG basecamp docs doc update --project type=string
+FLAG basecamp docs doc update --quiet type=bool
+FLAG basecamp docs doc update --stats type=bool
+FLAG basecamp docs doc update --styled type=bool
+FLAG basecamp docs doc update --title type=string
+FLAG basecamp docs doc update --todolist type=string
+FLAG basecamp docs doc update --vault type=string
+FLAG basecamp docs doc update --verbose type=count
 FLAG basecamp docs document --account type=string
 FLAG basecamp docs document --agent type=bool
 FLAG basecamp docs document --all type=bool
@@ -6162,6 +6302,62 @@ FLAG basecamp docs document list --styled type=bool
 FLAG basecamp docs document list --todolist type=string
 FLAG basecamp docs document list --vault type=string
 FLAG basecamp docs document list --verbose type=count
+FLAG basecamp docs document show --account type=string
+FLAG basecamp docs document show --agent type=bool
+FLAG basecamp docs document show --all-comments type=bool
+FLAG basecamp docs document show --cache-dir type=string
+FLAG basecamp docs document show --comments type=bool
+FLAG basecamp docs document show --count type=bool
+FLAG basecamp docs document show --download-attachments type=string
+FLAG basecamp docs document show --folder type=string
+FLAG basecamp docs document show --help type=bool
+FLAG basecamp docs document show --hints type=bool
+FLAG basecamp docs document show --ids-only type=bool
+FLAG basecamp docs document show --in type=string
+FLAG basecamp docs document show --jq type=string
+FLAG basecamp docs document show --json type=bool
+FLAG basecamp docs document show --markdown type=bool
+FLAG basecamp docs document show --md type=bool
+FLAG basecamp docs document show --no-comments type=bool
+FLAG basecamp docs document show --no-hints type=bool
+FLAG basecamp docs document show --no-stats type=bool
+FLAG basecamp docs document show --profile type=string
+FLAG basecamp docs document show --project type=string
+FLAG basecamp docs document show --quiet type=bool
+FLAG basecamp docs document show --stats type=bool
+FLAG basecamp docs document show --styled type=bool
+FLAG basecamp docs document show --todolist type=string
+FLAG basecamp docs document show --type type=string
+FLAG basecamp docs document show --vault type=string
+FLAG basecamp docs document show --verbose type=count
+FLAG basecamp docs document update --account type=string
+FLAG basecamp docs document update --agent type=bool
+FLAG basecamp docs document update --cache-dir type=string
+FLAG basecamp docs document update --content type=string
+FLAG basecamp docs document update --content-version type=string
+FLAG basecamp docs document update --count type=bool
+FLAG basecamp docs document update --folder type=string
+FLAG basecamp docs document update --format type=string
+FLAG basecamp docs document update --help type=bool
+FLAG basecamp docs document update --hints type=bool
+FLAG basecamp docs document update --ids-only type=bool
+FLAG basecamp docs document update --in type=string
+FLAG basecamp docs document update --jq type=string
+FLAG basecamp docs document update --json type=bool
+FLAG basecamp docs document update --markdown type=bool
+FLAG basecamp docs document update --md type=bool
+FLAG basecamp docs document update --no-hints type=bool
+FLAG basecamp docs document update --no-stats type=bool
+FLAG basecamp docs document update --overwrite type=bool
+FLAG basecamp docs document update --profile type=string
+FLAG basecamp docs document update --project type=string
+FLAG basecamp docs document update --quiet type=bool
+FLAG basecamp docs document update --stats type=bool
+FLAG basecamp docs document update --styled type=bool
+FLAG basecamp docs document update --title type=string
+FLAG basecamp docs document update --todolist type=string
+FLAG basecamp docs document update --vault type=string
+FLAG basecamp docs document update --verbose type=count
 FLAG basecamp docs documents --account type=string
 FLAG basecamp docs documents --agent type=bool
 FLAG basecamp docs documents --all type=bool
@@ -6243,6 +6439,62 @@ FLAG basecamp docs documents list --styled type=bool
 FLAG basecamp docs documents list --todolist type=string
 FLAG basecamp docs documents list --vault type=string
 FLAG basecamp docs documents list --verbose type=count
+FLAG basecamp docs documents show --account type=string
+FLAG basecamp docs documents show --agent type=bool
+FLAG basecamp docs documents show --all-comments type=bool
+FLAG basecamp docs documents show --cache-dir type=string
+FLAG basecamp docs documents show --comments type=bool
+FLAG basecamp docs documents show --count type=bool
+FLAG basecamp docs documents show --download-attachments type=string
+FLAG basecamp docs documents show --folder type=string
+FLAG basecamp docs documents show --help type=bool
+FLAG basecamp docs documents show --hints type=bool
+FLAG basecamp docs documents show --ids-only type=bool
+FLAG basecamp docs documents show --in type=string
+FLAG basecamp docs documents show --jq type=string
+FLAG basecamp docs documents show --json type=bool
+FLAG basecamp docs documents show --markdown type=bool
+FLAG basecamp docs documents show --md type=bool
+FLAG basecamp docs documents show --no-comments type=bool
+FLAG basecamp docs documents show --no-hints type=bool
+FLAG basecamp docs documents show --no-stats type=bool
+FLAG basecamp docs documents show --profile type=string
+FLAG basecamp docs documents show --project type=string
+FLAG basecamp docs documents show --quiet type=bool
+FLAG basecamp docs documents show --stats type=bool
+FLAG basecamp docs documents show --styled type=bool
+FLAG basecamp docs documents show --todolist type=string
+FLAG basecamp docs documents show --type type=string
+FLAG basecamp docs documents show --vault type=string
+FLAG basecamp docs documents show --verbose type=count
+FLAG basecamp docs documents update --account type=string
+FLAG basecamp docs documents update --agent type=bool
+FLAG basecamp docs documents update --cache-dir type=string
+FLAG basecamp docs documents update --content type=string
+FLAG basecamp docs documents update --content-version type=string
+FLAG basecamp docs documents update --count type=bool
+FLAG basecamp docs documents update --folder type=string
+FLAG basecamp docs documents update --format type=string
+FLAG basecamp docs documents update --help type=bool
+FLAG basecamp docs documents update --hints type=bool
+FLAG basecamp docs documents update --ids-only type=bool
+FLAG basecamp docs documents update --in type=string
+FLAG basecamp docs documents update --jq type=string
+FLAG basecamp docs documents update --json type=bool
+FLAG basecamp docs documents update --markdown type=bool
+FLAG basecamp docs documents update --md type=bool
+FLAG basecamp docs documents update --no-hints type=bool
+FLAG basecamp docs documents update --no-stats type=bool
+FLAG basecamp docs documents update --overwrite type=bool
+FLAG basecamp docs documents update --profile type=string
+FLAG basecamp docs documents update --project type=string
+FLAG basecamp docs documents update --quiet type=bool
+FLAG basecamp docs documents update --stats type=bool
+FLAG basecamp docs documents update --styled type=bool
+FLAG basecamp docs documents update --title type=string
+FLAG basecamp docs documents update --todolist type=string
+FLAG basecamp docs documents update --vault type=string
+FLAG basecamp docs documents update --verbose type=count
 FLAG basecamp docs download --account type=string
 FLAG basecamp docs download --agent type=bool
 FLAG basecamp docs download --cache-dir type=string
@@ -6689,6 +6941,7 @@ FLAG basecamp docs update --account type=string
 FLAG basecamp docs update --agent type=bool
 FLAG basecamp docs update --cache-dir type=string
 FLAG basecamp docs update --content type=string
+FLAG basecamp docs update --content-version type=string
 FLAG basecamp docs update --count type=bool
 FLAG basecamp docs update --folder type=string
 FLAG basecamp docs update --format type=string
@@ -6702,6 +6955,7 @@ FLAG basecamp docs update --markdown type=bool
 FLAG basecamp docs update --md type=bool
 FLAG basecamp docs update --no-hints type=bool
 FLAG basecamp docs update --no-stats type=bool
+FLAG basecamp docs update --overwrite type=bool
 FLAG basecamp docs update --profile type=string
 FLAG basecamp docs update --project type=string
 FLAG basecamp docs update --quiet type=bool
@@ -7301,6 +7555,62 @@ FLAG basecamp documents doc list --styled type=bool
 FLAG basecamp documents doc list --todolist type=string
 FLAG basecamp documents doc list --vault type=string
 FLAG basecamp documents doc list --verbose type=count
+FLAG basecamp documents doc show --account type=string
+FLAG basecamp documents doc show --agent type=bool
+FLAG basecamp documents doc show --all-comments type=bool
+FLAG basecamp documents doc show --cache-dir type=string
+FLAG basecamp documents doc show --comments type=bool
+FLAG basecamp documents doc show --count type=bool
+FLAG basecamp documents doc show --download-attachments type=string
+FLAG basecamp documents doc show --folder type=string
+FLAG basecamp documents doc show --help type=bool
+FLAG basecamp documents doc show --hints type=bool
+FLAG basecamp documents doc show --ids-only type=bool
+FLAG basecamp documents doc show --in type=string
+FLAG basecamp documents doc show --jq type=string
+FLAG basecamp documents doc show --json type=bool
+FLAG basecamp documents doc show --markdown type=bool
+FLAG basecamp documents doc show --md type=bool
+FLAG basecamp documents doc show --no-comments type=bool
+FLAG basecamp documents doc show --no-hints type=bool
+FLAG basecamp documents doc show --no-stats type=bool
+FLAG basecamp documents doc show --profile type=string
+FLAG basecamp documents doc show --project type=string
+FLAG basecamp documents doc show --quiet type=bool
+FLAG basecamp documents doc show --stats type=bool
+FLAG basecamp documents doc show --styled type=bool
+FLAG basecamp documents doc show --todolist type=string
+FLAG basecamp documents doc show --type type=string
+FLAG basecamp documents doc show --vault type=string
+FLAG basecamp documents doc show --verbose type=count
+FLAG basecamp documents doc update --account type=string
+FLAG basecamp documents doc update --agent type=bool
+FLAG basecamp documents doc update --cache-dir type=string
+FLAG basecamp documents doc update --content type=string
+FLAG basecamp documents doc update --content-version type=string
+FLAG basecamp documents doc update --count type=bool
+FLAG basecamp documents doc update --folder type=string
+FLAG basecamp documents doc update --format type=string
+FLAG basecamp documents doc update --help type=bool
+FLAG basecamp documents doc update --hints type=bool
+FLAG basecamp documents doc update --ids-only type=bool
+FLAG basecamp documents doc update --in type=string
+FLAG basecamp documents doc update --jq type=string
+FLAG basecamp documents doc update --json type=bool
+FLAG basecamp documents doc update --markdown type=bool
+FLAG basecamp documents doc update --md type=bool
+FLAG basecamp documents doc update --no-hints type=bool
+FLAG basecamp documents doc update --no-stats type=bool
+FLAG basecamp documents doc update --overwrite type=bool
+FLAG basecamp documents doc update --profile type=string
+FLAG basecamp documents doc update --project type=string
+FLAG basecamp documents doc update --quiet type=bool
+FLAG basecamp documents doc update --stats type=bool
+FLAG basecamp documents doc update --styled type=bool
+FLAG basecamp documents doc update --title type=string
+FLAG basecamp documents doc update --todolist type=string
+FLAG basecamp documents doc update --vault type=string
+FLAG basecamp documents doc update --verbose type=count
 FLAG basecamp documents document --account type=string
 FLAG basecamp documents document --agent type=bool
 FLAG basecamp documents document --all type=bool
@@ -7382,6 +7692,62 @@ FLAG basecamp documents document list --styled type=bool
 FLAG basecamp documents document list --todolist type=string
 FLAG basecamp documents document list --vault type=string
 FLAG basecamp documents document list --verbose type=count
+FLAG basecamp documents document show --account type=string
+FLAG basecamp documents document show --agent type=bool
+FLAG basecamp documents document show --all-comments type=bool
+FLAG basecamp documents document show --cache-dir type=string
+FLAG basecamp documents document show --comments type=bool
+FLAG basecamp documents document show --count type=bool
+FLAG basecamp documents document show --download-attachments type=string
+FLAG basecamp documents document show --folder type=string
+FLAG basecamp documents document show --help type=bool
+FLAG basecamp documents document show --hints type=bool
+FLAG basecamp documents document show --ids-only type=bool
+FLAG basecamp documents document show --in type=string
+FLAG basecamp documents document show --jq type=string
+FLAG basecamp documents document show --json type=bool
+FLAG basecamp documents document show --markdown type=bool
+FLAG basecamp documents document show --md type=bool
+FLAG basecamp documents document show --no-comments type=bool
+FLAG basecamp documents document show --no-hints type=bool
+FLAG basecamp documents document show --no-stats type=bool
+FLAG basecamp documents document show --profile type=string
+FLAG basecamp documents document show --project type=string
+FLAG basecamp documents document show --quiet type=bool
+FLAG basecamp documents document show --stats type=bool
+FLAG basecamp documents document show --styled type=bool
+FLAG basecamp documents document show --todolist type=string
+FLAG basecamp documents document show --type type=string
+FLAG basecamp documents document show --vault type=string
+FLAG basecamp documents document show --verbose type=count
+FLAG basecamp documents document update --account type=string
+FLAG basecamp documents document update --agent type=bool
+FLAG basecamp documents document update --cache-dir type=string
+FLAG basecamp documents document update --content type=string
+FLAG basecamp documents document update --content-version type=string
+FLAG basecamp documents document update --count type=bool
+FLAG basecamp documents document update --folder type=string
+FLAG basecamp documents document update --format type=string
+FLAG basecamp documents document update --help type=bool
+FLAG basecamp documents document update --hints type=bool
+FLAG basecamp documents document update --ids-only type=bool
+FLAG basecamp documents document update --in type=string
+FLAG basecamp documents document update --jq type=string
+FLAG basecamp documents document update --json type=bool
+FLAG basecamp documents document update --markdown type=bool
+FLAG basecamp documents document update --md type=bool
+FLAG basecamp documents document update --no-hints type=bool
+FLAG basecamp documents document update --no-stats type=bool
+FLAG basecamp documents document update --overwrite type=bool
+FLAG basecamp documents document update --profile type=string
+FLAG basecamp documents document update --project type=string
+FLAG basecamp documents document update --quiet type=bool
+FLAG basecamp documents document update --stats type=bool
+FLAG basecamp documents document update --styled type=bool
+FLAG basecamp documents document update --title type=string
+FLAG basecamp documents document update --todolist type=string
+FLAG basecamp documents document update --vault type=string
+FLAG basecamp documents document update --verbose type=count
 FLAG basecamp documents documents --account type=string
 FLAG basecamp documents documents --agent type=bool
 FLAG basecamp documents documents --all type=bool
@@ -7463,6 +7829,62 @@ FLAG basecamp documents documents list --styled type=bool
 FLAG basecamp documents documents list --todolist type=string
 FLAG basecamp documents documents list --vault type=string
 FLAG basecamp documents documents list --verbose type=count
+FLAG basecamp documents documents show --account type=string
+FLAG basecamp documents documents show --agent type=bool
+FLAG basecamp documents documents show --all-comments type=bool
+FLAG basecamp documents documents show --cache-dir type=string
+FLAG basecamp documents documents show --comments type=bool
+FLAG basecamp documents documents show --count type=bool
+FLAG basecamp documents documents show --download-attachments type=string
+FLAG basecamp documents documents show --folder type=string
+FLAG basecamp documents documents show --help type=bool
+FLAG basecamp documents documents show --hints type=bool
+FLAG basecamp documents documents show --ids-only type=bool
+FLAG basecamp documents documents show --in type=string
+FLAG basecamp documents documents show --jq type=string
+FLAG basecamp documents documents show --json type=bool
+FLAG basecamp documents documents show --markdown type=bool
+FLAG basecamp documents documents show --md type=bool
+FLAG basecamp documents documents show --no-comments type=bool
+FLAG basecamp documents documents show --no-hints type=bool
+FLAG basecamp documents documents show --no-stats type=bool
+FLAG basecamp documents documents show --profile type=string
+FLAG basecamp documents documents show --project type=string
+FLAG basecamp documents documents show --quiet type=bool
+FLAG basecamp documents documents show --stats type=bool
+FLAG basecamp documents documents show --styled type=bool
+FLAG basecamp documents documents show --todolist type=string
+FLAG basecamp documents documents show --type type=string
+FLAG basecamp documents documents show --vault type=string
+FLAG basecamp documents documents show --verbose type=count
+FLAG basecamp documents documents update --account type=string
+FLAG basecamp documents documents update --agent type=bool
+FLAG basecamp documents documents update --cache-dir type=string
+FLAG basecamp documents documents update --content type=string
+FLAG basecamp documents documents update --content-version type=string
+FLAG basecamp documents documents update --count type=bool
+FLAG basecamp documents documents update --folder type=string
+FLAG basecamp documents documents update --format type=string
+FLAG basecamp documents documents update --help type=bool
+FLAG basecamp documents documents update --hints type=bool
+FLAG basecamp documents documents update --ids-only type=bool
+FLAG basecamp documents documents update --in type=string
+FLAG basecamp documents documents update --jq type=string
+FLAG basecamp documents documents update --json type=bool
+FLAG basecamp documents documents update --markdown type=bool
+FLAG basecamp documents documents update --md type=bool
+FLAG basecamp documents documents update --no-hints type=bool
+FLAG basecamp documents documents update --no-stats type=bool
+FLAG basecamp documents documents update --overwrite type=bool
+FLAG basecamp documents documents update --profile type=string
+FLAG basecamp documents documents update --project type=string
+FLAG basecamp documents documents update --quiet type=bool
+FLAG basecamp documents documents update --stats type=bool
+FLAG basecamp documents documents update --styled type=bool
+FLAG basecamp documents documents update --title type=string
+FLAG basecamp documents documents update --todolist type=string
+FLAG basecamp documents documents update --vault type=string
+FLAG basecamp documents documents update --verbose type=count
 FLAG basecamp documents download --account type=string
 FLAG basecamp documents download --agent type=bool
 FLAG basecamp documents download --cache-dir type=string
@@ -7909,6 +8331,7 @@ FLAG basecamp documents update --account type=string
 FLAG basecamp documents update --agent type=bool
 FLAG basecamp documents update --cache-dir type=string
 FLAG basecamp documents update --content type=string
+FLAG basecamp documents update --content-version type=string
 FLAG basecamp documents update --count type=bool
 FLAG basecamp documents update --folder type=string
 FLAG basecamp documents update --format type=string
@@ -7922,6 +8345,7 @@ FLAG basecamp documents update --markdown type=bool
 FLAG basecamp documents update --md type=bool
 FLAG basecamp documents update --no-hints type=bool
 FLAG basecamp documents update --no-stats type=bool
+FLAG basecamp documents update --overwrite type=bool
 FLAG basecamp documents update --profile type=string
 FLAG basecamp documents update --project type=string
 FLAG basecamp documents update --quiet type=bool
@@ -8961,6 +9385,62 @@ FLAG basecamp file doc list --styled type=bool
 FLAG basecamp file doc list --todolist type=string
 FLAG basecamp file doc list --vault type=string
 FLAG basecamp file doc list --verbose type=count
+FLAG basecamp file doc show --account type=string
+FLAG basecamp file doc show --agent type=bool
+FLAG basecamp file doc show --all-comments type=bool
+FLAG basecamp file doc show --cache-dir type=string
+FLAG basecamp file doc show --comments type=bool
+FLAG basecamp file doc show --count type=bool
+FLAG basecamp file doc show --download-attachments type=string
+FLAG basecamp file doc show --folder type=string
+FLAG basecamp file doc show --help type=bool
+FLAG basecamp file doc show --hints type=bool
+FLAG basecamp file doc show --ids-only type=bool
+FLAG basecamp file doc show --in type=string
+FLAG basecamp file doc show --jq type=string
+FLAG basecamp file doc show --json type=bool
+FLAG basecamp file doc show --markdown type=bool
+FLAG basecamp file doc show --md type=bool
+FLAG basecamp file doc show --no-comments type=bool
+FLAG basecamp file doc show --no-hints type=bool
+FLAG basecamp file doc show --no-stats type=bool
+FLAG basecamp file doc show --profile type=string
+FLAG basecamp file doc show --project type=string
+FLAG basecamp file doc show --quiet type=bool
+FLAG basecamp file doc show --stats type=bool
+FLAG basecamp file doc show --styled type=bool
+FLAG basecamp file doc show --todolist type=string
+FLAG basecamp file doc show --type type=string
+FLAG basecamp file doc show --vault type=string
+FLAG basecamp file doc show --verbose type=count
+FLAG basecamp file doc update --account type=string
+FLAG basecamp file doc update --agent type=bool
+FLAG basecamp file doc update --cache-dir type=string
+FLAG basecamp file doc update --content type=string
+FLAG basecamp file doc update --content-version type=string
+FLAG basecamp file doc update --count type=bool
+FLAG basecamp file doc update --folder type=string
+FLAG basecamp file doc update --format type=string
+FLAG basecamp file doc update --help type=bool
+FLAG basecamp file doc update --hints type=bool
+FLAG basecamp file doc update --ids-only type=bool
+FLAG basecamp file doc update --in type=string
+FLAG basecamp file doc update --jq type=string
+FLAG basecamp file doc update --json type=bool
+FLAG basecamp file doc update --markdown type=bool
+FLAG basecamp file doc update --md type=bool
+FLAG basecamp file doc update --no-hints type=bool
+FLAG basecamp file doc update --no-stats type=bool
+FLAG basecamp file doc update --overwrite type=bool
+FLAG basecamp file doc update --profile type=string
+FLAG basecamp file doc update --project type=string
+FLAG basecamp file doc update --quiet type=bool
+FLAG basecamp file doc update --stats type=bool
+FLAG basecamp file doc update --styled type=bool
+FLAG basecamp file doc update --title type=string
+FLAG basecamp file doc update --todolist type=string
+FLAG basecamp file doc update --vault type=string
+FLAG basecamp file doc update --verbose type=count
 FLAG basecamp file document --account type=string
 FLAG basecamp file document --agent type=bool
 FLAG basecamp file document --all type=bool
@@ -9042,6 +9522,62 @@ FLAG basecamp file document list --styled type=bool
 FLAG basecamp file document list --todolist type=string
 FLAG basecamp file document list --vault type=string
 FLAG basecamp file document list --verbose type=count
+FLAG basecamp file document show --account type=string
+FLAG basecamp file document show --agent type=bool
+FLAG basecamp file document show --all-comments type=bool
+FLAG basecamp file document show --cache-dir type=string
+FLAG basecamp file document show --comments type=bool
+FLAG basecamp file document show --count type=bool
+FLAG basecamp file document show --download-attachments type=string
+FLAG basecamp file document show --folder type=string
+FLAG basecamp file document show --help type=bool
+FLAG basecamp file document show --hints type=bool
+FLAG basecamp file document show --ids-only type=bool
+FLAG basecamp file document show --in type=string
+FLAG basecamp file document show --jq type=string
+FLAG basecamp file document show --json type=bool
+FLAG basecamp file document show --markdown type=bool
+FLAG basecamp file document show --md type=bool
+FLAG basecamp file document show --no-comments type=bool
+FLAG basecamp file document show --no-hints type=bool
+FLAG basecamp file document show --no-stats type=bool
+FLAG basecamp file document show --profile type=string
+FLAG basecamp file document show --project type=string
+FLAG basecamp file document show --quiet type=bool
+FLAG basecamp file document show --stats type=bool
+FLAG basecamp file document show --styled type=bool
+FLAG basecamp file document show --todolist type=string
+FLAG basecamp file document show --type type=string
+FLAG basecamp file document show --vault type=string
+FLAG basecamp file document show --verbose type=count
+FLAG basecamp file document update --account type=string
+FLAG basecamp file document update --agent type=bool
+FLAG basecamp file document update --cache-dir type=string
+FLAG basecamp file document update --content type=string
+FLAG basecamp file document update --content-version type=string
+FLAG basecamp file document update --count type=bool
+FLAG basecamp file document update --folder type=string
+FLAG basecamp file document update --format type=string
+FLAG basecamp file document update --help type=bool
+FLAG basecamp file document update --hints type=bool
+FLAG basecamp file document update --ids-only type=bool
+FLAG basecamp file document update --in type=string
+FLAG basecamp file document update --jq type=string
+FLAG basecamp file document update --json type=bool
+FLAG basecamp file document update --markdown type=bool
+FLAG basecamp file document update --md type=bool
+FLAG basecamp file document update --no-hints type=bool
+FLAG basecamp file document update --no-stats type=bool
+FLAG basecamp file document update --overwrite type=bool
+FLAG basecamp file document update --profile type=string
+FLAG basecamp file document update --project type=string
+FLAG basecamp file document update --quiet type=bool
+FLAG basecamp file document update --stats type=bool
+FLAG basecamp file document update --styled type=bool
+FLAG basecamp file document update --title type=string
+FLAG basecamp file document update --todolist type=string
+FLAG basecamp file document update --vault type=string
+FLAG basecamp file document update --verbose type=count
 FLAG basecamp file documents --account type=string
 FLAG basecamp file documents --agent type=bool
 FLAG basecamp file documents --all type=bool
@@ -9123,6 +9659,62 @@ FLAG basecamp file documents list --styled type=bool
 FLAG basecamp file documents list --todolist type=string
 FLAG basecamp file documents list --vault type=string
 FLAG basecamp file documents list --verbose type=count
+FLAG basecamp file documents show --account type=string
+FLAG basecamp file documents show --agent type=bool
+FLAG basecamp file documents show --all-comments type=bool
+FLAG basecamp file documents show --cache-dir type=string
+FLAG basecamp file documents show --comments type=bool
+FLAG basecamp file documents show --count type=bool
+FLAG basecamp file documents show --download-attachments type=string
+FLAG basecamp file documents show --folder type=string
+FLAG basecamp file documents show --help type=bool
+FLAG basecamp file documents show --hints type=bool
+FLAG basecamp file documents show --ids-only type=bool
+FLAG basecamp file documents show --in type=string
+FLAG basecamp file documents show --jq type=string
+FLAG basecamp file documents show --json type=bool
+FLAG basecamp file documents show --markdown type=bool
+FLAG basecamp file documents show --md type=bool
+FLAG basecamp file documents show --no-comments type=bool
+FLAG basecamp file documents show --no-hints type=bool
+FLAG basecamp file documents show --no-stats type=bool
+FLAG basecamp file documents show --profile type=string
+FLAG basecamp file documents show --project type=string
+FLAG basecamp file documents show --quiet type=bool
+FLAG basecamp file documents show --stats type=bool
+FLAG basecamp file documents show --styled type=bool
+FLAG basecamp file documents show --todolist type=string
+FLAG basecamp file documents show --type type=string
+FLAG basecamp file documents show --vault type=string
+FLAG basecamp file documents show --verbose type=count
+FLAG basecamp file documents update --account type=string
+FLAG basecamp file documents update --agent type=bool
+FLAG basecamp file documents update --cache-dir type=string
+FLAG basecamp file documents update --content type=string
+FLAG basecamp file documents update --content-version type=string
+FLAG basecamp file documents update --count type=bool
+FLAG basecamp file documents update --folder type=string
+FLAG basecamp file documents update --format type=string
+FLAG basecamp file documents update --help type=bool
+FLAG basecamp file documents update --hints type=bool
+FLAG basecamp file documents update --ids-only type=bool
+FLAG basecamp file documents update --in type=string
+FLAG basecamp file documents update --jq type=string
+FLAG basecamp file documents update --json type=bool
+FLAG basecamp file documents update --markdown type=bool
+FLAG basecamp file documents update --md type=bool
+FLAG basecamp file documents update --no-hints type=bool
+FLAG basecamp file documents update --no-stats type=bool
+FLAG basecamp file documents update --overwrite type=bool
+FLAG basecamp file documents update --profile type=string
+FLAG basecamp file documents update --project type=string
+FLAG basecamp file documents update --quiet type=bool
+FLAG basecamp file documents update --stats type=bool
+FLAG basecamp file documents update --styled type=bool
+FLAG basecamp file documents update --title type=string
+FLAG basecamp file documents update --todolist type=string
+FLAG basecamp file documents update --vault type=string
+FLAG basecamp file documents update --verbose type=count
 FLAG basecamp file download --account type=string
 FLAG basecamp file download --agent type=bool
 FLAG basecamp file download --cache-dir type=string
@@ -9569,6 +10161,7 @@ FLAG basecamp file update --account type=string
 FLAG basecamp file update --agent type=bool
 FLAG basecamp file update --cache-dir type=string
 FLAG basecamp file update --content type=string
+FLAG basecamp file update --content-version type=string
 FLAG basecamp file update --count type=bool
 FLAG basecamp file update --folder type=string
 FLAG basecamp file update --format type=string
@@ -9582,6 +10175,7 @@ FLAG basecamp file update --markdown type=bool
 FLAG basecamp file update --md type=bool
 FLAG basecamp file update --no-hints type=bool
 FLAG basecamp file update --no-stats type=bool
+FLAG basecamp file update --overwrite type=bool
 FLAG basecamp file update --profile type=string
 FLAG basecamp file update --project type=string
 FLAG basecamp file update --quiet type=bool
@@ -10160,6 +10754,62 @@ FLAG basecamp files doc list --styled type=bool
 FLAG basecamp files doc list --todolist type=string
 FLAG basecamp files doc list --vault type=string
 FLAG basecamp files doc list --verbose type=count
+FLAG basecamp files doc show --account type=string
+FLAG basecamp files doc show --agent type=bool
+FLAG basecamp files doc show --all-comments type=bool
+FLAG basecamp files doc show --cache-dir type=string
+FLAG basecamp files doc show --comments type=bool
+FLAG basecamp files doc show --count type=bool
+FLAG basecamp files doc show --download-attachments type=string
+FLAG basecamp files doc show --folder type=string
+FLAG basecamp files doc show --help type=bool
+FLAG basecamp files doc show --hints type=bool
+FLAG basecamp files doc show --ids-only type=bool
+FLAG basecamp files doc show --in type=string
+FLAG basecamp files doc show --jq type=string
+FLAG basecamp files doc show --json type=bool
+FLAG basecamp files doc show --markdown type=bool
+FLAG basecamp files doc show --md type=bool
+FLAG basecamp files doc show --no-comments type=bool
+FLAG basecamp files doc show --no-hints type=bool
+FLAG basecamp files doc show --no-stats type=bool
+FLAG basecamp files doc show --profile type=string
+FLAG basecamp files doc show --project type=string
+FLAG basecamp files doc show --quiet type=bool
+FLAG basecamp files doc show --stats type=bool
+FLAG basecamp files doc show --styled type=bool
+FLAG basecamp files doc show --todolist type=string
+FLAG basecamp files doc show --type type=string
+FLAG basecamp files doc show --vault type=string
+FLAG basecamp files doc show --verbose type=count
+FLAG basecamp files doc update --account type=string
+FLAG basecamp files doc update --agent type=bool
+FLAG basecamp files doc update --cache-dir type=string
+FLAG basecamp files doc update --content type=string
+FLAG basecamp files doc update --content-version type=string
+FLAG basecamp files doc update --count type=bool
+FLAG basecamp files doc update --folder type=string
+FLAG basecamp files doc update --format type=string
+FLAG basecamp files doc update --help type=bool
+FLAG basecamp files doc update --hints type=bool
+FLAG basecamp files doc update --ids-only type=bool
+FLAG basecamp files doc update --in type=string
+FLAG basecamp files doc update --jq type=string
+FLAG basecamp files doc update --json type=bool
+FLAG basecamp files doc update --markdown type=bool
+FLAG basecamp files doc update --md type=bool
+FLAG basecamp files doc update --no-hints type=bool
+FLAG basecamp files doc update --no-stats type=bool
+FLAG basecamp files doc update --overwrite type=bool
+FLAG basecamp files doc update --profile type=string
+FLAG basecamp files doc update --project type=string
+FLAG basecamp files doc update --quiet type=bool
+FLAG basecamp files doc update --stats type=bool
+FLAG basecamp files doc update --styled type=bool
+FLAG basecamp files doc update --title type=string
+FLAG basecamp files doc update --todolist type=string
+FLAG basecamp files doc update --vault type=string
+FLAG basecamp files doc update --verbose type=count
 FLAG basecamp files document --account type=string
 FLAG basecamp files document --agent type=bool
 FLAG basecamp files document --all type=bool
@@ -10241,6 +10891,62 @@ FLAG basecamp files document list --styled type=bool
 FLAG basecamp files document list --todolist type=string
 FLAG basecamp files document list --vault type=string
 FLAG basecamp files document list --verbose type=count
+FLAG basecamp files document show --account type=string
+FLAG basecamp files document show --agent type=bool
+FLAG basecamp files document show --all-comments type=bool
+FLAG basecamp files document show --cache-dir type=string
+FLAG basecamp files document show --comments type=bool
+FLAG basecamp files document show --count type=bool
+FLAG basecamp files document show --download-attachments type=string
+FLAG basecamp files document show --folder type=string
+FLAG basecamp files document show --help type=bool
+FLAG basecamp files document show --hints type=bool
+FLAG basecamp files document show --ids-only type=bool
+FLAG basecamp files document show --in type=string
+FLAG basecamp files document show --jq type=string
+FLAG basecamp files document show --json type=bool
+FLAG basecamp files document show --markdown type=bool
+FLAG basecamp files document show --md type=bool
+FLAG basecamp files document show --no-comments type=bool
+FLAG basecamp files document show --no-hints type=bool
+FLAG basecamp files document show --no-stats type=bool
+FLAG basecamp files document show --profile type=string
+FLAG basecamp files document show --project type=string
+FLAG basecamp files document show --quiet type=bool
+FLAG basecamp files document show --stats type=bool
+FLAG basecamp files document show --styled type=bool
+FLAG basecamp files document show --todolist type=string
+FLAG basecamp files document show --type type=string
+FLAG basecamp files document show --vault type=string
+FLAG basecamp files document show --verbose type=count
+FLAG basecamp files document update --account type=string
+FLAG basecamp files document update --agent type=bool
+FLAG basecamp files document update --cache-dir type=string
+FLAG basecamp files document update --content type=string
+FLAG basecamp files document update --content-version type=string
+FLAG basecamp files document update --count type=bool
+FLAG basecamp files document update --folder type=string
+FLAG basecamp files document update --format type=string
+FLAG basecamp files document update --help type=bool
+FLAG basecamp files document update --hints type=bool
+FLAG basecamp files document update --ids-only type=bool
+FLAG basecamp files document update --in type=string
+FLAG basecamp files document update --jq type=string
+FLAG basecamp files document update --json type=bool
+FLAG basecamp files document update --markdown type=bool
+FLAG basecamp files document update --md type=bool
+FLAG basecamp files document update --no-hints type=bool
+FLAG basecamp files document update --no-stats type=bool
+FLAG basecamp files document update --overwrite type=bool
+FLAG basecamp files document update --profile type=string
+FLAG basecamp files document update --project type=string
+FLAG basecamp files document update --quiet type=bool
+FLAG basecamp files document update --stats type=bool
+FLAG basecamp files document update --styled type=bool
+FLAG basecamp files document update --title type=string
+FLAG basecamp files document update --todolist type=string
+FLAG basecamp files document update --vault type=string
+FLAG basecamp files document update --verbose type=count
 FLAG basecamp files documents --account type=string
 FLAG basecamp files documents --agent type=bool
 FLAG basecamp files documents --all type=bool
@@ -10322,6 +11028,62 @@ FLAG basecamp files documents list --styled type=bool
 FLAG basecamp files documents list --todolist type=string
 FLAG basecamp files documents list --vault type=string
 FLAG basecamp files documents list --verbose type=count
+FLAG basecamp files documents show --account type=string
+FLAG basecamp files documents show --agent type=bool
+FLAG basecamp files documents show --all-comments type=bool
+FLAG basecamp files documents show --cache-dir type=string
+FLAG basecamp files documents show --comments type=bool
+FLAG basecamp files documents show --count type=bool
+FLAG basecamp files documents show --download-attachments type=string
+FLAG basecamp files documents show --folder type=string
+FLAG basecamp files documents show --help type=bool
+FLAG basecamp files documents show --hints type=bool
+FLAG basecamp files documents show --ids-only type=bool
+FLAG basecamp files documents show --in type=string
+FLAG basecamp files documents show --jq type=string
+FLAG basecamp files documents show --json type=bool
+FLAG basecamp files documents show --markdown type=bool
+FLAG basecamp files documents show --md type=bool
+FLAG basecamp files documents show --no-comments type=bool
+FLAG basecamp files documents show --no-hints type=bool
+FLAG basecamp files documents show --no-stats type=bool
+FLAG basecamp files documents show --profile type=string
+FLAG basecamp files documents show --project type=string
+FLAG basecamp files documents show --quiet type=bool
+FLAG basecamp files documents show --stats type=bool
+FLAG basecamp files documents show --styled type=bool
+FLAG basecamp files documents show --todolist type=string
+FLAG basecamp files documents show --type type=string
+FLAG basecamp files documents show --vault type=string
+FLAG basecamp files documents show --verbose type=count
+FLAG basecamp files documents update --account type=string
+FLAG basecamp files documents update --agent type=bool
+FLAG basecamp files documents update --cache-dir type=string
+FLAG basecamp files documents update --content type=string
+FLAG basecamp files documents update --content-version type=string
+FLAG basecamp files documents update --count type=bool
+FLAG basecamp files documents update --folder type=string
+FLAG basecamp files documents update --format type=string
+FLAG basecamp files documents update --help type=bool
+FLAG basecamp files documents update --hints type=bool
+FLAG basecamp files documents update --ids-only type=bool
+FLAG basecamp files documents update --in type=string
+FLAG basecamp files documents update --jq type=string
+FLAG basecamp files documents update --json type=bool
+FLAG basecamp files documents update --markdown type=bool
+FLAG basecamp files documents update --md type=bool
+FLAG basecamp files documents update --no-hints type=bool
+FLAG basecamp files documents update --no-stats type=bool
+FLAG basecamp files documents update --overwrite type=bool
+FLAG basecamp files documents update --profile type=string
+FLAG basecamp files documents update --project type=string
+FLAG basecamp files documents update --quiet type=bool
+FLAG basecamp files documents update --stats type=bool
+FLAG basecamp files documents update --styled type=bool
+FLAG basecamp files documents update --title type=string
+FLAG basecamp files documents update --todolist type=string
+FLAG basecamp files documents update --vault type=string
+FLAG basecamp files documents update --verbose type=count
 FLAG basecamp files download --account type=string
 FLAG basecamp files download --agent type=bool
 FLAG basecamp files download --cache-dir type=string
@@ -10768,6 +11530,7 @@ FLAG basecamp files update --account type=string
 FLAG basecamp files update --agent type=bool
 FLAG basecamp files update --cache-dir type=string
 FLAG basecamp files update --content type=string
+FLAG basecamp files update --content-version type=string
 FLAG basecamp files update --count type=bool
 FLAG basecamp files update --folder type=string
 FLAG basecamp files update --format type=string
@@ -10781,6 +11544,7 @@ FLAG basecamp files update --markdown type=bool
 FLAG basecamp files update --md type=bool
 FLAG basecamp files update --no-hints type=bool
 FLAG basecamp files update --no-stats type=bool
+FLAG basecamp files update --overwrite type=bool
 FLAG basecamp files update --profile type=string
 FLAG basecamp files update --project type=string
 FLAG basecamp files update --quiet type=bool
@@ -11401,6 +12165,62 @@ FLAG basecamp folders doc list --styled type=bool
 FLAG basecamp folders doc list --todolist type=string
 FLAG basecamp folders doc list --vault type=string
 FLAG basecamp folders doc list --verbose type=count
+FLAG basecamp folders doc show --account type=string
+FLAG basecamp folders doc show --agent type=bool
+FLAG basecamp folders doc show --all-comments type=bool
+FLAG basecamp folders doc show --cache-dir type=string
+FLAG basecamp folders doc show --comments type=bool
+FLAG basecamp folders doc show --count type=bool
+FLAG basecamp folders doc show --download-attachments type=string
+FLAG basecamp folders doc show --folder type=string
+FLAG basecamp folders doc show --help type=bool
+FLAG basecamp folders doc show --hints type=bool
+FLAG basecamp folders doc show --ids-only type=bool
+FLAG basecamp folders doc show --in type=string
+FLAG basecamp folders doc show --jq type=string
+FLAG basecamp folders doc show --json type=bool
+FLAG basecamp folders doc show --markdown type=bool
+FLAG basecamp folders doc show --md type=bool
+FLAG basecamp folders doc show --no-comments type=bool
+FLAG basecamp folders doc show --no-hints type=bool
+FLAG basecamp folders doc show --no-stats type=bool
+FLAG basecamp folders doc show --profile type=string
+FLAG basecamp folders doc show --project type=string
+FLAG basecamp folders doc show --quiet type=bool
+FLAG basecamp folders doc show --stats type=bool
+FLAG basecamp folders doc show --styled type=bool
+FLAG basecamp folders doc show --todolist type=string
+FLAG basecamp folders doc show --type type=string
+FLAG basecamp folders doc show --vault type=string
+FLAG basecamp folders doc show --verbose type=count
+FLAG basecamp folders doc update --account type=string
+FLAG basecamp folders doc update --agent type=bool
+FLAG basecamp folders doc update --cache-dir type=string
+FLAG basecamp folders doc update --content type=string
+FLAG basecamp folders doc update --content-version type=string
+FLAG basecamp folders doc update --count type=bool
+FLAG basecamp folders doc update --folder type=string
+FLAG basecamp folders doc update --format type=string
+FLAG basecamp folders doc update --help type=bool
+FLAG basecamp folders doc update --hints type=bool
+FLAG basecamp folders doc update --ids-only type=bool
+FLAG basecamp folders doc update --in type=string
+FLAG basecamp folders doc update --jq type=string
+FLAG basecamp folders doc update --json type=bool
+FLAG basecamp folders doc update --markdown type=bool
+FLAG basecamp folders doc update --md type=bool
+FLAG basecamp folders doc update --no-hints type=bool
+FLAG basecamp folders doc update --no-stats type=bool
+FLAG basecamp folders doc update --overwrite type=bool
+FLAG basecamp folders doc update --profile type=string
+FLAG basecamp folders doc update --project type=string
+FLAG basecamp folders doc update --quiet type=bool
+FLAG basecamp folders doc update --stats type=bool
+FLAG basecamp folders doc update --styled type=bool
+FLAG basecamp folders doc update --title type=string
+FLAG basecamp folders doc update --todolist type=string
+FLAG basecamp folders doc update --vault type=string
+FLAG basecamp folders doc update --verbose type=count
 FLAG basecamp folders document --account type=string
 FLAG basecamp folders document --agent type=bool
 FLAG basecamp folders document --all type=bool
@@ -11482,6 +12302,62 @@ FLAG basecamp folders document list --styled type=bool
 FLAG basecamp folders document list --todolist type=string
 FLAG basecamp folders document list --vault type=string
 FLAG basecamp folders document list --verbose type=count
+FLAG basecamp folders document show --account type=string
+FLAG basecamp folders document show --agent type=bool
+FLAG basecamp folders document show --all-comments type=bool
+FLAG basecamp folders document show --cache-dir type=string
+FLAG basecamp folders document show --comments type=bool
+FLAG basecamp folders document show --count type=bool
+FLAG basecamp folders document show --download-attachments type=string
+FLAG basecamp folders document show --folder type=string
+FLAG basecamp folders document show --help type=bool
+FLAG basecamp folders document show --hints type=bool
+FLAG basecamp folders document show --ids-only type=bool
+FLAG basecamp folders document show --in type=string
+FLAG basecamp folders document show --jq type=string
+FLAG basecamp folders document show --json type=bool
+FLAG basecamp folders document show --markdown type=bool
+FLAG basecamp folders document show --md type=bool
+FLAG basecamp folders document show --no-comments type=bool
+FLAG basecamp folders document show --no-hints type=bool
+FLAG basecamp folders document show --no-stats type=bool
+FLAG basecamp folders document show --profile type=string
+FLAG basecamp folders document show --project type=string
+FLAG basecamp folders document show --quiet type=bool
+FLAG basecamp folders document show --stats type=bool
+FLAG basecamp folders document show --styled type=bool
+FLAG basecamp folders document show --todolist type=string
+FLAG basecamp folders document show --type type=string
+FLAG basecamp folders document show --vault type=string
+FLAG basecamp folders document show --verbose type=count
+FLAG basecamp folders document update --account type=string
+FLAG basecamp folders document update --agent type=bool
+FLAG basecamp folders document update --cache-dir type=string
+FLAG basecamp folders document update --content type=string
+FLAG basecamp folders document update --content-version type=string
+FLAG basecamp folders document update --count type=bool
+FLAG basecamp folders document update --folder type=string
+FLAG basecamp folders document update --format type=string
+FLAG basecamp folders document update --help type=bool
+FLAG basecamp folders document update --hints type=bool
+FLAG basecamp folders document update --ids-only type=bool
+FLAG basecamp folders document update --in type=string
+FLAG basecamp folders document update --jq type=string
+FLAG basecamp folders document update --json type=bool
+FLAG basecamp folders document update --markdown type=bool
+FLAG basecamp folders document update --md type=bool
+FLAG basecamp folders document update --no-hints type=bool
+FLAG basecamp folders document update --no-stats type=bool
+FLAG basecamp folders document update --overwrite type=bool
+FLAG basecamp folders document update --profile type=string
+FLAG basecamp folders document update --project type=string
+FLAG basecamp folders document update --quiet type=bool
+FLAG basecamp folders document update --stats type=bool
+FLAG basecamp folders document update --styled type=bool
+FLAG basecamp folders document update --title type=string
+FLAG basecamp folders document update --todolist type=string
+FLAG basecamp folders document update --vault type=string
+FLAG basecamp folders document update --verbose type=count
 FLAG basecamp folders documents --account type=string
 FLAG basecamp folders documents --agent type=bool
 FLAG basecamp folders documents --all type=bool
@@ -11563,6 +12439,62 @@ FLAG basecamp folders documents list --styled type=bool
 FLAG basecamp folders documents list --todolist type=string
 FLAG basecamp folders documents list --vault type=string
 FLAG basecamp folders documents list --verbose type=count
+FLAG basecamp folders documents show --account type=string
+FLAG basecamp folders documents show --agent type=bool
+FLAG basecamp folders documents show --all-comments type=bool
+FLAG basecamp folders documents show --cache-dir type=string
+FLAG basecamp folders documents show --comments type=bool
+FLAG basecamp folders documents show --count type=bool
+FLAG basecamp folders documents show --download-attachments type=string
+FLAG basecamp folders documents show --folder type=string
+FLAG basecamp folders documents show --help type=bool
+FLAG basecamp folders documents show --hints type=bool
+FLAG basecamp folders documents show --ids-only type=bool
+FLAG basecamp folders documents show --in type=string
+FLAG basecamp folders documents show --jq type=string
+FLAG basecamp folders documents show --json type=bool
+FLAG basecamp folders documents show --markdown type=bool
+FLAG basecamp folders documents show --md type=bool
+FLAG basecamp folders documents show --no-comments type=bool
+FLAG basecamp folders documents show --no-hints type=bool
+FLAG basecamp folders documents show --no-stats type=bool
+FLAG basecamp folders documents show --profile type=string
+FLAG basecamp folders documents show --project type=string
+FLAG basecamp folders documents show --quiet type=bool
+FLAG basecamp folders documents show --stats type=bool
+FLAG basecamp folders documents show --styled type=bool
+FLAG basecamp folders documents show --todolist type=string
+FLAG basecamp folders documents show --type type=string
+FLAG basecamp folders documents show --vault type=string
+FLAG basecamp folders documents show --verbose type=count
+FLAG basecamp folders documents update --account type=string
+FLAG basecamp folders documents update --agent type=bool
+FLAG basecamp folders documents update --cache-dir type=string
+FLAG basecamp folders documents update --content type=string
+FLAG basecamp folders documents update --content-version type=string
+FLAG basecamp folders documents update --count type=bool
+FLAG basecamp folders documents update --folder type=string
+FLAG basecamp folders documents update --format type=string
+FLAG basecamp folders documents update --help type=bool
+FLAG basecamp folders documents update --hints type=bool
+FLAG basecamp folders documents update --ids-only type=bool
+FLAG basecamp folders documents update --in type=string
+FLAG basecamp folders documents update --jq type=string
+FLAG basecamp folders documents update --json type=bool
+FLAG basecamp folders documents update --markdown type=bool
+FLAG basecamp folders documents update --md type=bool
+FLAG basecamp folders documents update --no-hints type=bool
+FLAG basecamp folders documents update --no-stats type=bool
+FLAG basecamp folders documents update --overwrite type=bool
+FLAG basecamp folders documents update --profile type=string
+FLAG basecamp folders documents update --project type=string
+FLAG basecamp folders documents update --quiet type=bool
+FLAG basecamp folders documents update --stats type=bool
+FLAG basecamp folders documents update --styled type=bool
+FLAG basecamp folders documents update --title type=string
+FLAG basecamp folders documents update --todolist type=string
+FLAG basecamp folders documents update --vault type=string
+FLAG basecamp folders documents update --verbose type=count
 FLAG basecamp folders download --account type=string
 FLAG basecamp folders download --agent type=bool
 FLAG basecamp folders download --cache-dir type=string
@@ -12009,6 +12941,7 @@ FLAG basecamp folders update --account type=string
 FLAG basecamp folders update --agent type=bool
 FLAG basecamp folders update --cache-dir type=string
 FLAG basecamp folders update --content type=string
+FLAG basecamp folders update --content-version type=string
 FLAG basecamp folders update --count type=bool
 FLAG basecamp folders update --folder type=string
 FLAG basecamp folders update --format type=string
@@ -12022,6 +12955,7 @@ FLAG basecamp folders update --markdown type=bool
 FLAG basecamp folders update --md type=bool
 FLAG basecamp folders update --no-hints type=bool
 FLAG basecamp folders update --no-stats type=bool
+FLAG basecamp folders update --overwrite type=bool
 FLAG basecamp folders update --profile type=string
 FLAG basecamp folders update --project type=string
 FLAG basecamp folders update --quiet type=bool
@@ -13545,6 +14479,7 @@ FLAG basecamp messages update --agent type=bool
 FLAG basecamp messages update --body type=string
 FLAG basecamp messages update --cache-dir type=string
 FLAG basecamp messages update --category type=string
+FLAG basecamp messages update --content-version type=string
 FLAG basecamp messages update --count type=bool
 FLAG basecamp messages update --format type=string
 FLAG basecamp messages update --help type=bool
@@ -13559,6 +14494,7 @@ FLAG basecamp messages update --message-board type=string
 FLAG basecamp messages update --no-category type=bool
 FLAG basecamp messages update --no-hints type=bool
 FLAG basecamp messages update --no-stats type=bool
+FLAG basecamp messages update --overwrite type=bool
 FLAG basecamp messages update --profile type=string
 FLAG basecamp messages update --project type=string
 FLAG basecamp messages update --quiet type=bool
@@ -14011,6 +14947,7 @@ FLAG basecamp msgs update --agent type=bool
 FLAG basecamp msgs update --body type=string
 FLAG basecamp msgs update --cache-dir type=string
 FLAG basecamp msgs update --category type=string
+FLAG basecamp msgs update --content-version type=string
 FLAG basecamp msgs update --count type=bool
 FLAG basecamp msgs update --format type=string
 FLAG basecamp msgs update --help type=bool
@@ -14025,6 +14962,7 @@ FLAG basecamp msgs update --message-board type=string
 FLAG basecamp msgs update --no-category type=bool
 FLAG basecamp msgs update --no-hints type=bool
 FLAG basecamp msgs update --no-stats type=bool
+FLAG basecamp msgs update --overwrite type=bool
 FLAG basecamp msgs update --profile type=string
 FLAG basecamp msgs update --project type=string
 FLAG basecamp msgs update --quiet type=bool
@@ -17319,6 +18257,7 @@ FLAG basecamp timeline --agent type=bool
 FLAG basecamp timeline --all type=bool
 FLAG basecamp timeline --cache-dir type=string
 FLAG basecamp timeline --count type=bool
+FLAG basecamp timeline --date type=string
 FLAG basecamp timeline --help type=bool
 FLAG basecamp timeline --hints type=bool
 FLAG basecamp timeline --ids-only type=bool
@@ -17335,9 +18274,11 @@ FLAG basecamp timeline --person type=string
 FLAG basecamp timeline --profile type=string
 FLAG basecamp timeline --project type=string
 FLAG basecamp timeline --quiet type=bool
+FLAG basecamp timeline --since type=string
 FLAG basecamp timeline --stats type=bool
 FLAG basecamp timeline --styled type=bool
 FLAG basecamp timeline --todolist type=string
+FLAG basecamp timeline --until type=string
 FLAG basecamp timeline --verbose type=count
 FLAG basecamp timesheet --account type=string
 FLAG basecamp timesheet --agent type=bool
@@ -20373,6 +21314,62 @@ FLAG basecamp vault doc list --styled type=bool
 FLAG basecamp vault doc list --todolist type=string
 FLAG basecamp vault doc list --vault type=string
 FLAG basecamp vault doc list --verbose type=count
+FLAG basecamp vault doc show --account type=string
+FLAG basecamp vault doc show --agent type=bool
+FLAG basecamp vault doc show --all-comments type=bool
+FLAG basecamp vault doc show --cache-dir type=string
+FLAG basecamp vault doc show --comments type=bool
+FLAG basecamp vault doc show --count type=bool
+FLAG basecamp vault doc show --download-attachments type=string
+FLAG basecamp vault doc show --folder type=string
+FLAG basecamp vault doc show --help type=bool
+FLAG basecamp vault doc show --hints type=bool
+FLAG basecamp vault doc show --ids-only type=bool
+FLAG basecamp vault doc show --in type=string
+FLAG basecamp vault doc show --jq type=string
+FLAG basecamp vault doc show --json type=bool
+FLAG basecamp vault doc show --markdown type=bool
+FLAG basecamp vault doc show --md type=bool
+FLAG basecamp vault doc show --no-comments type=bool
+FLAG basecamp vault doc show --no-hints type=bool
+FLAG basecamp vault doc show --no-stats type=bool
+FLAG basecamp vault doc show --profile type=string
+FLAG basecamp vault doc show --project type=string
+FLAG basecamp vault doc show --quiet type=bool
+FLAG basecamp vault doc show --stats type=bool
+FLAG basecamp vault doc show --styled type=bool
+FLAG basecamp vault doc show --todolist type=string
+FLAG basecamp vault doc show --type type=string
+FLAG basecamp vault doc show --vault type=string
+FLAG basecamp vault doc show --verbose type=count
+FLAG basecamp vault doc update --account type=string
+FLAG basecamp vault doc update --agent type=bool
+FLAG basecamp vault doc update --cache-dir type=string
+FLAG basecamp vault doc update --content type=string
+FLAG basecamp vault doc update --content-version type=string
+FLAG basecamp vault doc update --count type=bool
+FLAG basecamp vault doc update --folder type=string
+FLAG basecamp vault doc update --format type=string
+FLAG basecamp vault doc update --help type=bool
+FLAG basecamp vault doc update --hints type=bool
+FLAG basecamp vault doc update --ids-only type=bool
+FLAG basecamp vault doc update --in type=string
+FLAG basecamp vault doc update --jq type=string
+FLAG basecamp vault doc update --json type=bool
+FLAG basecamp vault doc update --markdown type=bool
+FLAG basecamp vault doc update --md type=bool
+FLAG basecamp vault doc update --no-hints type=bool
+FLAG basecamp vault doc update --no-stats type=bool
+FLAG basecamp vault doc update --overwrite type=bool
+FLAG basecamp vault doc update --profile type=string
+FLAG basecamp vault doc update --project type=string
+FLAG basecamp vault doc update --quiet type=bool
+FLAG basecamp vault doc update --stats type=bool
+FLAG basecamp vault doc update --styled type=bool
+FLAG basecamp vault doc update --title type=string
+FLAG basecamp vault doc update --todolist type=string
+FLAG basecamp vault doc update --vault type=string
+FLAG basecamp vault doc update --verbose type=count
 FLAG basecamp vault document --account type=string
 FLAG basecamp vault document --agent type=bool
 FLAG basecamp vault document --all type=bool
@@ -20454,6 +21451,62 @@ FLAG basecamp vault document list --styled type=bool
 FLAG basecamp vault document list --todolist type=string
 FLAG basecamp vault document list --vault type=string
 FLAG basecamp vault document list --verbose type=count
+FLAG basecamp vault document show --account type=string
+FLAG basecamp vault document show --agent type=bool
+FLAG basecamp vault document show --all-comments type=bool
+FLAG basecamp vault document show --cache-dir type=string
+FLAG basecamp vault document show --comments type=bool
+FLAG basecamp vault document show --count type=bool
+FLAG basecamp vault document show --download-attachments type=string
+FLAG basecamp vault document show --folder type=string
+FLAG basecamp vault document show --help type=bool
+FLAG basecamp vault document show --hints type=bool
+FLAG basecamp vault document show --ids-only type=bool
+FLAG basecamp vault document show --in type=string
+FLAG basecamp vault document show --jq type=string
+FLAG basecamp vault document show --json type=bool
+FLAG basecamp vault document show --markdown type=bool
+FLAG basecamp vault document show --md type=bool
+FLAG basecamp vault document show --no-comments type=bool
+FLAG basecamp vault document show --no-hints type=bool
+FLAG basecamp vault document show --no-stats type=bool
+FLAG basecamp vault document show --profile type=string
+FLAG basecamp vault document show --project type=string
+FLAG basecamp vault document show --quiet type=bool
+FLAG basecamp vault document show --stats type=bool
+FLAG basecamp vault document show --styled type=bool
+FLAG basecamp vault document show --todolist type=string
+FLAG basecamp vault document show --type type=string
+FLAG basecamp vault document show --vault type=string
+FLAG basecamp vault document show --verbose type=count
+FLAG basecamp vault document update --account type=string
+FLAG basecamp vault document update --agent type=bool
+FLAG basecamp vault document update --cache-dir type=string
+FLAG basecamp vault document update --content type=string
+FLAG basecamp vault document update --content-version type=string
+FLAG basecamp vault document update --count type=bool
+FLAG basecamp vault document update --folder type=string
+FLAG basecamp vault document update --format type=string
+FLAG basecamp vault document update --help type=bool
+FLAG basecamp vault document update --hints type=bool
+FLAG basecamp vault document update --ids-only type=bool
+FLAG basecamp vault document update --in type=string
+FLAG basecamp vault document update --jq type=string
+FLAG basecamp vault document update --json type=bool
+FLAG basecamp vault document update --markdown type=bool
+FLAG basecamp vault document update --md type=bool
+FLAG basecamp vault document update --no-hints type=bool
+FLAG basecamp vault document update --no-stats type=bool
+FLAG basecamp vault document update --overwrite type=bool
+FLAG basecamp vault document update --profile type=string
+FLAG basecamp vault document update --project type=string
+FLAG basecamp vault document update --quiet type=bool
+FLAG basecamp vault document update --stats type=bool
+FLAG basecamp vault document update --styled type=bool
+FLAG basecamp vault document update --title type=string
+FLAG basecamp vault document update --todolist type=string
+FLAG basecamp vault document update --vault type=string
+FLAG basecamp vault document update --verbose type=count
 FLAG basecamp vault documents --account type=string
 FLAG basecamp vault documents --agent type=bool
 FLAG basecamp vault documents --all type=bool
@@ -20535,6 +21588,62 @@ FLAG basecamp vault documents list --styled type=bool
 FLAG basecamp vault documents list --todolist type=string
 FLAG basecamp vault documents list --vault type=string
 FLAG basecamp vault documents list --verbose type=count
+FLAG basecamp vault documents show --account type=string
+FLAG basecamp vault documents show --agent type=bool
+FLAG basecamp vault documents show --all-comments type=bool
+FLAG basecamp vault documents show --cache-dir type=string
+FLAG basecamp vault documents show --comments type=bool
+FLAG basecamp vault documents show --count type=bool
+FLAG basecamp vault documents show --download-attachments type=string
+FLAG basecamp vault documents show --folder type=string
+FLAG basecamp vault documents show --help type=bool
+FLAG basecamp vault documents show --hints type=bool
+FLAG basecamp vault documents show --ids-only type=bool
+FLAG basecamp vault documents show --in type=string
+FLAG basecamp vault documents show --jq type=string
+FLAG basecamp vault documents show --json type=bool
+FLAG basecamp vault documents show --markdown type=bool
+FLAG basecamp vault documents show --md type=bool
+FLAG basecamp vault documents show --no-comments type=bool
+FLAG basecamp vault documents show --no-hints type=bool
+FLAG basecamp vault documents show --no-stats type=bool
+FLAG basecamp vault documents show --profile type=string
+FLAG basecamp vault documents show --project type=string
+FLAG basecamp vault documents show --quiet type=bool
+FLAG basecamp vault documents show --stats type=bool
+FLAG basecamp vault documents show --styled type=bool
+FLAG basecamp vault documents show --todolist type=string
+FLAG basecamp vault documents show --type type=string
+FLAG basecamp vault documents show --vault type=string
+FLAG basecamp vault documents show --verbose type=count
+FLAG basecamp vault documents update --account type=string
+FLAG basecamp vault documents update --agent type=bool
+FLAG basecamp vault documents update --cache-dir type=string
+FLAG basecamp vault documents update --content type=string
+FLAG basecamp vault documents update --content-version type=string
+FLAG basecamp vault documents update --count type=bool
+FLAG basecamp vault documents update --folder type=string
+FLAG basecamp vault documents update --format type=string
+FLAG basecamp vault documents update --help type=bool
+FLAG basecamp vault documents update --hints type=bool
+FLAG basecamp vault documents update --ids-only type=bool
+FLAG basecamp vault documents update --in type=string
+FLAG basecamp vault documents update --jq type=string
+FLAG basecamp vault documents update --json type=bool
+FLAG basecamp vault documents update --markdown type=bool
+FLAG basecamp vault documents update --md type=bool
+FLAG basecamp vault documents update --no-hints type=bool
+FLAG basecamp vault documents update --no-stats type=bool
+FLAG basecamp vault documents update --overwrite type=bool
+FLAG basecamp vault documents update --profile type=string
+FLAG basecamp vault documents update --project type=string
+FLAG basecamp vault documents update --quiet type=bool
+FLAG basecamp vault documents update --stats type=bool
+FLAG basecamp vault documents update --styled type=bool
+FLAG basecamp vault documents update --title type=string
+FLAG basecamp vault documents update --todolist type=string
+FLAG basecamp vault documents update --vault type=string
+FLAG basecamp vault documents update --verbose type=count
 FLAG basecamp vault download --account type=string
 FLAG basecamp vault download --agent type=bool
 FLAG basecamp vault download --cache-dir type=string
@@ -20981,6 +22090,7 @@ FLAG basecamp vault update --account type=string
 FLAG basecamp vault update --agent type=bool
 FLAG basecamp vault update --cache-dir type=string
 FLAG basecamp vault update --content type=string
+FLAG basecamp vault update --content-version type=string
 FLAG basecamp vault update --count type=bool
 FLAG basecamp vault update --folder type=string
 FLAG basecamp vault update --format type=string
@@ -20994,6 +22104,7 @@ FLAG basecamp vault update --markdown type=bool
 FLAG basecamp vault update --md type=bool
 FLAG basecamp vault update --no-hints type=bool
 FLAG basecamp vault update --no-stats type=bool
+FLAG basecamp vault update --overwrite type=bool
 FLAG basecamp vault update --profile type=string
 FLAG basecamp vault update --project type=string
 FLAG basecamp vault update --quiet type=bool
@@ -21572,6 +22683,62 @@ FLAG basecamp vaults doc list --styled type=bool
 FLAG basecamp vaults doc list --todolist type=string
 FLAG basecamp vaults doc list --vault type=string
 FLAG basecamp vaults doc list --verbose type=count
+FLAG basecamp vaults doc show --account type=string
+FLAG basecamp vaults doc show --agent type=bool
+FLAG basecamp vaults doc show --all-comments type=bool
+FLAG basecamp vaults doc show --cache-dir type=string
+FLAG basecamp vaults doc show --comments type=bool
+FLAG basecamp vaults doc show --count type=bool
+FLAG basecamp vaults doc show --download-attachments type=string
+FLAG basecamp vaults doc show --folder type=string
+FLAG basecamp vaults doc show --help type=bool
+FLAG basecamp vaults doc show --hints type=bool
+FLAG basecamp vaults doc show --ids-only type=bool
+FLAG basecamp vaults doc show --in type=string
+FLAG basecamp vaults doc show --jq type=string
+FLAG basecamp vaults doc show --json type=bool
+FLAG basecamp vaults doc show --markdown type=bool
+FLAG basecamp vaults doc show --md type=bool
+FLAG basecamp vaults doc show --no-comments type=bool
+FLAG basecamp vaults doc show --no-hints type=bool
+FLAG basecamp vaults doc show --no-stats type=bool
+FLAG basecamp vaults doc show --profile type=string
+FLAG basecamp vaults doc show --project type=string
+FLAG basecamp vaults doc show --quiet type=bool
+FLAG basecamp vaults doc show --stats type=bool
+FLAG basecamp vaults doc show --styled type=bool
+FLAG basecamp vaults doc show --todolist type=string
+FLAG basecamp vaults doc show --type type=string
+FLAG basecamp vaults doc show --vault type=string
+FLAG basecamp vaults doc show --verbose type=count
+FLAG basecamp vaults doc update --account type=string
+FLAG basecamp vaults doc update --agent type=bool
+FLAG basecamp vaults doc update --cache-dir type=string
+FLAG basecamp vaults doc update --content type=string
+FLAG basecamp vaults doc update --content-version type=string
+FLAG basecamp vaults doc update --count type=bool
+FLAG basecamp vaults doc update --folder type=string
+FLAG basecamp vaults doc update --format type=string
+FLAG basecamp vaults doc update --help type=bool
+FLAG basecamp vaults doc update --hints type=bool
+FLAG basecamp vaults doc update --ids-only type=bool
+FLAG basecamp vaults doc update --in type=string
+FLAG basecamp vaults doc update --jq type=string
+FLAG basecamp vaults doc update --json type=bool
+FLAG basecamp vaults doc update --markdown type=bool
+FLAG basecamp vaults doc update --md type=bool
+FLAG basecamp vaults doc update --no-hints type=bool
+FLAG basecamp vaults doc update --no-stats type=bool
+FLAG basecamp vaults doc update --overwrite type=bool
+FLAG basecamp vaults doc update --profile type=string
+FLAG basecamp vaults doc update --project type=string
+FLAG basecamp vaults doc update --quiet type=bool
+FLAG basecamp vaults doc update --stats type=bool
+FLAG basecamp vaults doc update --styled type=bool
+FLAG basecamp vaults doc update --title type=string
+FLAG basecamp vaults doc update --todolist type=string
+FLAG basecamp vaults doc update --vault type=string
+FLAG basecamp vaults doc update --verbose type=count
 FLAG basecamp vaults document --account type=string
 FLAG basecamp vaults document --agent type=bool
 FLAG basecamp vaults document --all type=bool
@@ -21653,6 +22820,62 @@ FLAG basecamp vaults document list --styled type=bool
 FLAG basecamp vaults document list --todolist type=string
 FLAG basecamp vaults document list --vault type=string
 FLAG basecamp vaults document list --verbose type=count
+FLAG basecamp vaults document show --account type=string
+FLAG basecamp vaults document show --agent type=bool
+FLAG basecamp vaults document show --all-comments type=bool
+FLAG basecamp vaults document show --cache-dir type=string
+FLAG basecamp vaults document show --comments type=bool
+FLAG basecamp vaults document show --count type=bool
+FLAG basecamp vaults document show --download-attachments type=string
+FLAG basecamp vaults document show --folder type=string
+FLAG basecamp vaults document show --help type=bool
+FLAG basecamp vaults document show --hints type=bool
+FLAG basecamp vaults document show --ids-only type=bool
+FLAG basecamp vaults document show --in type=string
+FLAG basecamp vaults document show --jq type=string
+FLAG basecamp vaults document show --json type=bool
+FLAG basecamp vaults document show --markdown type=bool
+FLAG basecamp vaults document show --md type=bool
+FLAG basecamp vaults document show --no-comments type=bool
+FLAG basecamp vaults document show --no-hints type=bool
+FLAG basecamp vaults document show --no-stats type=bool
+FLAG basecamp vaults document show --profile type=string
+FLAG basecamp vaults document show --project type=string
+FLAG basecamp vaults document show --quiet type=bool
+FLAG basecamp vaults document show --stats type=bool
+FLAG basecamp vaults document show --styled type=bool
+FLAG basecamp vaults document show --todolist type=string
+FLAG basecamp vaults document show --type type=string
+FLAG basecamp vaults document show --vault type=string
+FLAG basecamp vaults document show --verbose type=count
+FLAG basecamp vaults document update --account type=string
+FLAG basecamp vaults document update --agent type=bool
+FLAG basecamp vaults document update --cache-dir type=string
+FLAG basecamp vaults document update --content type=string
+FLAG basecamp vaults document update --content-version type=string
+FLAG basecamp vaults document update --count type=bool
+FLAG basecamp vaults document update --folder type=string
+FLAG basecamp vaults document update --format type=string
+FLAG basecamp vaults document update --help type=bool
+FLAG basecamp vaults document update --hints type=bool
+FLAG basecamp vaults document update --ids-only type=bool
+FLAG basecamp vaults document update --in type=string
+FLAG basecamp vaults document update --jq type=string
+FLAG basecamp vaults document update --json type=bool
+FLAG basecamp vaults document update --markdown type=bool
+FLAG basecamp vaults document update --md type=bool
+FLAG basecamp vaults document update --no-hints type=bool
+FLAG basecamp vaults document update --no-stats type=bool
+FLAG basecamp vaults document update --overwrite type=bool
+FLAG basecamp vaults document update --profile type=string
+FLAG basecamp vaults document update --project type=string
+FLAG basecamp vaults document update --quiet type=bool
+FLAG basecamp vaults document update --stats type=bool
+FLAG basecamp vaults document update --styled type=bool
+FLAG basecamp vaults document update --title type=string
+FLAG basecamp vaults document update --todolist type=string
+FLAG basecamp vaults document update --vault type=string
+FLAG basecamp vaults document update --verbose type=count
 FLAG basecamp vaults documents --account type=string
 FLAG basecamp vaults documents --agent type=bool
 FLAG basecamp vaults documents --all type=bool
@@ -21734,6 +22957,62 @@ FLAG basecamp vaults documents list --styled type=bool
 FLAG basecamp vaults documents list --todolist type=string
 FLAG basecamp vaults documents list --vault type=string
 FLAG basecamp vaults documents list --verbose type=count
+FLAG basecamp vaults documents show --account type=string
+FLAG basecamp vaults documents show --agent type=bool
+FLAG basecamp vaults documents show --all-comments type=bool
+FLAG basecamp vaults documents show --cache-dir type=string
+FLAG basecamp vaults documents show --comments type=bool
+FLAG basecamp vaults documents show --count type=bool
+FLAG basecamp vaults documents show --download-attachments type=string
+FLAG basecamp vaults documents show --folder type=string
+FLAG basecamp vaults documents show --help type=bool
+FLAG basecamp vaults documents show --hints type=bool
+FLAG basecamp vaults documents show --ids-only type=bool
+FLAG basecamp vaults documents show --in type=string
+FLAG basecamp vaults documents show --jq type=string
+FLAG basecamp vaults documents show --json type=bool
+FLAG basecamp vaults documents show --markdown type=bool
+FLAG basecamp vaults documents show --md type=bool
+FLAG basecamp vaults documents show --no-comments type=bool
+FLAG basecamp vaults documents show --no-hints type=bool
+FLAG basecamp vaults documents show --no-stats type=bool
+FLAG basecamp vaults documents show --profile type=string
+FLAG basecamp vaults documents show --project type=string
+FLAG basecamp vaults documents show --quiet type=bool
+FLAG basecamp vaults documents show --stats type=bool
+FLAG basecamp vaults documents show --styled type=bool
+FLAG basecamp vaults documents show --todolist type=string
+FLAG basecamp vaults documents show --type type=string
+FLAG basecamp vaults documents show --vault type=string
+FLAG basecamp vaults documents show --verbose type=count
+FLAG basecamp vaults documents update --account type=string
+FLAG basecamp vaults documents update --agent type=bool
+FLAG basecamp vaults documents update --cache-dir type=string
+FLAG basecamp vaults documents update --content type=string
+FLAG basecamp vaults documents update --content-version type=string
+FLAG basecamp vaults documents update --count type=bool
+FLAG basecamp vaults documents update --folder type=string
+FLAG basecamp vaults documents update --format type=string
+FLAG basecamp vaults documents update --help type=bool
+FLAG basecamp vaults documents update --hints type=bool
+FLAG basecamp vaults documents update --ids-only type=bool
+FLAG basecamp vaults documents update --in type=string
+FLAG basecamp vaults documents update --jq type=string
+FLAG basecamp vaults documents update --json type=bool
+FLAG basecamp vaults documents update --markdown type=bool
+FLAG basecamp vaults documents update --md type=bool
+FLAG basecamp vaults documents update --no-hints type=bool
+FLAG basecamp vaults documents update --no-stats type=bool
+FLAG basecamp vaults documents update --overwrite type=bool
+FLAG basecamp vaults documents update --profile type=string
+FLAG basecamp vaults documents update --project type=string
+FLAG basecamp vaults documents update --quiet type=bool
+FLAG basecamp vaults documents update --stats type=bool
+FLAG basecamp vaults documents update --styled type=bool
+FLAG basecamp vaults documents update --title type=string
+FLAG basecamp vaults documents update --todolist type=string
+FLAG basecamp vaults documents update --vault type=string
+FLAG basecamp vaults documents update --verbose type=count
 FLAG basecamp vaults download --account type=string
 FLAG basecamp vaults download --agent type=bool
 FLAG basecamp vaults download --cache-dir type=string
@@ -22180,6 +23459,7 @@ FLAG basecamp vaults update --account type=string
 FLAG basecamp vaults update --agent type=bool
 FLAG basecamp vaults update --cache-dir type=string
 FLAG basecamp vaults update --content type=string
+FLAG basecamp vaults update --content-version type=string
 FLAG basecamp vaults update --count type=bool
 FLAG basecamp vaults update --folder type=string
 FLAG basecamp vaults update --format type=string
@@ -22193,6 +23473,7 @@ FLAG basecamp vaults update --markdown type=bool
 FLAG basecamp vaults update --md type=bool
 FLAG basecamp vaults update --no-hints type=bool
 FLAG basecamp vaults update --no-stats type=bool
+FLAG basecamp vaults update --overwrite type=bool
 FLAG basecamp vaults update --profile type=string
 FLAG basecamp vaults update --project type=string
 FLAG basecamp vaults update --quiet type=bool
@@ -23017,12 +24298,18 @@ SUB basecamp docs copy
 SUB basecamp docs doc
 SUB basecamp docs doc create
 SUB basecamp docs doc list
+SUB basecamp docs doc show
+SUB basecamp docs doc update
 SUB basecamp docs document
 SUB basecamp docs document create
 SUB basecamp docs document list
+SUB basecamp docs document show
+SUB basecamp docs document update
 SUB basecamp docs documents
 SUB basecamp docs documents create
 SUB basecamp docs documents list
+SUB basecamp docs documents show
+SUB basecamp docs documents update
 SUB basecamp docs download
 SUB basecamp docs folder
 SUB basecamp docs folder create
@@ -23064,12 +24351,18 @@ SUB basecamp documents copy
 SUB basecamp documents doc
 SUB basecamp documents doc create
 SUB basecamp documents doc list
+SUB basecamp documents doc show
+SUB basecamp documents doc update
 SUB basecamp documents document
 SUB basecamp documents document create
 SUB basecamp documents document list
+SUB basecamp documents document show
+SUB basecamp documents document update
 SUB basecamp documents documents
 SUB basecamp documents documents create
 SUB basecamp documents documents list
+SUB basecamp documents documents show
+SUB basecamp documents documents update
 SUB basecamp documents download
 SUB basecamp documents folder
 SUB basecamp documents folder create
@@ -23130,12 +24423,18 @@ SUB basecamp file copy
 SUB basecamp file doc
 SUB basecamp file doc create
 SUB basecamp file doc list
+SUB basecamp file doc show
+SUB basecamp file doc update
 SUB basecamp file document
 SUB basecamp file document create
 SUB basecamp file document list
+SUB basecamp file document show
+SUB basecamp file document update
 SUB basecamp file documents
 SUB basecamp file documents create
 SUB basecamp file documents list
+SUB basecamp file documents show
+SUB basecamp file documents update
 SUB basecamp file download
 SUB basecamp file folder
 SUB basecamp file folder create
@@ -23176,12 +24475,18 @@ SUB basecamp files copy
 SUB basecamp files doc
 SUB basecamp files doc create
 SUB basecamp files doc list
+SUB basecamp files doc show
+SUB basecamp files doc update
 SUB basecamp files document
 SUB basecamp files document create
 SUB basecamp files document list
+SUB basecamp files document show
+SUB basecamp files document update
 SUB basecamp files documents
 SUB basecamp files documents create
 SUB basecamp files documents list
+SUB basecamp files documents show
+SUB basecamp files documents update
 SUB basecamp files download
 SUB basecamp files folder
 SUB basecamp files folder create
@@ -23224,12 +24529,18 @@ SUB basecamp folders copy
 SUB basecamp folders doc
 SUB basecamp folders doc create
 SUB basecamp folders doc list
+SUB basecamp folders doc show
+SUB basecamp folders doc update
 SUB basecamp folders document
 SUB basecamp folders document create
 SUB basecamp folders document list
+SUB basecamp folders document show
+SUB basecamp folders document update
 SUB basecamp folders documents
 SUB basecamp folders documents create
 SUB basecamp folders documents list
+SUB basecamp folders documents show
+SUB basecamp folders documents update
 SUB basecamp folders download
 SUB basecamp folders folder
 SUB basecamp folders folder create
@@ -23606,12 +24917,18 @@ SUB basecamp vault copy
 SUB basecamp vault doc
 SUB basecamp vault doc create
 SUB basecamp vault doc list
+SUB basecamp vault doc show
+SUB basecamp vault doc update
 SUB basecamp vault document
 SUB basecamp vault document create
 SUB basecamp vault document list
+SUB basecamp vault document show
+SUB basecamp vault document update
 SUB basecamp vault documents
 SUB basecamp vault documents create
 SUB basecamp vault documents list
+SUB basecamp vault documents show
+SUB basecamp vault documents update
 SUB basecamp vault download
 SUB basecamp vault folder
 SUB basecamp vault folder create
@@ -23652,12 +24969,18 @@ SUB basecamp vaults copy
 SUB basecamp vaults doc
 SUB basecamp vaults doc create
 SUB basecamp vaults doc list
+SUB basecamp vaults doc show
+SUB basecamp vaults doc update
 SUB basecamp vaults document
 SUB basecamp vaults document create
 SUB basecamp vaults document list
+SUB basecamp vaults document show
+SUB basecamp vaults document update
 SUB basecamp vaults documents
 SUB basecamp vaults documents create
 SUB basecamp vaults documents list
+SUB basecamp vaults documents show
+SUB basecamp vaults documents update
 SUB basecamp vaults download
 SUB basecamp vaults folder
 SUB basecamp vaults folder create

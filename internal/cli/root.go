@@ -946,9 +946,12 @@ func transformCobraError(err error) error {
 // Flags register with default=false so we can detect explicit usage via Changed().
 // When no flag is passed, we check config, then fall back to version.IsDev().
 func resolvePreferences(cmd *cobra.Command, cfg *config.Config, flags *appctx.GlobalFlags) {
-	pf := cmd.PersistentFlags()
+	// Ask the root, whose flags these are: a subcommand's own persistent flags
+	// don't include them, and its full set can have another flag of the same
+	// name, as doctor does with --verbose.
+	given := cmd.Root().PersistentFlags()
 
-	if !pf.Changed("stats") && (!pf.Changed("no-stats") || !flags.NoStats) {
+	if !given.Changed("stats") && (!given.Changed("no-stats") || !flags.NoStats) {
 		if cfg.Stats != nil {
 			flags.Stats = *cfg.Stats
 		} else {
@@ -956,7 +959,7 @@ func resolvePreferences(cmd *cobra.Command, cfg *config.Config, flags *appctx.Gl
 		}
 	}
 
-	if !pf.Changed("hints") && (!pf.Changed("no-hints") || !flags.NoHints) {
+	if !given.Changed("hints") && (!given.Changed("no-hints") || !flags.NoHints) {
 		if cfg.Hints != nil {
 			flags.Hints = *cfg.Hints
 		} else {
@@ -964,7 +967,7 @@ func resolvePreferences(cmd *cobra.Command, cfg *config.Config, flags *appctx.Gl
 		}
 	}
 
-	if !pf.Changed("verbose") && cfg.Verbose != nil {
+	if !given.Changed("verbose") && cfg.Verbose != nil {
 		flags.Verbose = *cfg.Verbose
 	}
 }

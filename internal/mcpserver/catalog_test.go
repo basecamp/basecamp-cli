@@ -69,6 +69,15 @@ func TestCatalogExcludesUnservedOperations(t *testing.T) {
 		// Internal: for Basecamp's own apps, with no stability promise.
 		"GetNavigationAssignments": true,
 		"GetNavigationPings":       true,
+		"CreateDevice":             true,
+		"GetDevice":                true,
+		"UpdateDevice":             true,
+		"DeleteDevice":             true,
+		"CreateReply":              true,
+		// Paged by an opaque Link cursor the integer page can't carry.
+		"ListMyAssigningsByProject":  true,
+		"ListMyAssignmentsByProject": true,
+		"ListMyOverdueAssignings":    true,
 		// Replaced by the waiting recordings.move and recordings.copy.
 		"MoveRecording": true,
 		"CopyRecording": true,
@@ -84,7 +93,7 @@ func TestCatalogExcludesUnservedOperations(t *testing.T) {
 			assert.False(t, excluded[op.ID], "operation %q should be excluded from the vendored model", op.ID)
 		}
 	}
-	assert.Equal(t, 305, model, "served model operation count")
+	assert.Equal(t, 318, model, "served model operation count")
 	assert.Equal(t, 3, composite, "served composite operation count")
 }
 
@@ -225,7 +234,7 @@ func TestCatalogPaginatedActionsTakePage(t *testing.T) {
 			assert.Equal(t, 1, pages, "operation %q must declare exactly one page query parameter", op.ID)
 		}
 	}
-	assert.Equal(t, 65, link, "Link-style paginated operation count")
+	assert.Equal(t, 67, link, "Link-style paginated operation count")
 }
 
 // TestCatalogCursorPaginatedActionsTakeNoPage pins the other half. A
@@ -349,4 +358,28 @@ func TestCatalogRefusesAnUndecidedPaginationStyle(t *testing.T) {
 	require.Error(t, err, "an undecided style must stop the load")
 	assert.Contains(t, err.Error(), `"offset"`)
 	assert.Empty(t, cat.Domains[0].Operations[0].Params, "nothing may be synthesized for an undecided style")
+}
+
+// TestCatalogKeepsTheActivityFilterOffTheProgressReport pins a policy the
+// model sync applies. bc3 reads project_ids[] and people_ids[] on the
+// progress report, but a list naming no ID the caller can see clears the
+// caller's saved web activity filter. That makes a GET change state, which a
+// read-only server must not do, so neither list is served. The day is, and so
+// is filter, which bc3 applies to that request without saving it.
+func TestCatalogKeepsTheActivityFilterOffTheProgressReport(t *testing.T) {
+	cat := loadForTest(t)
+	var query []string
+	for _, d := range cat.Domains {
+		for _, op := range d.Operations {
+			if op.ID != "GetProgressReport" {
+				continue
+			}
+			for _, p := range op.Params {
+				if p.In == "query" {
+					query = append(query, p.Name)
+				}
+			}
+		}
+	}
+	assert.ElementsMatch(t, []string{"date", "filter", "page", "since", "until"}, query)
 }

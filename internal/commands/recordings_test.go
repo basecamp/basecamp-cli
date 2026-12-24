@@ -100,7 +100,7 @@ func TestRecordingsAssigneeWithProjectRedirects(t *testing.T) {
 	var e *output.Error
 	require.True(t, errors.As(err, &e), "expected *output.Error, got %T: %v", err, err)
 	assert.Contains(t, e.Message, "does not support --assignee")
-	assert.Contains(t, e.Hint, `basecamp todos --assignee "me" --in "myproject" --json`)
+	assert.Contains(t, e.Hint, `basecamp todos list --assignee "me" --in "myproject" --json`)
 }
 
 // TestRecordingsAssigneeNonMeRedirects tests that --assignee with a specific person preserves the name.
@@ -169,7 +169,7 @@ func TestRecordingsListAssigneeWithProjectRedirects(t *testing.T) {
 	var e *output.Error
 	require.True(t, errors.As(err, &e), "expected *output.Error, got %T: %v", err, err)
 	assert.Contains(t, e.Message, "does not support --assignee")
-	assert.Contains(t, e.Hint, `basecamp todos --assignee "me" --in "myproject" --json`)
+	assert.Contains(t, e.Hint, `basecamp todos list --assignee "me" --in "myproject" --json`)
 }
 
 // TestRecordingsWithoutAssigneeStillWorks tests that recordings works normally without --assignee.

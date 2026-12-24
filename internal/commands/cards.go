@@ -1122,7 +1122,7 @@ Use - as the body argument to read the body from stdin:
 			}
 			breadcrumbs = append(breadcrumbs, output.Breadcrumb{
 				Action:      "list",
-				Cmd:         fmt.Sprintf("basecamp cards --in %s", resolvedProjectID),
+				Cmd:         fmt.Sprintf("basecamp cards list --in %s", resolvedProjectID),
 				Description: "List cards",
 			})
 
@@ -1547,7 +1547,7 @@ Basecamp to finish the move and shows the card where it landed.`,
 			if cardTableIDVal != "" {
 				breadcrumbs = append(breadcrumbs, output.Breadcrumb{
 					Action:      "list",
-					Cmd:         fmt.Sprintf("basecamp cards --in %s --card-table %s --column \"%s\"", resolvedProjectID, cardTableIDVal, targetColumn),
+					Cmd:         fmt.Sprintf("basecamp cards list --in %s --card-table %s --column \"%s\"", resolvedProjectID, cardTableIDVal, targetColumn),
 					Description: "List cards in column",
 				})
 			}
@@ -2321,7 +2321,7 @@ func newCardsColumnsCmd(project, cardTable *string) *cobra.Command {
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "cards",
-						Cmd:         fmt.Sprintf("basecamp cards --in %s --card-table %s --column <id>", resolvedProjectID, cardTableID),
+						Cmd:         fmt.Sprintf("basecamp cards list --in %s --card-table %s --column <id>", resolvedProjectID, cardTableID),
 						Description: "List cards in column",
 					},
 					output.Breadcrumb{

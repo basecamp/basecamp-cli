@@ -969,6 +969,9 @@ func checkCacheHealth(app *appctx.App, verbose bool) Check {
 	info, err := os.Stat(cacheDir)
 	if err != nil {
 		if os.IsNotExist(err) {
+			if probeErr := probeCacheWritable(cacheDir); probeErr != nil {
+				return cacheNotWritable(check, cacheDir, probeErr)
+			}
 			check.Status = "pass"
 			check.Message = fmt.Sprintf("%s (will be created on first use)", cacheDir)
 			return check
@@ -983,6 +986,10 @@ func checkCacheHealth(app *appctx.App, verbose bool) Check {
 		check.Status = "fail"
 		check.Message = fmt.Sprintf("%s exists but is not a directory", cacheDir)
 		return check
+	}
+
+	if probeErr := probeCacheWritable(cacheDir); probeErr != nil {
+		return cacheNotWritable(check, cacheDir, probeErr)
 	}
 
 	// Count cache entries and size
@@ -1008,6 +1015,56 @@ func checkCacheHealth(app *appctx.App, verbose bool) Check {
 		msg = fmt.Sprintf("%s (%.1f MB, %d entries)", cacheDir, sizeMB, entryCount)
 	}
 	check.Message = msg
+	return check
+}
+
+// probeCacheWritable reports whether the SDK's HTTP cache can write under
+// cacheDir. The SDK keeps each response in cacheDir/responses, creating the
+// directories on first use, and when it can't write there it skips caching
+// without a word: no ETags are kept, so every read is a full response instead
+// of a 304. The probe creates a file in the deepest of those directories that
+// exists, which needs the same permission as creating the rest beneath it, and
+// removes it, so doctor creates no directory itself.
+func probeCacheWritable(cacheDir string) error {
+	dir := filepath.Join(cacheDir, "responses")
+	for {
+		info, err := os.Stat(dir)
+		if err == nil {
+			if !info.IsDir() {
+				return fmt.Errorf("%s is not a directory", dir)
+			}
+			break
+		}
+		if !os.IsNotExist(err) {
+			return err
+		}
+		if _, lerr := os.Lstat(dir); lerr == nil {
+			return fmt.Errorf("%s is a symbolic link to nothing", dir)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return err
+		}
+		dir = parent
+	}
+
+	probe, err := os.CreateTemp(dir, ".doctor-probe-*")
+	if err != nil {
+		return err
+	}
+	name := probe.Name()
+	closeErr := probe.Close()
+	if removeErr := os.Remove(name); removeErr != nil {
+		return removeErr
+	}
+	return closeErr
+}
+
+// cacheNotWritable is the Cache check's warning when the HTTP cache can't write.
+func cacheNotWritable(check Check, cacheDir string, err error) Check {
+	check.Status = "warn"
+	check.Message = fmt.Sprintf("Not writable: %s (responses aren't cached, so every read is a full download)", cacheDir)
+	check.Hint = fmt.Sprintf("%v. Make the directory yours and writable (chown, chmod u+w), or set BASECAMP_CACHE_DIR or --cache-dir to one that is", err)
 	return check
 }
 

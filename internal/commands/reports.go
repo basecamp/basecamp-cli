@@ -158,7 +158,7 @@ Results can be grouped by project or date.`,
 					},
 					output.Breadcrumb{
 						Action:      "todos",
-						Cmd:         "basecamp todos --in <project> --assignee " + personIDStr,
+						Cmd:         "basecamp todos list --in <project> --assignee " + personIDStr,
 						Description: "List todos in a specific project",
 					},
 				),

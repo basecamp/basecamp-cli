@@ -183,7 +183,7 @@ func TestMessagesUpdateNoCategoryClears(t *testing.T) {
 func TestMessagesUpdateCategoryWithTitle(t *testing.T) {
 	app, transport := setupMessageUpdateCategoryApp(t, defaultMessageCategories)
 
-	require.NoError(t, executeRecordingCommand(NewMessagesCmd(), app, "update", "789", "--title", "New", "--category", "Announcement"))
+	require.NoError(t, executeRecordingCommand(NewMessagesCmd(), app, "update", "789", "--title", "New", "--category", "Announcement", "--overwrite"))
 
 	body := sentMessageBody(t, transport, http.MethodPut, messageUpdatePath)
 	assert.Equal(t, "New", body["subject"])

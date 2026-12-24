@@ -457,6 +457,21 @@ func TestPingsPostMentionsResolveAmongThePingsPeople(t *testing.T) {
 	assert.Contains(t, env.Notice, "only people in this ping")
 }
 
+func TestPingsPostMentionTakesAFullNameWithASpace(t *testing.T) {
+	f := newPingsFakeWithPeople()
+	f.on("GET", "/99999/circles/501.json", 200, pingJSON(501, 701, "Jane, Jane", false,
+		pingPersonJSON(1002, "Jane Smith", "jane@example.com"), pingPersonJSON(1003, "Jane Doe", "doe@example.com")))
+	f.on("POST", "/99999/chats/701/lines.json", 201, `{"id":9,"content":"x","created_at":"2026-10-19T15:15:25.688Z"}`)
+
+	env, err := runPingsCmd(t, f, "post", "501", "Hey @Jane Doe, hi")
+	require.NoError(t, err)
+
+	content := f.body("POST /99999/chats/701/lines.json")["content"].(string)
+	assert.Contains(t, content, "sgid-1003", "the last name says which Jane")
+	assert.Contains(t, content, ">@Jane Doe</bc-attachment>, hi")
+	assert.NotContains(t, env.Notice, "@Jane")
+}
+
 func TestPingsPostPersonIDMentionOutsideThePingFails(t *testing.T) {
 	f := newPingsFakeWithPeople()
 	f.on("GET", "/99999/circles/501.json", 200, pingJSON(501, 701, "Jane Smith", false, pingPersonJSON(1002, "Jane Smith", "jane@example.com")))
@@ -752,6 +767,12 @@ func TestPingsPostRefusesHTMLWithoutAContentType(t *testing.T) {
 	_, err := runPingsCmd(t, f, "post", "500", "<p>Build is green</p><ul><li>#913</li></ul>")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "this message is HTML")
+	assert.False(t, f.asked(post), "nothing is posted")
+
+	f = newFake()
+	_, err = runPingsCmd(t, f, "post", "500", `Hey <bc-attachment sgid="x"></bc-attachment>, build is green`)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "this message has a <bc-attachment> tag")
 	assert.False(t, f.asked(post), "nothing is posted")
 
 	f = newFake()

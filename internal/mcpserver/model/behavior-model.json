@@ -27,6 +27,18 @@
         ]
       }
     },
+    "AssignCard": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "BookmarkReadable": {
       "idempotent": true,
       "retry": {
@@ -788,6 +800,18 @@
         ]
       }
     },
+    "DisableMyNotifications": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "DisableOutOfOffice": {
       "idempotent": true,
       "retry": {
@@ -828,6 +852,18 @@
       "idempotent": true,
       "retry": {
         "max": 2,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "EnableMyNotifications": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
         "base_delay_ms": 1000,
         "backoff": "exponential",
         "retry_on": [
@@ -935,6 +971,18 @@
       }
     },
     "GetBoost": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "GetBubbleUp": {
       "readonly": true,
       "retry": {
         "max": 3,
@@ -1522,6 +1570,18 @@
         ]
       }
     },
+    "GetMatchingPingGroups": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "GetMessage": {
       "readonly": true,
       "retry": {
@@ -1595,6 +1655,18 @@
       }
     },
     "GetMyNote": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "GetMyNotificationSettings": {
       "readonly": true,
       "retry": {
         "max": 3,
@@ -2110,6 +2182,17 @@
         ]
       }
     },
+    "JoinProject": {
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "ListAnswers": {
       "readonly": true,
       "pagination": {
@@ -2494,6 +2577,38 @@
         ]
       }
     },
+    "ListMyCompletedAssignings": {
+      "readonly": true,
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 100
+      },
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListMyCompletedAssignments": {
+      "readonly": true,
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 100
+      },
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "ListMyDrafts": {
       "readonly": true,
       "pagination": {
@@ -2555,6 +2670,18 @@
       }
     },
     "ListPings": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListProjectAutocompletables": {
       "readonly": true,
       "retry": {
         "max": 3,
@@ -3076,7 +3203,10 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true
+        "explicitClears": [
+          "title",
+          "content"
+        ]
       },
       "retry": {
         "max": 3,
@@ -3092,11 +3222,10 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true,
-        "preservedOnOmission": [
-          "participant_ids",
-          "url",
-          "highlighted"
+        "explicitClears": [
+          "summary",
+          "description",
+          "all_day"
         ]
       },
       "retry": {
@@ -3113,10 +3242,16 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true,
-        "preservedOnOmission": [
-          "repetition_schedule_attributes"
-        ]
+        "explicitClears": [
+          "description",
+          "assignee_ids",
+          "completion_subscriber_ids",
+          "due_on",
+          "starts_on"
+        ],
+        "explicitClearDefaults": {
+          "due_on": "starts_on"
+        }
       },
       "retry": {
         "max": 3,
@@ -3252,6 +3387,18 @@
       }
     },
     "SetClientVisibility": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "SnoozeMyNotifications": {
       "idempotent": true,
       "retry": {
         "max": 3,
@@ -3577,10 +3724,6 @@
     },
     "UpdateCloudFile": {
       "idempotent": true,
-      "write": {
-        "mode": "replace",
-        "clearsOmitted": true
-      },
       "retry": {
         "max": 3,
         "base_delay_ms": 1000,
@@ -3641,10 +3784,6 @@
     },
     "UpdateGoogleDocument": {
       "idempotent": true,
-      "write": {
-        "mode": "replace",
-        "clearsOmitted": true
-      },
       "retry": {
         "max": 3,
         "base_delay_ms": 1000,
@@ -3704,6 +3843,18 @@
       }
     },
     "UpdateMyNote": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "UpdateMyNotificationSettings": {
       "idempotent": true,
       "retry": {
         "max": 3,
@@ -3858,11 +4009,25 @@
         ]
       }
     },
+    "UpdateTodolistGroup": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "UpdateTodolistOrGroup": {
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true
+        "explicitClears": [
+          "description"
+        ]
       },
       "retry": {
         "max": 3,
@@ -3942,6 +4107,9 @@
       "$.title",
       "$.company_name"
     ],
+    "CreateDeviceInput": [
+      "$.token"
+    ],
     "CreatePersonRequest": [
       "$.name",
       "$.email_address",
@@ -3951,6 +4119,9 @@
     "CreateStreamTicketOutput": [
       "$.ticket",
       "$.url"
+    ],
+    "Device": [
+      "$.token"
     ],
     "MyAssignmentAssignee": [
       "$.name",
@@ -3993,6 +4164,13 @@
     "PingAutocompletableMentionable": [
       "$.name"
     ],
+    "PingGroupMatch": [
+      "$.avatar_url"
+    ],
+    "ProjectTeamPerson": [
+      "$.name",
+      "$.avatar_url"
+    ],
     "TemplateLibraryConfirmationPerson": [
       "$.name",
       "$.avatar_url"
@@ -4000,6 +4178,9 @@
     "UpcomingSchedulePerson": [
       "$.name",
       "$.avatar_url"
+    ],
+    "UpdateDeviceInput": [
+      "$.token"
     ],
     "UpdateMyProfileInput": [
       "$.name",
@@ -4017,6 +4198,7 @@
     "PersonLocation",
     "PersonName",
     "PersonTitle",
+    "PushToken",
     "StreamTicket",
     "StreamTicketUrl"
   ]

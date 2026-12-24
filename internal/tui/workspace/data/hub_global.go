@@ -445,6 +445,7 @@ func (h *Hub) BonfireRooms() *Pool[[]BonfireRoomConfig] {
 func (h *Hub) BonfireLines(room RoomID) *Pool[ChatLinesResult] {
 	key := fmt.Sprintf("bonfire-lines:%s", room.Key())
 	p := RealmPool(h.Global(), key, func() *Pool[ChatLinesResult] {
+		poller := &chatLinesPoller{window: chatLinesDepth}
 		return NewPool(key, PoolConfig{
 			FreshTTL: 5 * time.Second,
 			StaleTTL: 30 * time.Second,
@@ -455,19 +456,7 @@ func (h *Hub) BonfireLines(room RoomID) *Pool[ChatLinesResult] {
 			if client == nil {
 				return ChatLinesResult{}, fmt.Errorf("no client for account %s", room.AccountID)
 			}
-			result, err := client.Campfires().ListLines(ctx, room.ChatID, nil)
-			if err != nil {
-				return ChatLinesResult{}, err
-			}
-			infos := mapChatLines(result.Lines)
-			// API returns newest-first; reverse for chronological display
-			for i, j := 0, len(infos)-1; i < j; i, j = i+1, j-1 {
-				infos[i], infos[j] = infos[j], infos[i]
-			}
-			return ChatLinesResult{
-				Lines:      infos,
-				TotalCount: result.Meta.TotalCount,
-			}, nil
+			return poller.poll(ctx, client.Campfires(), room.ChatID)
 		})
 	})
 	p.SetMetrics(h.metrics)
@@ -510,31 +499,7 @@ func (h *Hub) BonfireDigest() *Pool[[]BonfireDigestEntry] {
 					sem <- struct{}{}
 					defer func() { <-sem }()
 
-					entry := BonfireDigestEntry{
-						RoomID:   rc.RoomID,
-						RoomName: rc.RoomName,
-					}
-
-					client := h.multi.ClientFor(rc.AccountID)
-					if client == nil {
-						ch <- entry
-						return
-					}
-					lines, err := client.Campfires().ListLines(ctx, rc.ChatID, nil)
-					if err != nil || len(lines.Lines) == 0 {
-						ch <- entry
-						return
-					}
-					last := lines.Lines[0] // newest first from API
-					entry.LastAuthor = personName(last.Creator)
-					content := StripTags(last.Content)
-					if runes := []rune(content); len(runes) > 80 {
-						content = string(runes[:77]) + "…"
-					}
-					entry.LastMessage = content
-					entry.LastAt = last.CreatedAt.Format("Jan 2 3:04pm")
-					entry.LastAtTS = last.CreatedAt.Unix()
-					ch <- entry
+					ch <- fetchRoomDigest(ctx, h.multi.ClientFor(rc.AccountID), rc)
 				}(room)
 			}
 
@@ -555,6 +520,34 @@ func (h *Hub) BonfireDigest() *Pool[[]BonfireDigestEntry] {
 	p.SetMetrics(h.metrics)
 	p.SetCache(h.cache)
 	return p
+}
+
+// fetchRoomDigest reads a room's latest line for the digest. The API lists
+// lines newest first, so a limit of one is a single request, where the
+// default limit walks a hundred lines over several pages to use the first.
+func fetchRoomDigest(ctx context.Context, client *basecamp.AccountClient, rc BonfireRoomConfig) BonfireDigestEntry {
+	entry := BonfireDigestEntry{
+		RoomID:   rc.RoomID,
+		RoomName: rc.RoomName,
+	}
+	if client == nil {
+		return entry
+	}
+
+	lines, err := client.Campfires().ListLines(ctx, rc.ChatID, &basecamp.CampfireLineListOptions{Limit: 1})
+	if err != nil || len(lines.Lines) == 0 {
+		return entry
+	}
+	last := lines.Lines[0]
+	entry.LastAuthor = personName(last.Creator)
+	content := StripTags(last.Content)
+	if runes := []rune(content); len(runes) > 80 {
+		content = string(runes[:77]) + "…"
+	}
+	entry.LastMessage = content
+	entry.LastAt = last.CreatedAt.Format("Jan 2 3:04pm")
+	entry.LastAtTS = last.CreatedAt.Unix()
+	return entry
 }
 
 // Timeline returns a global-scope pool of cross-account timeline events.
@@ -583,17 +576,25 @@ func (h *Hub) Timeline() *Pool[[]TimelineEventInfo] {
 					return fetchTimelineEvents(ctx, client, acct)
 				})
 
+			// An account that failed is an error only when no account has
+			// anything to show, so a failure can't pass for no activity.
 			var all []TimelineEventInfo
+			var failed error
 			for _, r := range results {
 				if r.Err == nil {
 					all = append(all, r.Data...)
+				} else if failed == nil {
+					failed = r.Err
 				}
+			}
+			if len(all) == 0 && failed != nil {
+				return nil, failed
 			}
 			sort.Slice(all, func(i, j int) bool {
 				return all[i].CreatedAtTS > all[j].CreatedAtTS
 			})
-			if len(all) > 80 {
-				all = all[:80]
+			if len(all) > timelineFeedSize {
+				all = all[:timelineFeedSize]
 			}
 			return all, nil
 		})
@@ -605,14 +606,38 @@ func (h *Hub) Timeline() *Pool[[]TimelineEventInfo] {
 
 // -- Shared fetch helpers
 
+// timelineFeedSize is how many events the activity feed shows.
+const timelineFeedSize = 80
+
+// timelineLookbackDays is how many of the feed's days, today included, a quiet
+// account's feed reads.
+const timelineLookbackDays = 7
+
 // fetchTimelineEvents fetches timeline events from a single account.
+// Basecamp serves the activity feed one day per request, and its days are UTC,
+// so this steps back a day at a time from today in UTC, whatever this
+// machine's date, until the feed is full.
+// A failed request ends the walk but keeps the days already read; it is an
+// error only when they held nothing.
 func fetchTimelineEvents(ctx context.Context, client *basecamp.AccountClient, acct AccountInfo) ([]TimelineEventInfo, error) {
-	result, err := client.Timeline().Progress(ctx, nil)
-	if err != nil {
-		return nil, err
+	var events []basecamp.TimelineEvent
+	today := basecamp.DateOf(hubNow().UTC())
+	for back := 0; back < timelineLookbackDays && len(events) < timelineFeedSize; back++ {
+		result, err := client.Timeline().Progress(ctx, &basecamp.ProgressOptions{
+			Limit: timelineFeedSize - len(events),
+			Date:  today.AddDays(-back),
+		})
+		if err != nil {
+			if len(events) == 0 {
+				return nil, err
+			}
+			break
+		}
+		events = append(events, result.Events...)
 	}
-	infos := make([]TimelineEventInfo, 0, len(result.Events))
-	for _, e := range result.Events {
+
+	infos := make([]TimelineEventInfo, 0, len(events))
+	for _, e := range events {
 		project := ""
 		var projectID int64
 		if e.Bucket != nil {

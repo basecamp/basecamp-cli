@@ -165,7 +165,7 @@ func runTodolistsList(cmd *cobra.Command, project, todosetFlag string, limit, pa
 		output.WithBreadcrumbs(
 			output.Breadcrumb{
 				Action:      "todos",
-				Cmd:         "basecamp todos --list <id>",
+				Cmd:         fmt.Sprintf("basecamp todos list --list <id> --in %s", resolvedProjectID),
 				Description: "List todos in list",
 			},
 			output.Breadcrumb{
@@ -237,7 +237,7 @@ You can pass either a todolist ID or a Basecamp URL:
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "todos",
-						Cmd:         fmt.Sprintf("basecamp todos --list %s", todolistIDStr),
+						Cmd:         fmt.Sprintf("basecamp todos list --list %s --in %s", todolistIDStr, recordProject(todolist.Bucket)),
 						Description: "List todos",
 					},
 					output.Breadcrumb{
@@ -461,7 +461,7 @@ You can pass either a todolist ID or a Basecamp URL:
 					},
 					output.Breadcrumb{
 						Action:      "todos",
-						Cmd:         fmt.Sprintf("basecamp todos --list %s", todolistIDStr),
+						Cmd:         fmt.Sprintf("basecamp todos list --list %s --in %s", todolistIDStr, recordProject(todolist.Bucket)),
 						Description: "List todos",
 					},
 				),

@@ -110,6 +110,25 @@ setup_file() {
   assert_json_not_null '.data.id'
 }
 
+@test "files documents show and update edit a document" {
+  # Self-contained: bats -j may run this file's tests in any order.
+  run_smoke basecamp files documents create "Smoke doc edit $(date +%s)" \
+    "Before" -p "$QA_PROJECT" --json
+  assert_success
+  local doc_id
+  doc_id=$(echo "$output" | jq -r '.data.id')
+
+  run_smoke basecamp files documents show "$doc_id" --json
+  assert_success
+  local version
+  version=$(echo "$output" | jq -r '.data.content_version')
+
+  run_smoke basecamp files documents update "$doc_id" --content "After" \
+    --content-version "$version" -p "$QA_PROJECT" --json
+  assert_success
+  assert_json_value '.ok' 'true'
+}
+
 @test "files uploads create creates an upload" {
   local tmpfile="$BATS_FILE_TMPDIR/smoke_files_upload.txt"
   echo "files upload content $(date +%s)" > "$tmpfile"

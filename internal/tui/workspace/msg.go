@@ -136,10 +136,12 @@ type TodoCreatedMsg struct {
 
 // ChatLinesLoadedMsg is sent when chat lines are fetched.
 type ChatLinesLoadedMsg struct {
-	Lines      []ChatLineInfo
-	TotalCount int  // total lines available from X-Total-Count
-	Prepend    bool // true when loading older messages (prepend to existing)
-	Err        error
+	Lines   []ChatLineInfo
+	From    string // the continuation the lines were read from
+	Before  int64  // the oldest line shown when the read began; the lines read precede it
+	Older   string // the continuation to the lines before these, empty at the first
+	Prepend bool   // true when loading older messages (prepend to existing)
+	Err     error
 }
 
 // ChatLineInfo is a type alias for data.ChatLineInfo.

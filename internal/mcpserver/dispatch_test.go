@@ -258,4 +258,19 @@ func TestBuildRequestUngroupFromTheEmbeddedCatalog(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "true", u.Query().Get("ungroup"))
 	assert.Equal(t, "789", u.Query().Get("parent_id"))
+
+	for _, parent := range []any{float64(456), "456", "0456"} {
+		params["groupId"], params["parent_id"] = float64(456), parent
+		_, _, err := buildRequest(op, params)
+		assert.ErrorContains(t, err, "parent_id names the group being ungrouped", parent)
+	}
+
+	for _, name := range []string{"groupId", "parent_id"} {
+		for _, id := range []any{" 456", "456x", "", float64(456.5), float64(-456), true, nil} {
+			params["groupId"], params["parent_id"] = float64(456), float64(789)
+			params[name] = id
+			_, _, err := buildRequest(op, params)
+			assert.ErrorContains(t, err, name, id)
+		}
+	}
 }

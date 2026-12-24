@@ -272,6 +272,144 @@
         }
       }
     },
+    "/{accountId}/autocompletables/buckets/{projectId}/people.json": {
+      "get": {
+        "description": "List the people, and optionally the groups, who can be mentioned or assigned\nwork on a project: the list behind Basecamp's mention and assignee pickers.\nOne unpaginated array, people first.\n\nOn a project open to everyone, or to all employees, it includes the people\nwho could join and haven't yet, which ListProjectPeople leaves out. Agents\nare listed only once they're on the project. The list is for the project\nas a whole, not one item in it: for an item clients can't see, ask for\n`people_scope=team_users`.\n\nEntries are PingAutocompletable, as ListPingAutocompletables renders them,\nwith `type` `person` or `group` only: no `circle` entries and no `rank`. A\ngroup's `value` is the comma-joined ids of its people in this list, and its\n`name` ends in their count.\n\nAnswers `404 Not Found` when the current user can't see the project, and\n`403 Forbidden` for an account owner not yet on an invite-only project.\nReading the list joins the current user to a project open to them that they\nhaven't joined, as reading the project does.",
+        "operationId": "ListProjectAutocompletables",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "people_scope",
+            "in": "query",
+            "description": "`users` for everyone, clients included, or `team_users` to leave out\nclients. Omitted or unrecognized, `users`.",
+            "schema": {
+              "type": "string",
+              "description": "`users` for everyone, clients included, or `team_users` to leave out\nclients. Omitted or unrecognized, `users`."
+            }
+          },
+          {
+            "name": "include_groups",
+            "in": "query",
+            "description": "Follow the people with the account's groups that have someone among them.",
+            "schema": {
+              "type": "boolean",
+              "description": "Follow the people with the account's groups that have someone among them."
+            }
+          },
+          {
+            "name": "exclude_agents",
+            "in": "query",
+            "description": "Leave out agents.",
+            "schema": {
+              "type": "boolean",
+              "description": "Leave out agents."
+            }
+          },
+          {
+            "name": "mentionable",
+            "in": "query",
+            "description": "Picking people to mention: a project template, where mentions aren't\nallowed, answers an empty list.",
+            "schema": {
+              "type": "boolean",
+              "description": "Picking people to mention: a project template, where mentions aren't\nallowed, answers an empty list."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListProjectAutocompletables 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListProjectAutocompletablesResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "People"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/autocompletables/circles/people.json": {
       "get": {
         "description": "List the people, groups and Pings the current user can start a Ping with:\nthe Pings people-picker. One unpaginated array, people first.\n\nEntries are polymorphic on `type`:\n\n- `person`: `value` is the person's id as a JSON **integer**.\n- `group`: a user group, or a Ping rendered as a group of its people; `value` is a **string** of comma-joined person ids (`\"1,2,3\"`).\n- `circle`: an existing group Ping, offered only with `include_circle_entries`; `value` is the **string** `\"circle:<id>\"`.\n\nBecause `value` changes JSON type with `type`, it is modeled as a document\n(raw JSON); switch on `type` before reading it. The entry is one shape\nwith the person-only keys optional, not a union: the array is internally\ntagged on `type`, and none of the SDK generators decodes a tagged union. `rank` (1 for people, 2\nfor groups and Pings) is present only with `include_circle_entries`.\n`out_of_office` dates are display strings localized for the viewer\n(`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.\n\nA public operation: any client may call it, third-party OAuth clients and\npersonal access tokens included. The gate is the caller's person: BC3\nanswers `403 Forbidden` when that person cannot ping.",
@@ -3752,6 +3890,153 @@
         }
       }
     },
+    "/{accountId}/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}.json": {
+      "put": {
+        "description": "Set a to-do list group's color, and optionally its name, on the group's own route.\n\nThe server sets the color from every request, so one without `color` clears it.\nThat makes `color` required here: send the group's current color to keep it, or\n\"\" to clear it.\n\nSending only `color` leaves the name and description alone. Sending `name` too\nerases the group's description, which this route can't carry. To rename a group\nand keep its description, use the update of the to-do lists service, which\ntakes a group's ID and never touches its color.",
+        "operationId": "UpdateTodolistGroup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTodolistGroupRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "bucketId",
+            "in": "path",
+            "description": "The project that holds the group.",
+            "schema": {
+              "type": "integer",
+              "description": "The project that holds the group.",
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "todolistId",
+            "in": "path",
+            "description": "The to-do list that holds the group.",
+            "schema": {
+              "type": "integer",
+              "description": "The to-do list that holds the group.",
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UpdateTodolistGroup 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateTodolistGroupResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ValidationError 422 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Todos"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos.json": {
       "get": {
         "description": "List the to-dos directly under a project's to-do set, outside any to-do list\n(loose to-dos). Like CreateTodosetTodo, this form exists only project-scoped:\nBC3 routes `todosets/:id/todos` inside the bucket scope and has no\naccount-scoped variant. Parameters and response match ListTodos, since\n`TodosController#index` serves both.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL\nto fetch additional pages. X-Total-Count header provides total count.",
@@ -4472,6 +4757,101 @@
         }
       }
     },
+    "/{accountId}/buckets/{projectId}/admissions.json": {
+      "post": {
+        "description": "Join the current person to an all-access project. A 302 error means they're already on it.\n\nReturns 201 Created with no body. The API counterpart of opening an\nall-access project in the web app and joining it; UpdateProjectAccess, by\ncontrast, grants or revokes access for the people it names.\n\nThe project's `admissions` policy decides who may join: `team` admits the\naccount's team (not clients) and its agents, `employee` the team members and\nagents who belong to the account's own company, and `invite` only account\nowners. An agent's own token joins as a person does, and a personal agent\njoins only a project its boss is already on; a token a person delegated to\nan agent acts as that person.\n\nA project that doesn't exist, or whose policy doesn't admit the current\nperson, answers 404. The policy is checked first, so that includes people\nwho already have access but aren't admitted by it, such as a client. When\nthe policy admits the person and they already have access, nothing changes\nand Basecamp answers `302 Found` to the project instead of 201. No SDK\nfollows a write's redirect, so every SDK raises an API error carrying 302\n(in a browser, TypeScript's carries no status: the browser hides it). Read\nthat 302 as already joined: the person is on the project.\n\nListProjects lists only projects the person already has access to. Find one\nto join with ListProjectsDirectory, whose `can_join` marks them. An owner\nwho isn't yet on an `invite` project gets 403 from GetProject, with\n`admission_url` and `admission_method` in the body naming this operation.\nReading a project, or most resources in one, that the person could join\njoins them as this operation does, without subscribing them.\n\nNot retried on 429 or 503: after a join whose 201 was lost, a replay\nanswers the 302, so it would report a join that worked as an error.",
+        "operationId": "JoinProject",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "JoinProject 201 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Projects"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/calendars/{calendarId}.json": {
       "get": {
         "description": "Get a calendar by its bucket id. A Calendar is a top-level BC5 bucketable\n(distinct from a project) exposing display metadata and a link to its\nunderlying schedule resource. Shipped scope is show + update only.",
@@ -4878,6 +5258,121 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Card Tables"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/card_tables/cards/{cardId}/assignments.json": {
+      "post": {
+        "description": "Assign a card to one person, replacing its assignees and notifying the new one.\n\nReturns the updated card. The person replaces all current assignees; to keep\nthe others, or to leave the card with nobody, send the whole list as\nUpdateCard's `assignee_ids`. Someone newly assigned is notified, with no way\nto turn that off here (UpdateCard notifies only when `notify` is true), except\nwhen they assign themselves. Assigning the person who is already the only\nassignee changes nothing and notifies nobody, so a repeat is harmless.\n\nA person who isn't on the card's project and couldn't join it answers 404,\nas does a card the current person can't see.",
+        "operationId": "AssignCard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignCardRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AssignCard 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignCardResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
                 }
               }
             }
@@ -7521,7 +8016,7 @@
         }
       },
       "post": {
-        "description": "Create a new line (message) in a campfire",
+        "description": "Create a new line (message) in a campfire\n\nIt is a POST with no idempotency flag, so the SDK sends it once: after a\nlost answer or a 5xx the caller doesn't know whether the line was saved.\nWith a `uuid`, sending the same request again is safe: since BC3 #14017\n(2d578f2), a repeat with the same `uuid` and `content_type`, from the same\nperson in the same Campfire within a day, finds the line the first attempt\ncreated and creates or announces no other. Only the `uuid` is matched, not\nthe content. A plain-text line is still found after an edit made it rich\ntext.\n\nA repeat's `201` carries the one line, whichever attempt saved it, as it\nis now: edited, or even since deleted.\n\nA repeat's `422` can mean the first attempt is still running: bc3 waits up\nto five seconds for it, then refuses the repeat without saving anything.\nSend it again. A `422` also answers blank content or a reply to a line\nthat is gone, which no repeat cures.\n\nWithout a `uuid`, every request creates a line, so a repeat can post it\ntwice.",
         "operationId": "CreateCampfireLine",
         "requestBody": {
           "content": {
@@ -8855,7 +9350,7 @@
         }
       },
       "put": {
-        "description": "Replace a cloud file with a new complete representation.\nBC3 builds a brand-new CloudFile from the permitted params and swaps the\nrecordable wholesale, so the request body is the full writable state:\nomitting `title` clears it (and the cloud file then reads back as\n\"Untitled\"), and omitting `description` clears it. `url` and `service` carry\npresence/format validations, so they are required here rather than\nclearable \u2014 a request without them is a 422, not a silent wipe.\nUpdating a drafted cloud file also publishes it.\nSubscribers are the exception to omission-clears: a drafted cloud file keeps\nits current subscribers when the request addresses neither `subscriptions`\nnor `notify`. The creator is always on the list.\nThe legacy bucket-scoped path PUT /buckets/{bucketId}/cloud_files/{id}.json\nis also accepted by BC3; this flat spelling is the documented one.",
+        "description": "Update a cloud file.\nBasecamp keeps every field the request leaves out (bc3#15113): an omitted\n`title` or `description` is unchanged, and \"\" clears it (a cloud file with\na blank title reads back as \"Untitled\"). A body naming none of the file's\nown fields is refused with a 400, since an update also publishes,\nuntrashes and unarchives the file.\n`url` and `service` are required by this operation.\nUpdating a drafted cloud file also publishes it.\nA drafted cloud file keeps its current subscribers when the request\naddresses neither `subscriptions` nor `notify`. The creator is always on\nthe list.\nThe legacy bucket-scoped path PUT /buckets/{bucketId}/cloud_files/{id}.json\nis also accepted by BC3; this flat spelling is the documented one.",
         "operationId": "UpdateCloudFile",
         "requestBody": {
           "content": {
@@ -8965,10 +9460,6 @@
             429,
             503
           ]
-        },
-        "x-basecamp-write-semantics": {
-          "mode": "replace",
-          "clearsOmitted": true
         }
       }
     },
@@ -9992,7 +10483,7 @@
         }
       },
       "put": {
-        "description": "Replace a document with a new complete representation.\nThe request body is the document's full writable state: any writable field\nomitted from the request is cleared server-side. Omitting content clears it;\nomitting title clears it too, and the document then reads back as\n\"Untitled\" (Document#title falls back when blank).\nNeither field is required. BC3 builds a brand-new Document from the\npermitted params and swaps the recordable wholesale, and neither attribute\ncarries a presence validation \u2014 so an omission is a 200 that clears, not a\n422. What BC3 does require is the wrapping document object, which Rails\nsynthesizes from a flat body, so a request naming neither field is a 400.\nPublishing a draft (status: \"active\") is not modeled: the SDK sends only\ntitle and content, and BC3 rejects a status-only update for the same\nreason it 400s an empty body.\nSubscribers are the one exception to omission-clears. A drafted document\nkeeps its current subscribers when the request addresses neither\nsubscriptions nor notify, so a full-representation PUT that mentions\nneither is safe on a draft.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current document and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+        "description": "Replace a document with a new complete representation.\nBasecamp keeps every field a document update leaves out (bc3#15113): an\nomitted field is unchanged, and \"\" clears it (a blank title reads back as\n\"Untitled\", since Document#title falls back when blank). The SDK's replace\nsends an unset title or content as \"\" (explicitClears), so it still replaces\nthe document's writable state. Neither field is required; a request that\nsets neither is sent as it is.\nThe SDK's update sends only the fields its caller set, in this one PUT.\nPublishing a draft (status: \"active\") is not modeled.\nA drafted document keeps its current subscribers when the request addresses\nneither subscriptions nor notify.",
         "operationId": "ReplaceDocument",
         "requestBody": {
           "content": {
@@ -10066,6 +10557,16 @@
               }
             }
           },
+          "409": {
+            "description": "ContentVersionConflictError 409 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentVersionConflictErrorResponseContent"
+                }
+              }
+            }
+          },
           "422": {
             "description": "ValidationError 422 response",
             "content": {
@@ -10104,7 +10605,10 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true
+          "explicitClears": [
+            "title",
+            "content"
+          ]
         }
       }
     },
@@ -11256,7 +11760,7 @@
         }
       },
       "put": {
-        "description": "Replace a Google document with a new complete representation.\nBC3 builds a brand-new GoogleDocument from the permitted params and swaps\nthe recordable wholesale, so the request body is the full writable state:\nomitting `title` clears it (and the document then reads back as \"Untitled\"),\nand omitting `description` clears it. `url` and `document_type` are required\nhere \u2014 `document_type` because an absent or unrecognized value is a 422, and\n`url` because it carries a presence validation.\nSubscribers are the exception to omission-clears: a drafted document keeps\nits current subscribers when the request addresses neither `subscriptions`\nnor `notify`. The creator is always on the list.\nThe legacy bucket-scoped path\nPUT /buckets/{bucketId}/google_documents/{id}.json is also accepted by BC3;\nthis flat spelling is the documented one.",
+        "description": "Update a Google document.\nBasecamp keeps every field the request leaves out (bc3#15113): an omitted\n`title` or `description` is unchanged, and \"\" clears it (a blank title\nreads back as \"Untitled\"). `url` and `document_type` are required by this\noperation; an unrecognized `document_type` is a 422.\nA drafted document keeps its current subscribers when the request\naddresses neither `subscriptions` nor `notify`. The creator is always on\nthe list.\nThe legacy bucket-scoped path\nPUT /buckets/{bucketId}/google_documents/{id}.json is also accepted by BC3;\nthis flat spelling is the documented one.",
         "operationId": "UpdateGoogleDocument",
         "requestBody": {
           "content": {
@@ -11366,10 +11870,6 @@
             429,
             503
           ]
-        },
-        "x-basecamp-write-semantics": {
-          "mode": "replace",
-          "clearsOmitted": true
         }
       }
     },
@@ -13134,6 +13634,16 @@
               }
             }
           },
+          "409": {
+            "description": "ContentVersionConflictError 409 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentVersionConflictErrorResponseContent"
+                }
+              }
+            }
+          },
           "422": {
             "description": "ValidationError 422 response",
             "content": {
@@ -13160,6 +13670,104 @@
         ],
         "x-basecamp-idempotent": {
           "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/my/assignings/completed.json": {
+      "get": {
+        "description": "List the completed to-dos, cards and steps the current user assigned to\nother people, most recently completed first (paginated). Archived and\ntrashed recordings are excluded. `children` is always empty.",
+        "operationId": "ListMyCompletedAssignings",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+            "schema": {
+              "type": "integer",
+              "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListMyCompletedAssignings 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMyCompletedAssigningsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyAssignments"
+        ],
+        "x-basecamp-pagination": {
+          "style": "link",
+          "totalCountHeader": "X-Total-Count",
+          "maxPageSize": 100
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -13234,6 +13842,10 @@
         "tags": [
           "MyAssignments"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyAssignments",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -13247,7 +13859,7 @@
     },
     "/{accountId}/my/assignments/completed.json": {
       "get": {
-        "description": "Get the current user's completed assignments.\nArchived and trashed recordings are excluded. This endpoint is not paginated.",
+        "description": "Get the current user's completed assignments.\nArchived and trashed recordings are excluded. This operation is not paginated:\nit returns every completed assignment in one array. To read them a page at a\ntime, use `ListMyCompletedAssignments`.",
         "operationId": "GetMyCompletedAssignments",
         "parameters": [
           {
@@ -13307,6 +13919,98 @@
         "tags": [
           "MyAssignments"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyCompletedAssignments",
+          "queryFilters": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/my/assignments/completed.json?page=1": {
+      "get": {
+        "description": "List the current user's completed assignments, most recently completed\nfirst, a page at a time (paginated). `GetMyCompletedAssignments` reads the\nsame route and returns everything in one array: without a `page`, Basecamp\nsends the whole list. This operation fixes `page=1` in its request, so\nBasecamp answers with the first page and a `next` link to the one after it.\nArchived and trashed recordings are excluded. An assignment's `children`\nare the steps on it, as in `GetMyCompletedAssignments`.\n\nA Basecamp that doesn't page this route yet ignores `page` and returns the\nwhole list with no `next` link and no total count.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to\nfetch additional pages. `X-Total-Count` header provides total count.",
+        "operationId": "ListMyCompletedAssignments",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListMyCompletedAssignments 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMyCompletedAssignmentsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyAssignments"
+        ],
+        "x-basecamp-pagination": {
+          "style": "link",
+          "totalCountHeader": "X-Total-Count",
+          "maxPageSize": 100
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -13399,6 +14103,10 @@
         "tags": [
           "MyAssignments"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyDueAssignments",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -13575,6 +14283,10 @@
           "style": "link",
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
+        },
+        "x-basecamp-resource-route": {
+          "kind": "MyBookmarks",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -13777,6 +14489,10 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "MyDrafts",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -13966,6 +14682,457 @@
         },
         "tags": [
           "MyNotes"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/my/notifications.json": {
+      "delete": {
+        "description": "Turn the current user's notifications off until they turn them on again.\n\nEnableMyNotifications turns them on. Returns the settings, with `state`\n`off_by_choice`; a snooze in progress ends with it.\n\nNaturally idempotent: turning off notifications that are off changes\nnothing and answers the same settings. Answers `403` to a caller that is\nnot a user, an agent included.",
+        "operationId": "DisableMyNotifications",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DisableMyNotifications 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisableMyNotificationsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
+      "get": {
+        "description": "Get the current user's notification settings: whether notifications are on,\nand how they are shown. The notifications themselves are GetMyNotifications.",
+        "operationId": "GetMyNotificationSettings",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetMyNotificationSettings 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMyNotificationSettingsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
+      "post": {
+        "description": "Turn the current user's notifications on. The answered `state` may still be off.\n\nEnds a snooze, or an off they chose with DisableMyNotifications, and\nreturns the settings. It changes nothing else, so the answered `state` is not always `on`: it is\n`off_by_schedule` outside the person's scheduled hours, and `off_de_facto`\nwhen their email, push and web notifications are each turned off.\nNaturally idempotent: turning on notifications that are on changes nothing\nand answers the same settings. Answers `403` to a caller that is not a\nuser, an agent included.",
+        "operationId": "EnableMyNotifications",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "EnableMyNotifications 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnableMyNotificationsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
+      "put": {
+        "description": "Choose whether Pings come first among the current user's notifications.\nReturns the settings. `sort_pings_first` is the only setting this changes,\nand it must be sent: without a value for it, the answer is 400.",
+        "operationId": "UpdateMyNotificationSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyNotificationSettingsRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UpdateMyNotificationSettings 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateMyNotificationSettingsResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/my/notifications/snooze.json": {
+      "put": {
+        "description": "Snooze the current user's notifications for `duration` seconds.\nReplaces an earlier snooze or a choice to turn them off. Returns the\nsettings: `state` is `snoozed`, and `refresh_at` is when the snooze ends. A\n`duration` of 0 or less ends a snooze or an off by choice instead, as\nEnableMyNotifications does. Repeating it makes no second snooze: the one\nsnooze restarts, so it ends that much later. Answers `403` to a caller that is\nnot a user, an agent included.",
+        "operationId": "SnoozeMyNotifications",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeMyNotificationsRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SnoozeMyNotifications 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnoozeMyNotificationsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
         ],
         "x-basecamp-idempotent": {
           "natural": true
@@ -14539,6 +15706,9 @@
         "tags": [
           "People"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyProfile"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14722,6 +15892,10 @@
           "style": "link",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "QuestionReminders",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14814,6 +15988,10 @@
         "tags": [
           "MyNotifications"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyNotifications",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14912,6 +16090,10 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "BubbleUps",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14995,6 +16177,10 @@
         "tags": [
           "Projects"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "RecentProjects",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -15045,6 +16231,15 @@
               "x-go-type": "string"
             },
             "required": true
+          },
+          {
+            "name": "time_zone",
+            "in": "query",
+            "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.",
+            "schema": {
+              "type": "string",
+              "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown."
+            }
           }
         ],
         "responses": {
@@ -15111,6 +16306,105 @@
         },
         "tags": [
           "Reports"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/my/sidebar/circles/group_matches.json": {
+      "get": {
+        "description": "Find the group Pings that already hold everyone someone is about to ping,\nso they can pick one up instead of starting another.\n\n`matches` are the caller's active group Pings with all of `person_ids` in\nthem, whoever else they hold, most recently updated first, at most ten. The\nPing CreatePing would return for exactly these people is left out of it;\n`forkable` is true when there is one, and is what makes CreatePing's\n`new_group` worth offering.\n\n`matches` is empty and `forkable` false when the people and the caller\ndon't make a group (more than one other person), when there are none, when\nthere are more than 20, and when the caller cannot reach any one of them.\n\nAnswers `403 Forbidden` when the caller cannot ping.",
+        "operationId": "GetMatchingPingGroups",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "person_ids[]",
+            "in": "query",
+            "description": "Person ids of the people to ping, at most 20. The caller is counted in\nwhether or not their own id is among them.",
+            "style": "form",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "description": "Person ids of the people to ping, at most 20. The caller is counted in\nwhether or not their own id is among them."
+            },
+            "explode": true,
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetMatchingPingGroups 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMatchingPingGroupsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Pings"
         ],
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -18405,6 +19699,10 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "ProjectTimeline",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -18513,7 +19811,8 @@
           "maxPageSize": 50
         },
         "x-basecamp-resource-route": {
-          "kind": "ProjectTimesheet"
+          "kind": "ProjectTimesheet",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -21016,6 +22315,110 @@
         "x-basecamp-idempotent": {
           "natural": true
         },
+        "x-basecamp-link-action": {
+          "kind": "BubbleUp",
+          "pathSuffix": "bubble_up"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
+      "get": {
+        "description": "Report whether the recording is bubbled up for the current user, and when a\nscheduled bubble-up will resurface it.\n\n`bubbled` is true while the recording is bubbled up now, and false when the\ncurrent user has no reading of it. `bubble_up_at` is when a scheduled\nbubble-up resurfaces it, and `null` when none is scheduled: a recording\nbubbled up \"now\" answers `bubbled: true` with a null `bubble_up_at`, one\nscheduled for later `bubbled: false` with its time.\n\nAnswers `404 Not Found` for a recording the current user can't see. Every\nperson reads their own bubble-up, never anyone else's.\n\nBy link: a recording's `bubble_up_url` (`Recording`, `Todolist`,\n`SearchResult`) answers this read. A notification's `bubble_up_url` names a\nreading, whose bubble-up takes POST and DELETE only and answers this read\n`404 Not Found`.",
+        "operationId": "GetBubbleUp",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "recordingId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetBubbleUp 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetBubbleUpResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "BubbleUps"
+        ],
         "x-basecamp-link-action": {
           "kind": "BubbleUp",
           "pathSuffix": "bubble_up"
@@ -24022,6 +25425,10 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "Gauges",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24050,6 +25457,48 @@
             "required": true
           },
           {
+            "name": "date",
+            "in": "query",
+            "description": "The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today; `page` pages within the day. To read several days, send `since` instead. The server reads an unparseable date as today.",
+            "schema": {
+              "type": "string",
+              "description": "The day to read (YYYY-MM-DD), from midnight to midnight UTC. Defaults to today; `page` pages within the day. To read several days, send `since` instead. The server reads an unparseable date as today.",
+              "format": "date",
+              "x-go-type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both ends are included in full, from midnight to midnight UTC, and `page` pages across the whole range, newest events first. The range can span up to three months; to go further back, read one range at a time. The server answers 400 when `since` or `until` isn't a real date, when `since` is after `until`, when they're more than three months apart, or when either is sent with `date`.",
+            "schema": {
+              "type": "string",
+              "description": "The first day of a range to read instead of a single `date` (YYYY-MM-DD). Both ends are included in full, from midnight to midnight UTC, and `page` pages across the whole range, newest events first. The range can span up to three months; to go further back, read one range at a time. The server answers 400 when `since` or `until` isn't a real date, when `since` is after `until`, when they're more than three months apart, or when either is sent with `date`.",
+              "format": "date",
+              "x-go-type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today; the server answers 400 when it's sent without `since`. New events go at the top of the feed, so while you page through a range that includes today, an event can move to the next page and show up twice: skip IDs you've already seen, or end the range yesterday.",
+            "schema": {
+              "type": "string",
+              "description": "The last day of the range that `since` starts (YYYY-MM-DD). Defaults to today; the server answers 400 when it's sent without `since`. New events go at the top of the feed, so while you page through a range that includes today, an event can move to the next page and show up twice: skip IDs you've already seen, or end the range yesterday.",
+              "format": "date",
+              "x-go-type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "description": "The mode of the web's activity page: everything|people|projects|starred_projects. It doesn't change which events come back: `starred_projects` doesn't limit the feed to starred projects, so send their IDs in `project_ids[]` instead. The server reads an unrecognised value as `everything`.",
+            "schema": {
+              "type": "string",
+              "description": "The mode of the web's activity page: everything|people|projects|starred_projects. It doesn't change which events come back: `starred_projects` doesn't limit the feed to starred projects, so send their IDs in `project_ids[]` instead. The server reads an unrecognised value as `everything`."
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
@@ -24067,6 +25516,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GetProgressReportResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
                 }
               }
             }
@@ -24120,6 +25579,10 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "ProgressReport",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24170,6 +25633,15 @@
               "x-go-type": "string"
             },
             "required": true
+          },
+          {
+            "name": "time_zone",
+            "in": "query",
+            "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.",
+            "schema": {
+              "type": "string",
+              "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown."
+            }
           }
         ],
         "responses": {
@@ -24382,6 +25854,10 @@
         "tags": [
           "Schedule"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "TimesheetReport",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24465,6 +25941,10 @@
         "tags": [
           "People"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "AssignablePeople",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24576,6 +26056,10 @@
         "tags": [
           "Reports"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "AssignedTodos",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24669,6 +26153,10 @@
         "tags": [
           "Reports"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "OverdueTodos",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24787,6 +26275,10 @@
           "maxPageSize": 50,
           "key": "events"
         },
+        "x-basecamp-resource-route": {
+          "kind": "PersonProgress",
+          "queryFilters": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24896,7 +26388,7 @@
         }
       },
       "put": {
-        "description": "Replace a schedule entry with a new complete representation.\nThe request body is the entry's full writable state: a writable field\nomitted from the request is cleared server-side, because BC3 builds a\nbrand-new Schedule::Entry from the permitted params and swaps the recordable\nwholesale.\nThree writable fields are carved out of that swap and preserved when the\nrequest does not address them \u2014 participant_ids, url and highlighted, as\ndeclared by preservedOnOmission. Each is a field a caller could not safely\nresend from a read-back, which is why the guard is server-side: the response\ncarries participants (objects, not ids) and join_url (the entry's own url\nkey is its Basecamp API URL, a different value under a colliding name).\nAddressing one applies it normally, so participant_ids: [] clears the\nparticipants, url: \"\" clears the join link and highlighted: false removes\nthe highlight.\nstarts_at and ends_at are required: Schedule::Entry validates their presence\nand Recording validates the associated recordable on update, so omitting\neither is a 422 rather than a clear. summary carries no validation \u2014 omit it\nand the entry reads back as \"Untitled\" (Schedule::Entry#summary falls back\nwhen blank).\nRecurring entries are unreachable here. ensure_non_recurring_event redirects\nboth show and update to the entry's occurrence, so this operation serves\nnon-recurring entries only; read a recurring entry through\nGetScheduleEntryOccurrence.\ntime_zone_name, recurs_until and recurrence_schedule are not modeled. The\nlast two are nil on a non-recurring entry, the only kind this route\nserves, and BC3 keeps a stored time_zone_name when the request omits it\n(`Schedules::EntriesController::PRESERVED_ON_OMISSION`).\nSubscribers follow the same carve-out logic one level up. A drafted entry\nkeeps its current subscribers when the request addresses neither\nsubscriptions, notify, nor the participant parameters.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current entry and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+        "description": "Replace a schedule entry with a new complete representation.\nBasecamp keeps every field an entry update leaves out (bc3#15113): an\nomitted field is unchanged, and \"\", [] or false clears it. The SDK's replace\nsends an unset summary or description as \"\" and an unset all_day as false\n(explicitClears), so it still replaces those; participant_ids, url and\nhighlighted stay off the wire unless set, and are then kept, as they always\nwere. starts_at and ends_at are required on replace. A change that moves the\nwindow so that it ends before it starts is a 422.\nOn write, url is the entry's join link; on read the entry's url is its own\nBasecamp API URL, and the join link is join_url. Participants read back as\npeople, not ids.\nThe SDK's updateEntry sends only the fields its caller set, in this one PUT.\nRecurring entries are unreachable here. ensure_non_recurring_event redirects\nboth show and update to the entry's occurrence, so this operation serves\nnon-recurring entries only; read a recurring entry through\nGetScheduleEntryOccurrence.\ntime_zone_name, recurs_until and recurrence_schedule are not modeled. The\nlast two are nil on a non-recurring entry, the only kind this route\nserves, and BC3 keeps a stored time_zone_name when the request omits it.\nA drafted entry keeps its current subscribers when the request addresses\nneither subscriptions, notify, nor the participant parameters.",
         "operationId": "ReplaceScheduleEntry",
         "requestBody": {
           "content": {
@@ -25009,11 +26501,10 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true,
-          "preservedOnOmission": [
-            "participant_ids",
-            "url",
-            "highlighted"
+          "explicitClears": [
+            "summary",
+            "description",
+            "all_day"
           ]
         }
       }
@@ -28596,7 +30087,7 @@
     },
     "/{accountId}/todolists/groups/{groupId}/position.json": {
       "put": {
-        "description": "Reposition a todolist group",
+        "description": "Reposition a to-do list group within its list, or move it to another list in\nthe same project with `parent_id`",
         "operationId": "RepositionTodolistGroup",
         "requestBody": {
           "content": {
@@ -28917,7 +30408,7 @@
         }
       },
       "put": {
-        "description": "Replace a todolist (or todolist group) with a new complete representation.\nThe endpoint is polymorphic - it addresses a to-do list or a group, and answers\nwith the same flat Todolist shape either way.\nThe request body is the recordable's full writable state: TodolistsController#update\nbuilds a brand-new Todolist from the permitted params and swaps it in, so any\nwritable field omitted from the request is cleared server-side (a request that\nomits description erases the description). name is required - it is\npresence-validated on the model, so a request without it is rejected.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current list and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+        "description": "Replace a todolist (or todolist group) with a new complete representation.\nThe endpoint is polymorphic - it addresses a to-do list or a group, and answers\nwith the same flat Todolist shape either way.\nBasecamp keeps every field a list update leaves out (bc3#15113): an omitted\nfield is unchanged, and \"\" clears it. The SDK's replace sends an unset\ndescription as \"\" (explicitClears), so it still replaces the list's writable\nstate. name is required on replace.\ntrack_todolist is an instruction about the hill chart rather than part of\nthe list: omitting it changes nothing. Basecamp needs one of the list's own\nfields beside it, so a body carrying track_todolist alone is a 400.\nThe SDK's update sends only the fields its caller set, in this one PUT.",
         "operationId": "UpdateTodolistOrGroup",
         "requestBody": {
           "content": {
@@ -29030,7 +30521,9 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true
+          "explicitClears": [
+            "description"
+          ]
         }
       }
     },
@@ -30296,7 +31789,7 @@
         }
       },
       "put": {
-        "description": "Replace a todo with a new complete representation.\nThe request body is the todo's full writable state: any writable field\nomitted from the request is cleared server-side (empty/missing\nassignee_ids clears assignees, missing description clears it, and so\non), except repetition_schedule_attributes: a request that omits it\nkeeps the to-do's current schedule. content is required \u2014 a request\nwithout it is rejected.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current todo and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+        "description": "Replace a todo with a new complete representation.\nBasecamp keeps every field a to-do update leaves out (bc3#15113): an omitted\nfield is unchanged, and \"\" or [] clears it. The SDK's replace clears what\nits caller leaves unset by sending that clear (explicitClears), so it still\nreplaces the whole writable state; repetition_schedule_attributes and\nnotify stay off the wire unless set. content is required on replace.\nThe SDK's update sends only the fields its caller set, in this one PUT.\nDates settle server-side: a start date fills an empty due date, and\nclearing the due date clears the start date too.",
         "operationId": "ReplaceTodo",
         "requestBody": {
           "content": {
@@ -30409,10 +31902,16 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true,
-          "preservedOnOmission": [
-            "repetition_schedule_attributes"
-          ]
+          "explicitClears": [
+            "description",
+            "assignee_ids",
+            "completion_subscriber_ids",
+            "due_on",
+            "starts_on"
+          ],
+          "explicitClearDefaults": {
+            "due_on": "starts_on"
+          }
         }
       }
     },
@@ -30718,7 +32217,7 @@
     },
     "/{accountId}/todosets/todolists/{todolistId}/position.json": {
       "put": {
-        "description": "Reposition a to-do list within its to-do set.\nposition is the 1-based index among the to-do lists the caller can see; the server\ntranslates it relative to loose to-dos and hidden completed lists. Shifts siblings.",
+        "description": "Reposition a to-do list within its to-do set, or move it under another parent\nin the same project. Shifts siblings.\n\n`position` is 1-based, and `show_completed` says which lists it counts.\nLeave `show_completed` out and it counts only the incomplete lists: a caller\nthat shows completed lists too, and counts them, has to send `true` or the\nlist lands lower than asked.\n\n`parent_id` names the project's to-do set or one of its to-do lists to move the\nlist under, as a group in the second case. Lists nest one level deep, so a list\nthat has groups can't go under another list, and nothing can go under a group:\nboth answer 422.\n\n`todolistId` may name a to-do list group too. With the project's to-do set as\n`parent_id` (the `parent` of the list the group is in), the group leaves its\nlist and becomes a to-do list of its own, with its to-dos, keeping its id:\nthis is how the API turns a group into a list. `position` and\n`show_completed` place it among the to-do set's lists as for any list. An\narchived group answers 204 and stays in its list. A trashed group, in the trash\non its own or with its list, can still move, and under the active to-do set it\ncomes out of the trash, as any trashed recording moved somewhere active does:\ncheck its `status` before promoting it. 403 when the caller can't move it,\nwhich its `can_move` reports.",
         "operationId": "RepositionTodolist",
         "requestBody": {
           "content": {
@@ -31244,7 +32743,8 @@
           "kind": "HillChartVersions",
           "paths": [
             "buckets/{bucketId}/todosets/{todosetId}/hills/versions"
-          ]
+          ],
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -32680,7 +34180,7 @@
         }
       },
       "post": {
-        "description": "Create a new upload in a vault",
+        "description": "Create a new upload in a vault\n\nPublishes a staged attachment, named by `attachable_sgid`, as an upload. The\nSDK doesn't resend it after a lost answer or a 5xx, so after either the\nupload may or may not have been saved, and what to do next is the caller's\ndecision.\n\nSending it again with the same `attachable_sgid` is safe: since BC3 #14934\n(6699d5c), publishing the same staged attachment again never creates a\nsecond upload, even while the first request is still running. That covers\none staged attachment, not one file staged twice. A server from before it\ncan save both when the two requests overlap.\n\nA retry's `201` means the first request saved nothing and this one did.\n\nA retry's `404` leaves it unknown: the first request probably saved its\nupload, which uses up the attachment, but a bad `attachable_sgid` answers\nthe same.\n\nA retry's `507` leaves it unknown too: the storage limit is checked first,\nso this says nothing about the first request, whose upload may be what\nreached the limit.\n\nA retry that lands just as the first request finishes can also get a 5xx;\nsend it again. After a `404` or `507`, look for the upload with\n`ListUploads`, but its absence is no proof that nothing was saved: the list\ncan lag a new upload by a few seconds, and the first request may still be\nfinishing. Don't stage the file again to retry: that makes a new\n`attachable_sgid`, and publishing it can create a second upload.",
         "operationId": "CreateUpload",
         "requestBody": {
           "content": {
@@ -32741,6 +34241,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
                 }
               }
             }
@@ -33481,6 +34991,21 @@
         ],
         "x-basecamp-open-enum": true
       },
+      "AssignCardRequestContent": {
+        "type": "object",
+        "properties": {
+          "assignee_id": {
+            "type": "string",
+            "description": "The id of the person to assign, as a string, or `me` for the current\nperson. Replaces everyone assigned to the card now."
+          }
+        },
+        "required": [
+          "assignee_id"
+        ]
+      },
+      "AssignCardResponseContent": {
+        "$ref": "#/components/schemas/Card"
+      },
       "BadRequestErrorResponseContent": {
         "type": "object",
         "properties": {
@@ -33576,6 +35101,29 @@
         "required": [
           "created_at",
           "id"
+        ]
+      },
+      "BubbleUpStatus": {
+        "type": "object",
+        "description": "The current user's bubble-up of one recording.",
+        "properties": {
+          "bubbled": {
+            "type": "boolean",
+            "description": "True while the recording is bubbled up for the current user."
+          },
+          "bubble_up_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a scheduled bubble-up resurfaces the recording. Always present;\n`null` when none is scheduled, including while it is bubbled up now.\nRequired-presence with nullable value, like `Draft.scheduled_posting_at`.",
+            "format": "date-time",
+            "x-go-type": "time.Time"
+          }
+        },
+        "required": [
+          "bubble_up_at",
+          "bubbled"
         ]
       },
       "BucketCardsGroup": {
@@ -33860,6 +35408,11 @@
           },
           "original": {
             "$ref": "#/components/schemas/CampfireLineOriginal"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The string the line's sender gave when creating it, so a client can match\na line it sent to its own pending copy. Null when there was none\n(BC3 #14759).",
+            "nullable": true
           }
         },
         "required": [
@@ -33880,12 +35433,14 @@
       },
       "CampfireLineAttachment": {
         "type": "object",
+        "description": "A file on an upload line (`chats/lines/_upload.json.jbuilder`). A gallery is\none upload line with a file for each picture.",
         "properties": {
           "title": {
             "type": "string"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "A preview of the file, when `previewable`."
           },
           "filename": {
             "type": "string"
@@ -33900,6 +35455,46 @@
           "download_url": {
             "type": "string",
             "x-basecamp-auth-routable-url": {}
+          },
+          "width": {
+            "type": "integer",
+            "description": "Pixel width. With `height`, the ratio to draw the preview at when the file\nis `previewable`; the preview itself can be smaller. Null until the\npreview is made and for a file without dimensions, and may be\nfloat-spelled (`1024.0`), see `RichTextAttachment.width` (BC3 #14763).",
+            "format": "int32",
+            "nullable": true,
+            "x-go-type": "types.FlexInt",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "height": {
+            "type": "integer",
+            "description": "See `width`.",
+            "format": "int32",
+            "nullable": true,
+            "x-go-type": "types.FlexInt",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "key": {
+            "type": "string",
+            "description": "The file's storage key."
+          },
+          "previewable": {
+            "type": "boolean",
+            "description": "Whether `url`, `preview_url` and `thumbnail_url` show a preview."
+          },
+          "preview_url": {
+            "type": "string",
+            "description": "Full-size preview URL."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "description": "Thumbnail URL."
+          },
+          "processing_preview": {
+            "type": "boolean",
+            "description": "True while the preview is still being made, and absent otherwise.\nProcessing can fail or take long, so don't wait for it indefinitely."
           }
         }
       },
@@ -34133,6 +35728,11 @@
           },
           "subtasks_url": {
             "type": "string"
+          },
+          "comment_count": {
+            "type": "integer",
+            "description": "Comment count of the card: the singular branch-partial key that\nkanban/cards/_card.json.jbuilder emits beside the envelope's plural\n`comments_count`. The same pair a gauge needle carries.",
+            "format": "int32"
           }
         },
         "required": [
@@ -34218,7 +35818,10 @@
           },
           "comments_count": {
             "type": "integer",
-            "format": "int32"
+            "deprecated": true,
+            "description": "This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead",
+            "format": "int32",
+            "x-deprecated-reason": "This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead"
           },
           "cards_url": {
             "type": "string"
@@ -34254,6 +35857,11 @@
           "can_archive_or_trash": {
             "type": "boolean",
             "description": "See `can_move`."
+          },
+          "comment_count": {
+            "type": "integer",
+            "description": "How many comments the column has. The list partial renders the envelope\nwithout its comment keys, so a column has no `comments_count`.",
+            "format": "int32"
           }
         },
         "required": [
@@ -35039,6 +36647,11 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "The cloud file's color label in Docs & Files: white, red, orange, yellow,\ngreen, blue, aqua, purple, gray, pink or brown. Null and white both mean\nno label (BC3 #14775).",
+            "nullable": true
           }
         },
         "required": [
@@ -35167,6 +36780,26 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "boosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Boost"
+            },
+            "description": "Every boost on the comment, oldest first. Sent only by the list of a\nrecording's comments, where it is empty when there are none; everywhere\nelse a comment has `boosts_count` and `boosts_url` alone\n(BC3 #14769).",
+            "x-go-type-skip-optional-pointer": true
+          },
+          "original_id": {
+            "type": "integer",
+            "description": "The ID of the comment this one replies to (BC3 #14768). Absent when the\ncomment is not a reply; kept after the quoted comment is deleted.",
+            "format": "int64"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The part of the quoted comment the reply picked out, as plain text.\nPresent only when the reply was created with one; show it instead of the\noriginal's `content`."
+          },
+          "original": {
+            "$ref": "#/components/schemas/CommentOriginal"
           }
         },
         "required": [
@@ -35185,6 +36818,80 @@
           "updated_at",
           "url",
           "visible_to_clients"
+        ]
+      },
+      "CommentOriginal": {
+        "type": "object",
+        "description": "The comment a reply quotes, as carried in a reply's `original`\n(`comments/_original.json.jbuilder`). Not a full `Comment`: it has no\n`parent`, `bucket`, `updated_at` or boosts, and never carries its own\n`original`. `creator` has `id`, `name` and `avatar_url` only. The quoted\npart, when there is one, is the reply's own `excerpt`.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RecordingStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "creator": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "content": {
+            "type": "string"
+          },
+          "content_attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RichTextAttachment"
+            }
+          },
+          "title": {
+            "type": "string",
+            "description": "The quoted comment's title, such as `Re: We won Leto!` (BC3 #15104)."
+          },
+          "type": {
+            "$ref": "#/components/schemas/RecordingType",
+            "description": "`Comment` (BC3 #15104)."
+          }
+        },
+        "required": [
+          "app_url",
+          "content",
+          "content_attachments",
+          "created_at",
+          "creator",
+          "id",
+          "status",
+          "url"
+        ]
+      },
+      "ContentVersionConflictErrorResponseContent": {
+        "type": "object",
+        "description": "409 from UpdateMessage and ReplaceDocument: the message or document was\nedited after the read whose `content_version` the update carried, and nothing\nwas saved (BC3 #15108). Read it again, reapply the change to what is there\nnow, and send that read's version. Resending the same body with the version\nbelow overwrites the edit the conflict protected.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "The version Basecamp holds now."
+          }
+        },
+        "required": [
+          "content_version",
+          "error"
         ]
       },
       "CopyRecordingRequestContent": {
@@ -35223,9 +36930,85 @@
       },
       "CreateAttachmentResponseContent": {
         "type": "object",
+        "description": "The uploaded attachment. Only `attachable_sgid` is sure to be sent: Basecamp\nsent nothing else from the API host before BC3 #15097, so the rest are\noptional.",
         "properties": {
           "attachable_sgid": {
+            "type": "string",
+            "description": "Signed global ID for embedding the file in rich text."
+          },
+          "id": {
+            "type": "integer",
+            "description": "The attachment's id.",
+            "format": "int64"
+          },
+          "sgid": {
+            "type": "string",
+            "description": "Signed global ID for embedding the file in rich text. Same value as\n`attachable_sgid`."
+          },
+          "status_url": {
+            "type": "string",
+            "description": "URL to poll for whether the preview is still being made."
+          },
+          "caption": {
+            "type": "string",
+            "description": "The caption written under the file. Null on a new upload, which has none.",
+            "nullable": true
+          },
+          "byte_size": {
+            "type": "integer",
+            "description": "Size of the file in bytes.",
+            "format": "int64"
+          },
+          "content_type": {
             "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "description": "Pixel width. Null when Basecamp doesn't know it, and may be float-spelled\n(`1024.0`); see `RichTextAttachment.width`.",
+            "format": "int32",
+            "nullable": true,
+            "x-go-type": "types.FlexInt",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "height": {
+            "type": "integer",
+            "description": "Pixel height. Null when Basecamp doesn't know it; see `width`.",
+            "format": "int32",
+            "nullable": true,
+            "x-go-type": "types.FlexInt",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "key": {
+            "type": "string",
+            "description": "Basecamp's storage key for the file, the one its preview and download URLs\nare built from."
+          },
+          "filename": {
+            "type": "string"
+          },
+          "download_url": {
+            "type": "string",
+            "description": "URL of the uploaded file.",
+            "x-basecamp-auth-routable-url": {}
+          },
+          "previewable": {
+            "type": "boolean",
+            "description": "Whether Basecamp shows the file as a preview image."
+          },
+          "processing_preview": {
+            "type": "boolean",
+            "description": "True while Basecamp is still making the preview, so the preview and\nthumbnail URLs may not show the file yet. Absent otherwise."
+          },
+          "preview_url": {
+            "type": "string",
+            "description": "URL of a full-size preview image of the file."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "description": "URL of a thumbnail image of the file, sized for a card."
           }
         }
       },
@@ -35261,7 +37044,7 @@
           },
           "uuid": {
             "type": "string",
-            "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWithout a `uuid`, every request creates a line."
+            "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWhile the first attempt is still running, a repeat can answer 422; send\nit again. Without a `uuid`, every request creates a line."
           }
         },
         "required": [
@@ -35453,6 +37236,42 @@
       },
       "CreateCommentResponseContent": {
         "$ref": "#/components/schemas/Comment"
+      },
+      "CreateDeviceRequestContent": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The device's name as the person would recognize it (\"Annie's iPhone\")."
+          },
+          "token": {
+            "type": "string",
+            "description": "The push token APNs or FCM issued for this install.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true,
+              "bearer": true
+            }
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DevicePlatform",
+            "description": "Which push service `token` belongs to."
+          },
+          "uuid": {
+            "type": "string",
+            "description": "A stable identifier the app keeps for this install; the upsert key."
+          }
+        },
+        "required": [
+          "name",
+          "platform",
+          "token",
+          "uuid"
+        ]
+      },
+      "CreateDeviceResponseContent": {
+        "$ref": "#/components/schemas/Device"
       },
       "CreateDirectUploadRequestContent": {
         "type": "object",
@@ -35928,6 +37747,18 @@
       "CreateRecordingBoostResponseContent": {
         "$ref": "#/components/schemas/Boost"
       },
+      "CreateReplyRequestContent": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "The reply's text: the new comment's content, or the new chat line's."
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
       "CreateScheduleEntryRequestContent": {
         "type": "object",
         "properties": {
@@ -36018,7 +37849,8 @@
             "format": "password",
             "x-basecamp-sensitive": {
               "category": "credential",
-              "redact": true
+              "redact": true,
+              "bearer": true
             }
           },
           "expires_in": {
@@ -36032,7 +37864,8 @@
             "format": "password",
             "x-basecamp-sensitive": {
               "category": "credential",
-              "redact": true
+              "redact": true,
+              "bearer": true
             }
           }
         },
@@ -36264,6 +38097,10 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Anything else is a 422."
           }
         },
         "required": [
@@ -36284,6 +38121,10 @@
           },
           "visible_to_clients": {
             "type": "boolean"
+          },
+          "track_todolist": {
+            "type": "boolean",
+            "description": "true plots the new list on the project's hill chart. Omitted, the list is\nnot tracked. Ignored where there is no hill chart, or one the caller can't\nchange. The response doesn't say whether the list is tracked."
           }
         },
         "required": [
@@ -36487,6 +38328,94 @@
       "CreateWormholeResponseContent": {
         "$ref": "#/components/schemas/Wormhole"
       },
+      "Device": {
+        "type": "object",
+        "description": "A device registered for push notifications: every column of bc3's\n`devices` row, as `render json: @device` serializes it.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "integer",
+            "description": "bc3's id for the user (the person in this account) the device belongs\nto. Not a person id: no other operation takes or answers it.",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "description": "The push token for `platform`'s service.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true,
+              "bearer": true
+            }
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevicePlatform"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-go-type": "DevicePlatform",
+            "description": "Which push service `token` belongs to. Null on a row registered before\nbc3 required it."
+          },
+          "uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The install's stable identifier. Null on a row registered before bc3\nkeyed devices on it.",
+            "x-go-type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "name",
+          "token",
+          "updated_at",
+          "user_id"
+        ]
+      },
+      "DevicePlatform": {
+        "description": "The push service a device's token belongs to. Values from bc3\napp/models/device.rb (`validates :platform, inclusion:`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "ios",
+              "android"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": true
+      },
       "DirectUploadBlob": {
         "type": "object",
         "description": "The file a direct upload will receive.",
@@ -36535,6 +38464,9 @@
       },
       "DisableCardColumnOnHoldResponseContent": {
         "$ref": "#/components/schemas/CardColumn"
+      },
+      "DisableMyNotificationsResponseContent": {
+        "$ref": "#/components/schemas/NotificationSettings"
       },
       "DisableProjectClientsResponseContent": {
         "$ref": "#/components/schemas/ProjectClientEnablement"
@@ -36667,6 +38599,15 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "The document's color label in Docs & Files: white, red, orange, yellow,\ngreen, blue, aqua, purple, gray, pink or brown. Null and white both mean\nno label (BC3 #14775).",
+            "nullable": true
+          },
+          "content_version": {
+            "type": "string",
+            "description": "Identifies the document's current title and content: it changes when\neither is edited, and not for a comment, boost, pin, or a change of\nsubscribers or status. Send it back with an update to have\nBasecamp refuse the update if someone edited the document in between\n(BC3 #15108). Opaque: compare for equality only."
           }
         },
         "required": [
@@ -36980,6 +38921,9 @@
       "EnableCardColumnOnHoldResponseContent": {
         "$ref": "#/components/schemas/CardColumn"
       },
+      "EnableMyNotificationsResponseContent": {
+        "$ref": "#/components/schemas/NotificationSettings"
+      },
       "EnableOutOfOfficeRequestContent": {
         "type": "object",
         "properties": {
@@ -37223,6 +39167,15 @@
               "$ref": "#/components/schemas/RichTextAttachment"
             },
             "x-go-type-skip-optional-pointer": true
+          },
+          "color": {
+            "type": "string",
+            "description": "Color label in Docs & Files, on the Upload and Document variants: white,\nred, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null\nand white both mean no label (BC3 #14775). Attachments omit it.",
+            "nullable": true
+          },
+          "content_version": {
+            "type": "string",
+            "description": "Present on a document (BC3 #15108): see `Document.content_version`."
           }
         }
       },
@@ -37534,7 +39487,7 @@
               "string",
               "null"
             ],
-            "description": "Gauges URL covering this folder's projects; always emitted, `null` when\nnone of them is gauged. `@required` models the presence \u2014 the nullability\nis layered on in the OpenAPI (smithy-build.json jsonAdd -> type:\n[\"string\",\"null\"]), so Go types it *string because the value is nullable,\nnot because the key is optional.",
+            "description": "The API's gauges list for this folder's projects (ListGauges, filtered by\n`bucket_ids`); always emitted, `null` when none of them is gauged.\n`@required` models the presence \u2014 the nullability is layered on in the\nOpenAPI (smithy-build.json jsonAdd -> type: [\"string\",\"null\"]), so Go types\nit *string because the value is nullable, not because the key is optional.",
             "x-go-type": "string"
           },
           "color": {
@@ -37559,6 +39512,11 @@
           "bookmarked": {
             "type": "boolean",
             "description": "True when the folder is pinned on the current user's home screen. Only\nGetHome's `stacks` carry it; ListFolders and the single-folder operations\nomit it."
+          },
+          "gauges_app_url": {
+            "type": "string",
+            "description": "The same gauges as gauges_url, as a web page (Mission Control) on the web\nhost, for a person to open; `null` when `gauges_url` is. Optional, unlike\ngauges_url, so a server from before bc3 sent it still reads: absent and\n`null` both mean there is no page to open. Last in the shape so Kotlin's\npositional constructor arguments keep their places.",
+            "nullable": true
           }
         },
         "required": [
@@ -37629,7 +39587,7 @@
               "string",
               "null"
             ],
-            "description": "Gauges URL covering this folder's projects; always emitted, `null` when\nnone of them is gauged. Required-and-nullable (see Folder.gauges_url).",
+            "description": "The API's gauges list for this folder's projects; always emitted, `null`\nwhen none of them is gauged. Required-and-nullable (see Folder.gauges_url).",
             "x-go-type": "string"
           },
           "color": {
@@ -37657,6 +39615,11 @@
               "$ref": "#/components/schemas/Project"
             },
             "description": "The projects filed into this folder, expanded. Always emitted; empty for\nan empty folder."
+          },
+          "gauges_app_url": {
+            "type": "string",
+            "description": "The same gauges as gauges_url, as a web page (Mission Control); `null`\nwhen `gauges_url` is. Optional and last (see Folder.gauges_app_url).",
+            "nullable": true
           }
         },
         "required": [
@@ -38169,6 +40132,9 @@
       "GetBoostResponseContent": {
         "$ref": "#/components/schemas/Boost"
       },
+      "GetBubbleUpResponseContent": {
+        "$ref": "#/components/schemas/BubbleUpStatus"
+      },
       "GetBubbleUpsResponseContent": {
         "type": "array",
         "items": {
@@ -38213,6 +40179,9 @@
       },
       "GetCommentResponseContent": {
         "$ref": "#/components/schemas/Comment"
+      },
+      "GetDeviceResponseContent": {
+        "$ref": "#/components/schemas/Device"
       },
       "GetDocumentResponseContent": {
         "$ref": "#/components/schemas/Document"
@@ -38378,6 +40347,26 @@
       "GetInboxResponseContent": {
         "$ref": "#/components/schemas/Inbox"
       },
+      "GetMatchingPingGroupsResponseContent": {
+        "type": "object",
+        "properties": {
+          "forkable": {
+            "type": "boolean",
+            "description": "Whether a Ping with exactly these people already exists, the one\nCreatePing returns unless `new_group` is true."
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PingGroupMatch"
+            },
+            "description": "Other group Pings with all of these people in them."
+          }
+        },
+        "required": [
+          "forkable",
+          "matches"
+        ]
+      },
       "GetMessageBoardResponseContent": {
         "$ref": "#/components/schemas/MessageBoard"
       },
@@ -38420,6 +40409,9 @@
       },
       "GetMyNoteResponseContent": {
         "$ref": "#/components/schemas/MyNote"
+      },
+      "GetMyNotificationSettingsResponseContent": {
+        "$ref": "#/components/schemas/NotificationSettings"
       },
       "GetMyNotificationsResponseContent": {
         "type": "object",
@@ -38856,6 +40848,11 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "The Google document's color label in Docs & Files: white, red, orange, yellow,\ngreen, blue, aqua, purple, gray, pink or brown. Null and white both mean\nno label (BC3 #14775).",
+            "nullable": true
           }
         },
         "required": [
@@ -39471,16 +41468,46 @@
           "$ref": "#/components/schemas/Message"
         }
       },
+      "ListMyAssigningsByProjectResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/MyAssignmentProject"
+        }
+      },
+      "ListMyAssignmentsByProjectResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/MyAssignmentProject"
+        }
+      },
       "ListMyBookmarksResponseContent": {
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/Bookmark"
         }
       },
+      "ListMyCompletedAssigningsResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/MyAssignment"
+        }
+      },
+      "ListMyCompletedAssignmentsResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/MyAssignment"
+        }
+      },
       "ListMyDraftsResponseContent": {
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/Draft"
+        }
+      },
+      "ListMyOverdueAssigningsResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/MyAssignment"
         }
       },
       "ListPeopleResponseContent": {
@@ -39505,6 +41532,12 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/Ping"
+        }
+      },
+      "ListProjectAutocompletablesResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/PingAutocompletable"
         }
       },
       "ListProjectPeopleResponseContent": {
@@ -39730,6 +41763,10 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "Identifies the message's current subject and content: it changes when\neither is edited, and not for a comment, boost, pin, or a change of\nsubscribers, status or category. Send it back with an update to have\nBasecamp refuse the update if someone edited the message in between\n(BC3 #15108). Opaque: compare for equality only."
           }
         },
         "required": [
@@ -40089,6 +42126,73 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "MyAssignmentProject": {
+        "type": "object",
+        "description": "One project's slice of a by-project assignment list. The same project can\ncome again at the start of the next page with the rest of its lists; merge\nby `id`. Every key is emitted unconditionally, so all are required.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "starred": {
+            "type": "boolean",
+            "description": "Whether the current user starred the project. Always false for an agent."
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyAssignmentProjectList"
+            }
+          }
+        },
+        "required": [
+          "app_url",
+          "id",
+          "lists",
+          "name",
+          "starred"
+        ]
+      },
+      "MyAssignmentProjectList": {
+        "type": "object",
+        "description": "One list's slice of a project's assignments. The same list can come again\nat the start of the next page with the rest of its assignments; merge by\n`id`, not by `title`.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "$ref": "#/components/schemas/RecordingType",
+            "description": "What `id` is: `Todolist` for a to-do list or a group in one, `Todoset`\nfor to-dos outside any list, `Kanban::Triage`, `Kanban::NotNowColumn`,\n`Kanban::Column` or `Kanban::DoneColumn` for a card table column, or\n`Kanban::OnHold` for a column's on hold section."
+          },
+          "title": {
+            "type": "string",
+            "description": "The heading My Tasks shows: `List`, `List: Group` or\n`Card table: Column`."
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyAssignment"
+            }
+          }
+        },
+        "required": [
+          "app_url",
+          "assignments",
+          "id",
+          "title",
+          "type"
         ]
       },
       "MyNote": {
@@ -40554,6 +42658,61 @@
           "updated_at"
         ]
       },
+      "NotificationSettings": {
+        "type": "object",
+        "description": "The current user's notification settings.",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/NotificationSettingsState"
+          },
+          "hide_badge_counts": {
+            "type": "boolean",
+            "description": "Whether unread badges leave out the count."
+          },
+          "sort_pings_first": {
+            "type": "boolean",
+            "description": "Whether Pings sort above other notifications."
+          },
+          "refresh_in": {
+            "type": "integer",
+            "description": "Seconds until `refresh_at`, rounded up. Sent only with it.",
+            "format": "int32"
+          },
+          "refresh_at": {
+            "type": "string",
+            "description": "When the current snooze or off-hours period ends, and so when to read the\nsettings again. Absent when neither is running.",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          }
+        },
+        "required": [
+          "hide_badge_counts",
+          "sort_pings_first",
+          "state"
+        ]
+      },
+      "NotificationSettingsState": {
+        "description": "Whether a person's notifications are on, and if not, why. Values from bc3\napp/models/user/notifications_setting.rb (`#state`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "on",
+              "snoozed",
+              "off_by_choice",
+              "off_by_schedule",
+              "off_de_facto"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": true
+      },
       "OutOfOffice": {
         "type": "object",
         "description": "When out of office is not enabled, `enabled` is `false` and\n`start_date`, `end_date`, and `back_on_date` are omitted.",
@@ -40814,6 +42973,18 @@
           },
           "can_access_hill_charts": {
             "type": "boolean"
+          },
+          "tombstoned_at": {
+            "type": "string",
+            "description": "When the person was removed from the account. Absent for anyone who\nhasn't been.",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "out_of_office": {
+            "$ref": "#/components/schemas/PersonOutOfOffice"
           }
         },
         "required": [
@@ -40837,6 +43008,24 @@
           "id",
           "name"
         ]
+      },
+      "PersonOutOfOffice": {
+        "type": "object",
+        "description": "The days a person is away, as short display strings (`\"Sep 01\"`), with no\nyear. They are not ISO 8601 dates, whatever BC3's people docs say: BC3\nrenders them with `l(date, format: :short)`. Show them as they are.\n`GetOutOfOffice` answers ISO 8601, but only for yourself or someone whose\ndates you may edit; for anyone else it is a 403.",
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "description": "First day away."
+          },
+          "end_date": {
+            "type": "string",
+            "description": "Last day away."
+          },
+          "back_on_date": {
+            "type": "string",
+            "description": "First day back: the day after `end_date`."
+          }
+        }
       },
       "Ping": {
         "type": "object",
@@ -40931,7 +43120,7 @@
       },
       "PingAutocompletable": {
         "type": "object",
-        "description": "One entry of the Pings people-picker, as bc3's\n`Autocompletables::PeopleSerializer` renders it. Which keys are present\ndepends on `type`; see ListPingAutocompletables.",
+        "description": "One entry of a people picker, as bc3's `Autocompletables::PeopleSerializer`\nrenders it for the Pings picker (ListPingAutocompletables) and a project's\nmention and assignee pickers (ListProjectAutocompletables). Which keys are\npresent depends on `type`; see ListPingAutocompletables.",
         "properties": {
           "type": {
             "type": "string",
@@ -41077,6 +43266,77 @@
           "start_date"
         ]
       },
+      "PingGroupMatch": {
+        "type": "object",
+        "description": "A group Ping GetMatchingPingGroups offers. A Ping without its Campfire, links\nand bookmark; GetPing reads the rest by `id`.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The Ping's id, which is also its bucket's id.",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "title": {
+            "type": "string",
+            "description": "The Ping's name for the caller: its given name when `named`, else the\nnames of the other people in it."
+          },
+          "named": {
+            "type": "boolean",
+            "description": "Whether someone gave the Ping a name."
+          },
+          "image_url": {
+            "type": "string",
+            "description": "The Ping's own image, present only when one was uploaded."
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "description": "The people in the Ping other than the caller."
+          }
+        },
+        "required": [
+          "app_url",
+          "avatar_url",
+          "created_at",
+          "id",
+          "named",
+          "people",
+          "title",
+          "updated_at",
+          "url"
+        ]
+      },
       "PingLinks": {
         "type": "object",
         "description": "The Ping's Campfire endpoints, so a client need not derive them from\n`room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`\nand `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those\nare read from the Ping's own fields.",
@@ -41184,16 +43444,24 @@
       },
       "PreviewableAttachment": {
         "type": "object",
+        "description": "A previewable file in a notification's content: an image, or a video or\ndocument Basecamp can draw a thumbnail for. A notification carries at most\nthe first 10.",
         "properties": {
           "id": {
             "type": "integer",
+            "description": "The attachment's id.",
             "format": "int64"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it",
+            "x-deprecated-reason": "This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it"
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead",
+            "x-deprecated-reason": "This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead"
           },
           "content_type": {
             "type": "string"
@@ -41203,15 +43471,67 @@
           },
           "filesize": {
             "type": "integer",
-            "format": "int64"
+            "deprecated": true,
+            "description": "This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead",
+            "format": "int64",
+            "x-deprecated-reason": "This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead"
           },
           "width": {
             "type": "integer",
+            "description": "Pixel width of the original. Basecamp sends null when it doesn't know it.",
             "format": "int32"
           },
           "height": {
             "type": "integer",
+            "description": "Pixel height of the original. Basecamp sends null when it doesn't know it.",
             "format": "int32"
+          },
+          "caption": {
+            "type": "string",
+            "description": "The caption written under the file. Null when it has none.",
+            "nullable": true
+          },
+          "byte_size": {
+            "type": "integer",
+            "description": "Size of the file in bytes.",
+            "format": "int64"
+          },
+          "download_url": {
+            "type": "string",
+            "description": "URL of the original file.",
+            "x-basecamp-auth-routable-url": {}
+          },
+          "preview_url": {
+            "type": "string",
+            "description": "URL of a full-size preview image of the file."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "description": "URL of a thumbnail image of the file, sized for a card."
+          },
+          "previewable": {
+            "type": "boolean",
+            "description": "Whether Basecamp can draw a preview of the file. Always true here, since a\nnotification lists only previewable attachments."
+          },
+          "processing_preview": {
+            "type": "boolean",
+            "description": "True while Basecamp is still making the preview, so the preview and\nthumbnail URLs may not show the file yet. Absent otherwise."
+          },
+          "attachable_sgid": {
+            "type": "string",
+            "description": "Signed global ID for embedding the file in rich text. Same value as `sgid`."
+          },
+          "sgid": {
+            "type": "string",
+            "description": "Signed global ID for embedding the file in rich text."
+          },
+          "status_url": {
+            "type": "string",
+            "description": "URL to poll just after an upload for whether the preview is still being\nmade. Basecamp answers it with 403 once the file is in use, as one in a\nnotification is."
+          },
+          "key": {
+            "type": "string",
+            "description": "Basecamp's storage key for the file, the one its preview and download URLs\nare built from."
           }
         }
       },
@@ -41334,6 +43654,18 @@
             "$ref": "#/components/schemas/ClientSide",
             "deprecated": true,
             "x-deprecated-reason": "This shape is deprecated since 2024-01: Use Client Visibility feature instead"
+          },
+          "color": {
+            "type": "string",
+            "description": "The current user's own color for the project on their home screen, which\nnobody else sees: white, red, orange, yellow, green, blue, aqua, purple,\ngray, pink or brown. Null when they haven't picked one, and always null for\nan agent. Not the `color` that CreateProject and UpdateProject set, which is\nthe project's own and isn't returned.",
+            "nullable": true
+          },
+          "people": {
+            "$ref": "#/components/schemas/ProjectPeople"
+          },
+          "all_access": {
+            "type": "boolean",
+            "description": "True when the project is all-access for the current user: its access policy\nlets them join without an invitation, whether or not they have. False on an\ninvite-only project, and for someone the policy leaves out. Absent on BC4."
           }
         },
         "required": [
@@ -41547,6 +43879,18 @@
           "url"
         ]
       },
+      "ProjectPeople": {
+        "type": "object",
+        "description": "The people on a project, by group, for drawing a row of avatars. Only the\nteam is sent: the project's clients are not in it. Absent on BC4.",
+        "properties": {
+          "team": {
+            "$ref": "#/components/schemas/ProjectTeam"
+          }
+        },
+        "required": [
+          "team"
+        ]
+      },
       "ProjectPurpose": {
         "description": "What a project is for. Values from bc3 app/models/project/purpose.rb\n(`enum_with_change_tracking :purpose`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "anyOf": [
@@ -41585,6 +43929,59 @@
           }
         ],
         "x-basecamp-open-enum": true
+      },
+      "ProjectTeam": {
+        "type": "object",
+        "description": "The team on a project: how many there are, and the first few to draw.",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "Everyone on the team, however many `sample` holds.",
+            "format": "int32"
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectTeamPerson"
+            },
+            "description": "The first people on the team, up to 20. ListProjectPeople pages through\neveryone with access to the project, its clients included."
+          }
+        },
+        "required": [
+          "count",
+          "sample"
+        ]
+      },
+      "ProjectTeamPerson": {
+        "type": "object",
+        "description": "A person as a project's team sample renders them: id, name and avatar only.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          }
+        },
+        "required": [
+          "avatar_url",
+          "id",
+          "name"
+        ]
       },
       "ProjectWallpaper": {
         "type": "object",
@@ -42223,6 +44620,10 @@
           },
           "creator": {
             "$ref": "#/components/schemas/Person"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "Present on a message or document (BC3 #15108): see `Message.content_version`\nand `Document.content_version`."
           }
         },
         "required": [
@@ -42556,6 +44957,10 @@
           },
           "content": {
             "type": "string"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "The `content_version` of the read this update is based on. When the\ndocument's title or content has been edited since, Basecamp answers 409\n(ContentVersionConflictError) and saves nothing. Send the version you read,\nnever one fetched just to send: a fresh version always matches, and the\nupdate then erases the edit it should have stopped at. Omitted, the update\ngoes through unchecked."
           }
         }
       },
@@ -42591,7 +44996,7 @@
           },
           "all_day": {
             "type": "boolean",
-            "description": "Whether the entry occupies whole days rather than a time range.\n\nNot carved out, and the carve-out list is what makes that dangerous to\nforget: `schedule_entries.all_day` is NOT NULL with a `false` default, so\nomitting this member on a replace resets it \u2014 silently converting an\nall-day entry into a midnight-to-midnight timed one. The SDK's merge-safe\nupdate and edit resend it from the read-back for exactly this reason.\n\nSending an explicit null is worse than omitting it: the column rejects\nNULL, so BC3 raises rather than falling back to the default. The same is\ntrue of highlighted."
+            "description": "Whether the entry occupies whole days rather than a time range.\n\nOmitting it keeps it. `schedule_entries.all_day` is NOT NULL with a\n`false` default, and the SDK's replace sends an unset one as false, which\nturns an all-day entry into a midnight-to-midnight timed one.\n\nSending an explicit null is worse than omitting it: the column rejects\nNULL, so BC3 raises rather than falling back to the default. The same is\ntrue of highlighted."
           },
           "notify": {
             "type": "boolean"
@@ -42719,7 +45124,13 @@
         "properties": {
           "position": {
             "type": "integer",
+            "description": "1-based index among the list's groups",
             "format": "int32"
+          },
+          "parent_id": {
+            "type": "integer",
+            "description": "A to-do list in the same project to move the group into instead of the list\nthat holds it. Omitted, the group stays in its list. 422 when it isn't one.\nAn archived list answers 204 too, and the group isn't moved.",
+            "format": "int64"
           }
         },
         "required": [
@@ -42731,7 +45142,17 @@
         "properties": {
           "position": {
             "type": "integer",
+            "description": "1-based index among the lists `show_completed` counts, the moved list left out",
             "format": "int32"
+          },
+          "show_completed": {
+            "type": "boolean",
+            "description": "Which lists `position` counts: true counts every list, completed ones\nincluded. Omitted or false, it counts only incomplete lists. (Omitted on a\nrequest that carries a web session's cookie, it follows that session's \"show\ncompleted lists\" setting.)"
+          },
+          "parent_id": {
+            "type": "integer",
+            "description": "The to-do set, or a to-do list, in the same project to move the list under\ninstead of its current parent. Omitted, the list stays where it is. 422 when\nit is neither. An archived list answers 204 too, and nothing moves. For a\nto-do list group, the project's to-do set turns the group into a to-do list\nof its own.",
+            "format": "int64"
           }
         },
         "required": [
@@ -43251,7 +45672,7 @@
               "string",
               "null"
             ],
-            "description": "Always present, always null. `api/searches/show.json.jbuilder` renders the\nrecording's own partial and then unconditionally overwrites `content` with\n`nil` to strip the large HTML body out of the search payload. The key is\ntherefore guaranteed present on every result \u2014 required \u2014 and its value is\nguaranteed null. Read `plain_text_content` instead.",
+            "description": "Always present, always null. `api/searches/show.json.jbuilder` renders the\nrecording's own partial and then unconditionally overwrites `content` with\n`nil` to strip the large HTML body out of the search payload. The key is\ntherefore guaranteed present on every result \u2014 required \u2014 and its value is\nguaranteed null. Read `plain_text_content` instead.\n\nBC3 also renders `content_version` on a message or document result. It is\nleft out here on purpose: a version vouches for the content read with it,\nand a result carries none. Read the message or document before updating it.",
             "x-go-type": "string"
           },
           "description": {
@@ -43291,7 +45712,7 @@
             "items": {
               "$ref": "#/components/schemas/SearchResultAttachment"
             },
-            "description": "File attachments on the result, in either of two wire shapes \u2014 see\n`SearchResultAttachment`.\n\nFor a result whose recordable carries downloadable rich-text\nattachments, `searches/show.json.jbuilder` emits this key through the\nsame `attachments/_attachment` partial that builds the rich-text\ncompanion array above, so it repeats that array's elements. For a chat\n*upload* line, `chats/lines/_upload.json.jbuilder` instead builds a\nbespoke six-key aggregate inline \u2014 and because upload lines have no\nrich-text attribute, the show template never overwrites it, so that\ndistinct shape survives to the wire.",
+            "description": "File attachments on the result, in either of two wire shapes \u2014 see\n`SearchResultAttachment`.\n\nFor a result whose recordable carries downloadable rich-text\nattachments, `searches/show.json.jbuilder` emits this key through the\nsame `attachments/_attachment` partial that builds the rich-text\ncompanion array above, so it repeats that array's elements. For a chat\n*upload* line, `chats/lines/_upload.json.jbuilder` instead builds a\naggregate inline (a `title` and `url` over the blob's own fields) \u2014 and because upload lines have no\nrich-text attribute, the show template never overwrites it, so that\ndistinct shape survives to the wire.",
             "x-go-type-skip-optional-pointer": true
           },
           "subject": {
@@ -43336,7 +45757,7 @@
           },
           "color": {
             "type": "string",
-            "description": "Color of a kanban list or gauge needle. Emitted unconditionally by both\nbranches with a null value when unset, so it is nullable (the enhance\npass layers `nullable: true` onto the OpenAPI).",
+            "description": "Color of a kanban list, gauge needle, to-do list or Docs & Files item.\nEmitted unconditionally by those partials with a null value when unset, so\nit is nullable (the enhance pass layers `nullable: true` onto the OpenAPI).",
             "nullable": true
           },
           "cards_count": {
@@ -43351,7 +45772,7 @@
           },
           "comment_count": {
             "type": "integer",
-            "description": "Comment count of a kanban list or gauge needle (branch-partial key,\nsingular `comment_count` \u2014 distinct from the envelope's\n`comments_count`, which a needle also carries).",
+            "description": "Comment count of a kanban list, card or gauge needle (branch-partial key,\nsingular `comment_count` \u2014 distinct from the envelope's\n`comments_count`, which a card and a needle also carry).",
             "format": "int32"
           },
           "cards_url": {
@@ -43428,6 +45849,56 @@
           "app_download_url": {
             "type": "string",
             "description": "Web (app-host) download URL of a file-attachment hit."
+          },
+          "completed": {
+            "type": "boolean",
+            "description": "Whether a to-do, card or subtask is done, or every to-do in a to-do list\nis. Absent on every other type of result."
+          },
+          "all_day": {
+            "type": "boolean",
+            "description": "Whether a schedule entry is all-day. Absent on every other type of result."
+          },
+          "starts_at": {
+            "type": "string",
+            "description": "When a schedule entry starts: a date for an all-day entry, else a\ntimestamp, as ScheduleEntry's `starts_at` describes. Absent on every other\ntype of result.",
+            "x-basecamp-date-or-date-time": true,
+            "x-go-type": "types.FlexibleTime",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "ends_at": {
+            "type": "string",
+            "description": "When a schedule entry ends. See `starts_at`.",
+            "x-basecamp-date-or-date-time": true,
+            "x-go-type": "types.FlexibleTime",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "documents_count": {
+            "type": "integer",
+            "description": "Number of documents directly in a folder. Absent on every other type of\nresult, like the two counts below. The three are not everything in the\nfolder: Google documents and cloud files have no count of their own.",
+            "format": "int32"
+          },
+          "uploads_count": {
+            "type": "integer",
+            "description": "Number of uploads directly in a folder. See `documents_count`.",
+            "format": "int32"
+          },
+          "vaults_count": {
+            "type": "integer",
+            "description": "Number of folders directly in a folder. See `documents_count`.",
+            "format": "int32"
+          },
+          "summary": {
+            "type": "string",
+            "description": "A schedule entry's title, as ScheduleEntry's `summary`; null when the entry\nhas none. Absent on every other type of result.",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "A to-do list's name, the same text as its `title`. Absent on every other\ntype of result."
           }
         },
         "required": [
@@ -43437,7 +45908,7 @@
       },
       "SearchResultAttachment": {
         "type": "object",
-        "description": "A file attached to a search result, in either of two wire shapes.\n\nThis is an optional-field superset over the two variants the search\nprojection emits (the TimelineAttachment approach): the rich-text\nattachment/blob shape rendered through `attachments/_attachment` +\n`blobs/_blob` \u2014 the same emitters `RichTextAttachment` models \u2014 and the\nbespoke six-key aggregate a chat upload line builds inline in\n`chats/lines/_upload.json.jbuilder`. Only the four keys both variants\nalways emit are `@required`; the rest identify their variant.",
+        "description": "A file attached to a search result, in either of two wire shapes.\n\nThis is an optional-field superset over the two variants the search\nprojection emits (the TimelineAttachment approach): the rich-text\nattachment/blob shape rendered through `attachments/_attachment` +\n`blobs/_blob` \u2014 the same emitters `RichTextAttachment` models \u2014 and the\naggregate a chat upload line builds inline in\n`chats/lines/_upload.json.jbuilder`: a `title` and `url` over the same\n`blobs/_blob` fields, since BC3 #14763. Only four keys are `@required`,\nthe ones both variants sent before that; `id`, `sgid` and `caption`\nidentify the rich-text variant, `title` and `url` the upload line.",
         "properties": {
           "filename": {
             "type": "string",
@@ -43468,19 +45939,19 @@
           },
           "previewable": {
             "type": "boolean",
-            "description": "Whether the blob can be previewed (rich-text variant)."
+            "description": "Whether the blob can be previewed (both variants)."
           },
           "preview_url": {
             "type": "string",
-            "description": "Full-size preview URL (rich-text variant)."
+            "description": "Full-size preview URL (both variants)."
           },
           "thumbnail_url": {
             "type": "string",
-            "description": "Thumbnail URL (rich-text variant)."
+            "description": "Thumbnail URL (both variants)."
           },
           "width": {
             "type": "integer",
-            "description": "Pixel width (rich-text variant) \u2014 null for non-image blobs and may be\nfloat-spelled (`1024.0`); see `RichTextAttachment.width`.",
+            "description": "Pixel width (both variants) \u2014 null for non-image blobs and may be\nfloat-spelled (`1024.0`); see `RichTextAttachment.width`.",
             "format": "int32",
             "nullable": true,
             "x-go-type": "types.FlexInt",
@@ -43490,7 +45961,7 @@
           },
           "height": {
             "type": "integer",
-            "description": "See `width` (rich-text variant).",
+            "description": "See `width` (both variants).",
             "format": "int32",
             "nullable": true,
             "x-go-type": "types.FlexInt",
@@ -43505,6 +45976,11 @@
           "url": {
             "type": "string",
             "description": "Browser preview URL of the blob (chat upload-line variant)."
+          },
+          "caption": {
+            "type": "string",
+            "description": "The caption its author gave the file, null without one (rich-text\nvariant).",
+            "nullable": true
           }
         },
         "required": [
@@ -43578,6 +46054,22 @@
       },
       "SetClientVisibilityResponseContent": {
         "$ref": "#/components/schemas/Recording"
+      },
+      "SnoozeMyNotificationsRequestContent": {
+        "type": "object",
+        "properties": {
+          "duration": {
+            "type": "integer",
+            "description": "How long to snooze for, in seconds.",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "duration"
+        ]
+      },
+      "SnoozeMyNotificationsResponseContent": {
+        "$ref": "#/components/schemas/NotificationSettings"
       },
       "SpotlightRecordingResponseContent": {
         "$ref": "#/components/schemas/Recording"
@@ -44254,7 +46746,7 @@
               "string",
               "null"
             ],
-            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md \u00a75, Merge-Safe Write Surface (Schedule\nEntries); \u00a710, Date/Time Fields).",
+            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md \u00a75, Write Surface (Schedule\nEntries); \u00a710, Date/Time Fields).",
             "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
@@ -44266,7 +46758,7 @@
               "string",
               "null"
             ],
-            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md \u00a75, Merge-Safe Write Surface (Schedule\nEntries); \u00a710, Date/Time Fields).",
+            "description": "A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a\nfull timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept\nverbatim on both sides (SPEC.md \u00a75, Write Surface (Schedule\nEntries); \u00a710, Date/Time Fields).",
             "x-basecamp-date-or-date-time": true,
             "x-go-type": "types.FlexibleTime",
             "x-go-type-import": {
@@ -45313,7 +47805,7 @@
       },
       "UpcomingAssignableParent": {
         "type": "object",
-        "description": "The to-do list, card column or parent to-do an assignable is filed under:\nid and title only, with no `type`, `url` or `app_url`.\n\nThe title is not always the parent's own: for a to-do inside a grouped\nlist, `todolist_or_group_title` folds in the grandparent list's title as\n\"List: Group\".",
+        "description": "What an upcoming-schedule item is filed under: id and title only, with no\n`type`, `url` or `app_url`.\n\nFor an assignable, the to-do list, card column or parent to-do. Its title\nis not always the parent's own: for a to-do inside a grouped list,\n`todolist_or_group_title` folds in the grandparent list's title as\n\"List: Group\".\n\nFor a schedule entry or recurring occurrence, the schedule, under its own\ntitle.",
         "properties": {
           "id": {
             "type": "integer",
@@ -45347,7 +47839,7 @@
       },
       "UpcomingScheduleEntry": {
         "type": "object",
-        "description": "One schedule entry as the upcoming-schedule report renders it.\n\nThis is NOT the ScheduleEntry projection. BC3 renders this report through\n`app/views/api/schedules/calendar/_entry.json.jbuilder`, a purpose-built\ncalendar partial, while GetScheduleEntry, GetScheduleEntryOccurrence,\nListScheduleEntries, CreateScheduleEntry and ReplaceScheduleEntry all render\n`schedules/entries/_entry.json.jbuilder` on top of the shared recording\npartial. The calendar partial does not render `recordings/_recording` at\nall \u2014 it writes its own keys \u2014 so relative to ScheduleEntry it drops\n`created_at`, `updated_at`, `title`, `inherits_status`, `parent`,\n`description_attachments`, `description`, `bookmark_url`,\n`subscription_url`, `comments_url`, `join_url`, `highlighted`,\n`boosts_count` and `boosts_url`, narrows `bucket` to id + name, and adds\n`recurring`, which no other schedule-entry projection emits.\n\nEvery member here is @required because the partial emits every key\nunconditionally: there is no `if` in it.",
+        "description": "One schedule entry as the upcoming-schedule report renders it.\n\nThis is NOT the ScheduleEntry projection. BC3 renders this report through\n`app/views/api/schedules/calendar/_entry.json.jbuilder`, a purpose-built\ncalendar partial, while GetScheduleEntry, GetScheduleEntryOccurrence,\nListScheduleEntries, CreateScheduleEntry and ReplaceScheduleEntry all render\n`schedules/entries/_entry.json.jbuilder` on top of the shared recording\npartial. The calendar partial does not render `recordings/_recording` at\nall \u2014 it writes its own keys \u2014 so relative to ScheduleEntry it drops\n`created_at`, `updated_at`, `title`, `inherits_status`,\n`description_attachments`, `description`, `bookmark_url`,\n`subscription_url`, `comments_url`, `join_url`, `boosts_count` and\n`boosts_url`, narrows `bucket` to id + name and `parent` to id + title, and\nadds `recurring`, which no other schedule-entry projection emits.\n\nEvery member here but `highlighted` is @required because the partial emits\nevery key unconditionally: there is no `if` in it. `highlighted` is the one\na server can lack (see it below).",
         "properties": {
           "id": {
             "type": "integer",
@@ -45376,6 +47868,10 @@
           "all_day": {
             "type": "boolean",
             "description": "Whether the entry occupies whole days rather than a time range.\nDiscriminates the two renderings of starts_at/ends_at below."
+          },
+          "highlighted": {
+            "type": "boolean",
+            "description": "Whether the entry is highlighted on its schedule. An occurrence reports\nits recurring entry's highlight: the report renders a copy of the entry's\nrecordable for each occurrence, as GetScheduleEntryOccurrence does.\n\nBC3 #14912 added it to the calendar partial. A server without that change\nomits the key, so it is optional rather than @required: a missing\n@required member fails a strict decoder on the whole response, which is\nhow this report became undecodable in Swift before (#635). Read an absent\nvalue as unknown, not as false."
           },
           "recurring": {
             "type": "boolean",
@@ -45416,6 +47912,9 @@
             "type": "integer",
             "description": "Comments on the entry \u2014 or, for an occurrence, on that occurrence.",
             "format": "int32"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/UpcomingAssignableParent"
           }
         },
         "required": [
@@ -45426,6 +47925,7 @@
           "creator",
           "ends_at",
           "id",
+          "parent",
           "participants",
           "recurring",
           "starts_at",
@@ -45659,6 +48159,33 @@
       "UpdateCommentResponseContent": {
         "$ref": "#/components/schemas/Comment"
       },
+      "UpdateDeviceRequestContent": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The device's name as the person would recognize it."
+          },
+          "token": {
+            "type": "string",
+            "description": "The push token APNs or FCM issued for this install.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true,
+              "bearer": true
+            }
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DevicePlatform",
+            "description": "Which push service `token` belongs to."
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The install's stable identifier, the key CreateDevice upserts on."
+          }
+        }
+      },
       "UpdateDoorPayload": {
         "type": "object",
         "properties": {
@@ -45815,7 +48342,12 @@
           },
           "category_id": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "x-basecamp-clearable": {}
+          },
+          "content_version": {
+            "type": "string",
+            "description": "The `content_version` of the read this update is based on. When the\nmessage's subject or content has been edited since, Basecamp answers 409\n(ContentVersionConflictError) and saves nothing. Send the version you read,\nnever one fetched just to send: a fresh version always matches, and the\nupdate then erases the edit it should have stopped at. Omitted, the update\ngoes through unchecked."
           }
         }
       },
@@ -45853,6 +48385,21 @@
       },
       "UpdateMyNoteResponseContent": {
         "$ref": "#/components/schemas/MyNote"
+      },
+      "UpdateMyNotificationSettingsRequestContent": {
+        "type": "object",
+        "properties": {
+          "sort_pings_first": {
+            "type": "boolean",
+            "description": "Whether Pings sort above other notifications."
+          }
+        },
+        "required": [
+          "sort_pings_first"
+        ]
+      },
+      "UpdateMyNotificationSettingsResponseContent": {
+        "$ref": "#/components/schemas/NotificationSettings"
       },
       "UpdateMyPreferencesRequestContent": {
         "type": "object",
@@ -46150,16 +48697,39 @@
       "UpdateTimesheetEntryResponseContent": {
         "$ref": "#/components/schemas/TimesheetEntry"
       },
+      "UpdateTodolistGroupRequestContent": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "type": "string",
+            "description": "The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown, or \"\" to clear it. Anything else is a 422."
+          },
+          "name": {
+            "type": "string",
+            "description": "The group's new name. Omitted, the name and description stay as they are. Sent, it erases the group's description."
+          }
+        },
+        "required": [
+          "color"
+        ]
+      },
+      "UpdateTodolistGroupResponseContent": {
+        "$ref": "#/components/schemas/Todolist"
+      },
       "UpdateTodolistOrGroupRequestContent": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve"
+            "description": "Name - presence-validated server-side, so an empty one is a 422. Required on replace; an update that omits it keeps the name"
           },
           "description": {
             "type": "string",
-            "description": "Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way"
+            "description": "Description (rich text HTML) - writable for a todolist group as well as a todolist. \"\" clears it. Basecamp keeps it when a body omits it, which the SDK's update does when it is unset; the SDK's replace sends \"\" for an unset one, clearing it"
+          },
+          "track_todolist": {
+            "type": "boolean",
+            "description": "true plots the list on the project's hill chart, false takes it off, and\nomitting it leaves the list as it is. Write-only: no response says whether\na list is tracked. Ignored for a group, and where there is no hill chart or\none the caller can't change."
           }
         },
         "required": [
@@ -46365,6 +48935,11 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "The upload's color label in Docs & Files: white, red, orange, yellow,\ngreen, blue, aqua, purple, gray, pink or brown. Null and white both mean\nno label (BC3 #14775).",
+            "nullable": true
           }
         },
         "required": [
@@ -46568,6 +49143,11 @@
           },
           "vaults_url": {
             "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "The folder's color label in Docs & Files: white, red, orange, yellow,\ngreen, blue, aqua, purple, gray, pink or brown. Null and white both mean\nno label (BC3 #14775).",
+            "nullable": true
           }
         },
         "required": [

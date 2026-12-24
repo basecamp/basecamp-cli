@@ -225,7 +225,7 @@ This command fetches the current list of projects and people from Basecamp
 and updates the local cache used for tab completion. Requires authentication.
 
 The cache is also updated automatically when you run commands like:
-  basecamp projects
+  basecamp projects list
   basecamp people list
   basecamp me
 

@@ -119,7 +119,7 @@ func runTodosetList(cmd *cobra.Command, project string) error {
 			},
 			output.Breadcrumb{
 				Action:      "todolists",
-				Cmd:         fmt.Sprintf("basecamp todolists --in %s", resolvedProjectID),
+				Cmd:         fmt.Sprintf("basecamp todolists list --in %s", resolvedProjectID),
 				Description: "List todolists",
 			},
 		),
@@ -209,7 +209,7 @@ func runTodosetShow(cmd *cobra.Command, project, todosetID string) error {
 	breadcrumbs := []output.Breadcrumb{
 		{
 			Action:      "todolists",
-			Cmd:         fmt.Sprintf("basecamp todolists --in %s", resolvedProjectID),
+			Cmd:         fmt.Sprintf("basecamp todolists list --in %s", resolvedProjectID),
 			Description: "List all todolists",
 		},
 		{

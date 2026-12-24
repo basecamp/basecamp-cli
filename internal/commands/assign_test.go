@@ -667,7 +667,7 @@ func TestAssignBatchLazyResolution(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify request ordering: todo/111 (404), todo/222 validation GET,
-	// THEN profile (me resolution), THEN the SDK's merge GET, THEN update.
+	// THEN profile (me resolution), THEN the update's single PUT.
 	transport.mu.Lock()
 	log := transport.requestLog
 	transport.mu.Unlock()
@@ -684,12 +684,11 @@ func TestAssignBatchLazyResolution(t *testing.T) {
 			putIdx = i
 		}
 	}
-	require.Len(t, todoGets, 2, "expected a validation GET and an SDK merge GET for /todos/222, got: %v", log)
+	require.Len(t, todoGets, 1, "expected only the validation GET for /todos/222 (Update is one PUT), got: %v", log)
 	require.NotEqual(t, -1, profileIdx, "expected GET /my/profile.json in request log")
 	require.NotEqual(t, -1, putIdx, "expected PUT for /todos/222 in request log")
 	assert.Greater(t, profileIdx, todoGets[0], "person resolution should happen after the valid todo is fetched")
-	assert.Greater(t, todoGets[1], profileIdx, "SDK merge GET should follow person resolution")
-	assert.Greater(t, putIdx, todoGets[1], "update PUT should follow the SDK merge GET")
+	assert.Greater(t, putIdx, profileIdx, "update PUT should follow person resolution")
 }
 
 func TestAssignBatchAllFailNeverResolvesAssignee(t *testing.T) {

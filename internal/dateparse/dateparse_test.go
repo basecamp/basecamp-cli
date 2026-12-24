@@ -5,7 +5,23 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// Chile starts daylight saving at midnight on 2026-09-06, so that day has no
+// 00:30 for a local timestamp to land on.
+func TestParseFromAcrossAMidnightClockChange(t *testing.T) {
+	santiago, err := time.LoadLocation("America/Santiago")
+	require.NoError(t, err)
+
+	after := time.Date(2026, 9, 7, 0, 30, 0, 0, santiago)
+	assert.Equal(t, "2026-09-07", ParseFrom("today", after))
+	assert.Equal(t, "2026-09-06", ParseFrom("yesterday", after))
+
+	before := time.Date(2026, 9, 5, 0, 30, 0, 0, santiago)
+	assert.Equal(t, "2026-09-06", ParseFrom("tomorrow", before))
+	assert.Equal(t, "2026-09-06", ParseFrom("sunday", before))
+}
 
 func TestParse(t *testing.T) {
 	// Use a fixed reference time for testing: Wednesday, 2024-01-17

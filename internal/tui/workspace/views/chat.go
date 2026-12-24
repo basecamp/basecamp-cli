@@ -97,10 +97,13 @@ type Chat struct {
 	selectedLineID int64 // the line currently selected for boost/action
 
 	// Pagination
-	totalCount  int  // total lines available (from X-Total-Count)
-	currentPage int  // last page loaded (1-based)
-	hasMore     bool // whether older messages exist
-	loadingMore bool // currently fetching older page
+	older       string // continuation to the lines before v.lines, empty at the chat's first
+	hasMore     bool   // whether older messages exist
+	loadingMore bool   // currently fetching older page
+
+	// rereadPending holds a refresh that found a poll already reading, to
+	// reread the window once that poll lands.
+	rereadPending bool
 
 	// Loading
 	spinner spinner.Model
@@ -131,18 +134,17 @@ func NewChat(session *workspace.Session) *Chat {
 	)
 
 	return &Chat{
-		session:     session,
-		pool:        pool,
-		styles:      styles,
-		keys:        defaultChatKeyMap(),
-		projectID:   scope.ProjectID,
-		chatID:      scope.ToolID,
-		viewport:    vp,
-		composer:    comp,
-		mode:        chatModeInput,
-		spinner:     s,
-		loading:     true,
-		currentPage: 1,
+		session:   session,
+		pool:      pool,
+		styles:    styles,
+		keys:      defaultChatKeyMap(),
+		projectID: scope.ProjectID,
+		chatID:    scope.ToolID,
+		viewport:  vp,
+		composer:  comp,
+		mode:      chatModeInput,
+		spinner:   s,
+		loading:   true,
 	}
 }
 
@@ -215,9 +217,7 @@ func (v *Chat) Init() tea.Cmd {
 
 	snap := v.pool.Get()
 	if snap.Usable() {
-		v.lines = snap.Data.Lines
-		v.totalCount = snap.Data.TotalCount
-		v.hasMore = v.totalCount > len(v.lines)
+		v.overlayPoolLines(snap.Data)
 		v.updateLastID()
 		// Default to most recent line for boost targeting
 		if len(v.lines) > 0 {
@@ -254,9 +254,7 @@ func (v *Chat) Update(msg tea.Msg) (workspace.View, tea.Cmd) {
 				}
 				v.lastID = newHighest
 
-				v.lines = snap.Data.Lines
-				v.totalCount = snap.Data.TotalCount
-				v.hasMore = v.totalCount > len(v.lines)
+				v.overlayPoolLines(snap.Data)
 				v.reconcilePending()
 				// Update boost target to latest line when new lines arrive
 				if len(v.lines) > 0 {
@@ -265,10 +263,15 @@ func (v *Chat) Update(msg tea.Msg) (workspace.View, tea.Cmd) {
 				v.renderMessages()
 				v.loading = false
 			}
+			var reread tea.Cmd
+			if v.rereadPending {
+				reread = v.rereadWindow()
+			}
 			if snap.State == data.StateError {
 				v.loading = false
-				return v, workspace.ReportError(snap.Err, "loading chat")
+				return v, tea.Batch(reread, workspace.ReportError(snap.Err, "loading chat"))
 			}
+			return v, reread
 		}
 		return v, nil
 
@@ -302,7 +305,7 @@ func (v *Chat) Update(msg tea.Msg) (workspace.View, tea.Cmd) {
 	case workspace.RefreshMsg:
 		v.pool.Invalidate()
 		v.loading = true
-		return v, tea.Batch(v.spinner.Tick, v.pool.Fetch(v.session.Hub().ProjectContext()))
+		return v, tea.Batch(v.spinner.Tick, v.rereadWindow())
 
 	case workspace.BoostCreatedMsg:
 		// Optimistically update the boost count in the lines
@@ -388,32 +391,48 @@ func (v *Chat) handleComposerSubmit(msg widget.ComposerSubmitMsg) tea.Cmd {
 	return v.sendLine(html, true)
 }
 
+// overlayPoolLines takes the pool's lines, the chat's newest. Scrolled up,
+// it lays them over the lines the view holds, keeping the older ones while
+// the pool's lines reach back to them. At the bottom, it follows the pool's
+// window, which stays the same size, and lets the older ones go.
+func (v *Chat) overlayPoolLines(result data.ChatLinesResult) {
+	if v.viewport.AtBottom() {
+		v.lines, v.older = result.Lines, result.Older
+	} else {
+		held := data.ChatLinesResult{Lines: v.lines, Older: v.older}
+		merged, _ := data.OverlayChatLines(held, result)
+		v.lines, v.older = merged.Lines, merged.Older
+	}
+	v.hasMore = v.older != ""
+}
+
 func (v *Chat) handleOlderLinesLoaded(msg workspace.ChatLinesLoadedMsg) tea.Cmd {
 	v.loadingMore = false
 	if msg.Err != nil {
 		return workspace.ReportError(msg.Err, "loading older messages")
 	}
 
-	if len(msg.Lines) == 0 {
-		v.hasMore = false
+	// The lines read lead on from the oldest shown when the read began. A poll
+	// that started over or let older lines go since then moved that line, and
+	// prepending them would leave a gap.
+	if msg.From != v.older || msg.Before != v.oldestLineID() {
 		v.renderMessages()
 		return nil
 	}
 
-	// Prepend older lines (they arrive newest-first, we reverse them,
-	// so they're oldest-first — same as our existing lines)
-	v.lines = append(msg.Lines, v.lines...)
-	v.hasMore = len(v.lines) < v.totalCount
-
-	// Remember how many content lines we had before
-	oldContentLines := strings.Count(v.viewport.View(), "\n") + 1
-	v.renderMessages()
-	// After prepending, keep the scroll position so the user sees the same content
-	newContentLines := len(strings.Split(v.viewport.View(), "\n"))
-	added := newContentLines - oldContentLines
-	if added > 0 {
-		v.viewport.SetYOffset(added)
+	v.older = msg.Older
+	v.hasMore = v.older != ""
+	if len(msg.Lines) == 0 {
+		v.renderMessages()
+		return nil
 	}
+
+	// Prepend older lines (oldest first, like our existing lines), moving the
+	// view down by as much as they add so the reader keeps their place.
+	v.lines = append(msg.Lines, v.lines...)
+	offset, total := v.viewport.YOffset(), v.viewport.TotalLineCount()
+	v.renderMessages()
+	v.viewport.SetYOffset(offset + v.viewport.TotalLineCount() - total)
 	return nil
 }
 
@@ -478,7 +497,6 @@ func (v *Chat) handleScrollKey(msg tea.KeyPressMsg) tea.Cmd {
 func (v *Chat) maybeLoadMore() tea.Cmd {
 	if v.viewport.YOffset() == 0 && v.hasMore && !v.loadingMore {
 		v.loadingMore = true
-		v.currentPage++
 		v.renderMessages() // re-render to show "loading older..." indicator
 		return tea.Batch(v.spinner.Tick, v.fetchOlderLines())
 	}
@@ -525,6 +543,7 @@ func (v *Chat) sendLine(content string, isHTML bool) tea.Cmd {
 		isHTML:  isHTML,
 		sentAt:  time.Now(),
 	})
+	v.viewport.GotoBottom()
 	v.renderMessages()
 
 	chatID := v.chatID
@@ -654,8 +673,11 @@ func (v *Chat) renderMessages() {
 		b.WriteString("\n")
 	}
 
+	// A reader at the bottom follows the newest lines; one scrolled back
+	// keeps their place.
+	following := v.viewport.AtBottom()
 	v.viewport.SetContent(b.String())
-	if !v.loadingMore {
+	if following {
 		v.viewport.GotoBottom()
 	}
 	v.lastRenderedWidth = v.width
@@ -776,8 +798,12 @@ func (v *Chat) resizeViewport() {
 	if vpHeight < 1 {
 		vpHeight = 1
 	}
+	following := v.viewport.AtBottom()
 	v.viewport.SetWidth(v.width)
 	v.viewport.SetHeight(vpHeight)
+	if following {
+		v.viewport.GotoBottom()
+	}
 	v.composer.SetSize(v.width, inputHeight)
 }
 
@@ -850,50 +876,39 @@ func (v *Chat) schedulePoll() tea.Cmd {
 
 // -- Commands
 
+func (v *Chat) oldestLineID() int64 {
+	if len(v.lines) == 0 {
+		return 0
+	}
+	return v.lines[0].ID
+}
+
+// rereadWindow fetches the chat's whole window again, not just its first
+// page, so edits, deletions and boosts further back show. A poll already
+// reading holds it until that poll lands.
+func (v *Chat) rereadWindow() tea.Cmd {
+	cmd := v.pool.Fetch(data.RereadChatWindow(v.session.Hub().ProjectContext()))
+	v.rereadPending = cmd == nil
+	return cmd
+}
+
 func (v *Chat) fetchOlderLines() tea.Cmd {
 	chatID := v.chatID
-	page := v.currentPage
+	from := v.older
+	before := v.oldestLineID()
 	ctx := v.session.Hub().ProjectContext()
 	client := v.session.AccountClient()
 	return func() tea.Msg {
-		result, err := client.Campfires().ListLinesPage(ctx, chatID, &basecamp.CampfireLineListOptions{Page: page}, "")
+		lines, older, err := data.ReadOlderChatLines(ctx, client.Campfires(), chatID, from, before)
 		if err != nil {
-			return workspace.ChatLinesLoadedMsg{Err: err, Prepend: true}
+			return workspace.ChatLinesLoadedMsg{Err: err, From: from, Before: before, Prepend: true}
 		}
-
-		totalCount := 0
-		if result.TotalCount != nil {
-			totalCount = *result.TotalCount
-		}
-
-		infos := make([]workspace.ChatLineInfo, 0, len(result.Items))
-		for _, line := range result.Items {
-			creator := ""
-			if line.Creator != nil {
-				creator = line.Creator.Name
-			}
-			infos = append(infos, workspace.ChatLineInfo{
-				ID:          line.ID,
-				Body:        line.Content,
-				Creator:     creator,
-				CreatedAt:   line.CreatedAt.Format("3:04pm"),
-				CreatedAtTS: line.CreatedAt,
-			})
-		}
-
-		// API returns newest-first; reverse for chronological display
-		reverseLines(infos)
-
 		return workspace.ChatLinesLoadedMsg{
-			Lines:      infos,
-			TotalCount: totalCount,
-			Prepend:    true,
+			Lines:   lines,
+			From:    from,
+			Before:  before,
+			Older:   older,
+			Prepend: true,
 		}
-	}
-}
-
-func reverseLines(lines []workspace.ChatLineInfo) {
-	for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
-		lines[i], lines[j] = lines[j], lines[i]
 	}
 }

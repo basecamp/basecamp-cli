@@ -105,6 +105,23 @@ func TestTodolistgroupsUngroupFollowUpNamesTheProject(t *testing.T) {
 	assert.Contains(t, env.Breadcrumbs[0].Cmd, "basecamp todos list --list 321 --in 777")
 }
 
+func TestTodolistgroupsUngroupRefusesTheGroupItself(t *testing.T) {
+	for _, args := range [][]string{
+		{"456", "--into", "456"},
+		{"456", "--into", "0456"},
+		{"456", "--into", "456", "--list", "777"},
+	} {
+		server, calls := ungroupServer(t, "Todolist")
+		app, _ := newRequestLevelApp(t, server.URL)
+
+		err := executeCommand(NewTodolistgroupsCmd(), app, append([]string{"ungroup"}, args...)...)
+
+		require.Error(t, err, args)
+		assert.Contains(t, err.Error(), "--into names the group being ungrouped", args)
+		assert.Empty(t, *calls, "nothing is sent for %v", args)
+	}
+}
+
 func TestTodolistgroupsUngroupRefusesANonPositiveInto(t *testing.T) {
 	for _, into := range []string{"0", "-5"} {
 		server, calls := ungroupServer(t, "Todolist")

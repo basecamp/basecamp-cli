@@ -220,7 +220,7 @@ func TestFilesUpdateDocumentTitlePreservesExistingContent(t *testing.T) {
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -229,7 +229,7 @@ func TestFilesUpdateDocumentTitlePreservesExistingContent(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "Updated title", body["title"])
-	assert.Equal(t, "<div>Existing body</div>", body["content"])
+	assert.NotContains(t, body, "content", "Basecamp keeps the content the PUT leaves out (bc3#15113)")
 }
 
 func TestFilesUpdateDocumentContentPreservesExistingTitle(t *testing.T) {
@@ -238,7 +238,7 @@ func TestFilesUpdateDocumentContentPreservesExistingTitle(t *testing.T) {
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "Updated **body**")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "Updated **body**", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -246,7 +246,7 @@ func TestFilesUpdateDocumentContentPreservesExistingTitle(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	assert.Equal(t, "Existing title", body["title"])
+	assert.NotContains(t, body, "title", "Basecamp keeps the title the PUT leaves out (bc3#15113)")
 	assert.Equal(t, "<p>Updated <strong>body</strong></p>", body["content"])
 }
 
@@ -256,7 +256,7 @@ func TestFilesUpdateDocumentEmptyTitleClearsWhilePreservingContent(t *testing.T)
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -264,8 +264,9 @@ func TestFilesUpdateDocumentEmptyTitleClearsWhilePreservingContent(t *testing.T)
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, hasTitle := body["title"]
-	assert.False(t, hasTitle)
+	title, hasTitle := body["title"]
+	require.True(t, hasTitle, "the title is cleared by sending it as \"\", not by leaving it out")
+	assert.Equal(t, "", title)
 	assert.Equal(t, "<div>Existing body</div>", body["content"])
 }
 
@@ -275,7 +276,7 @@ func TestFilesUpdateDocumentEmptyContentClearsWhilePreservingTitle(t *testing.T)
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -284,12 +285,14 @@ func TestFilesUpdateDocumentEmptyContentClearsWhilePreservingTitle(t *testing.T)
 	require.NoError(t, err)
 
 	assert.Equal(t, "Existing title", body["title"])
-	_, hasContent := body["content"]
-	assert.False(t, hasContent)
+	content, hasContent := body["content"]
+	require.True(t, hasContent, "the content is cleared by sending it as \"\", not by leaving it out")
+	assert.Equal(t, "", content)
 }
 
-// A Replace that omits both fields is rejected by the SDK and by BC3, so the
-// CLI fails fast as a usage error — before any request is spent.
+// Clearing both fields would empty the whole document; the CLI refuses that
+// by policy (the server would accept it) and fails fast as a usage error,
+// before any request is spent.
 func TestFilesUpdateDocumentRejectsClearingBothFields(t *testing.T) {
 	transport := &mockFilesUpdateTransport{}
 	app := showTestApp(t, transport)
@@ -499,7 +502,7 @@ func TestFilesUpdateDocumentRealTitleWhitespaceContentPreservesExistingContent(t
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title", "--content", "   ")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title", "--content", "   ", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -508,7 +511,7 @@ func TestFilesUpdateDocumentRealTitleWhitespaceContentPreservesExistingContent(t
 	require.NoError(t, err)
 
 	assert.Equal(t, "Updated title", body["title"])
-	assert.Equal(t, "<div>Existing body</div>", body["content"])
+	assert.NotContains(t, body, "content", "Basecamp keeps the content the PUT leaves out (bc3#15113)")
 }
 
 // mockFilesUploadUpdateTransport supports typed --type upload PUTs; captures the body.

@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A todo's PUT replaces the whole todo, so a clear that sent only the cleared
-// field would wipe every other one. These pin that the clears go through the
-// SDK's merge-safe paths: the todo is read, then written back whole.
+// Basecamp keeps every field a todo PUT leaves out (bc3#15113), so a clear
+// sends only the cleared field, as an explicit empty: leaving it out would
+// keep it, and sending the rest back would write over a concurrent change.
 const clearTodoJSON = `{"id":5,"type":"Todo","title":"Ship it","content":"Ship it","description":"<div>notes</div>","due_on":"2026-12-10","starts_on":"2026-12-01","completed":false,"assignees":[{"id":7,"name":"A"}],"completion_subscribers":[{"id":8,"name":"B"}],"bucket":{"id":42,"name":"P","type":"Project"}}`
 
 type clearTransport struct {
@@ -70,13 +70,16 @@ func TestClearTodoDueOnKeepsTheRestOfTheTodo(t *testing.T) {
 
 	put := transport.bodies["PUT /99999/todos/5.json"]
 	require.NotNil(t, put, "the clear writes the todo")
-	_, sent := put["due_on"]
-	assert.False(t, sent, "the due date is cleared: the PUT replaces the todo, so the SDK clears by leaving it out")
-	_, sent = put["starts_on"]
-	assert.False(t, sent, "the start date is cleared with it, or Basecamp would make it the due date")
-	assert.Equal(t, "Ship it", put["content"], "the title survives")
-	assert.Equal(t, "<div>notes</div>", put["description"], "the notes survive")
-	assert.Equal(t, []any{float64(7)}, put["assignee_ids"], "the assignees survive")
+	// Each clear is an explicit "" on the wire: Basecamp keeps what a todo
+	// PUT leaves out (bc3#15113), so leaving the dates out would keep them.
+	due, sent := put["due_on"]
+	require.True(t, sent, "the due date is cleared by sending it as \"\", not by leaving it out")
+	assert.Equal(t, "", due, "the due date is cleared")
+	starts, sent := put["starts_on"]
+	require.True(t, sent, "the start date is cleared by sending it as \"\", not by leaving it out")
+	assert.Equal(t, "", starts, "the start date is cleared with it, or Basecamp would make it the due date")
+	assert.Equal(t, map[string]any{"due_on": "", "starts_on": ""}, put,
+		"nothing else is sent, so Basecamp keeps the rest of the todo")
 }
 
 func TestClearTodoAssigneesKeepsTheRestOfTheTodo(t *testing.T) {
@@ -89,9 +92,9 @@ func TestClearTodoAssigneesKeepsTheRestOfTheTodo(t *testing.T) {
 
 	put := transport.bodies["PUT /99999/todos/5.json"]
 	require.NotNil(t, put, "the clear writes the todo")
-	assert.Equal(t, []any{}, put["assignee_ids"], "the assignees are cleared")
-	assert.Equal(t, "Ship it", put["content"], "the title survives")
-	assert.Equal(t, "2026-12-10", put["due_on"], "the due date survives")
+	assert.Equal(t, map[string]any{"assignee_ids": []any{}}, put,
+		"only the clear is sent, so Basecamp keeps the rest of the todo")
+	assert.NotContains(t, transport.calls, "GET /99999/todos/5.json", "Update is one PUT, with no read first")
 }
 
 func TestClearCardFieldsSendOnlyTheClear(t *testing.T) {

@@ -112,11 +112,11 @@ The CLI is the command reference; this skill sets operating rules.
 5. Execute with an explicit output mode, then read structured errors and
    breadcrumbs before deciding what to do next.
 
-Do not load root help to confirm global flags documented here. For obvious Docs & Files requests, route
-straight to `files list`, `files download`, or `files uploads create` before
-trying parent or root help. A subcommand's `inherited_flags` is intentionally
-short; global flags such as `--agent`, `--jq`, `--profile`, and `--verbose` still
-apply where supported.
+Do not load root help to confirm global flags documented here. For Docs & Files,
+go straight to `files list`, `files show`, `files update`, `files download` or
+`files uploads create`. A subcommand's `inherited_flags` is intentionally short;
+global flags such as `--agent`, `--jq`, `--profile`, and `--verbose` still apply
+where supported.
 
 ## Non-negotiable rules
 
@@ -144,6 +144,13 @@ apply where supported.
   copy: Basecamp files it in the background, so a copy that is still running or
   lost its answer may already exist. Check with `basecamp filings show <id>`
   or the hint it printed.
+- To edit a message or document (`files update`), pass `--content-version` with
+  the `content_version` of the read your new text was built from. Never read it
+  again just to get a version: a fresh one always matches, and the update then
+  overwrites whatever a person saved since. On a conflict nothing was saved:
+  read it again, rebuild your change on what is there now, and send that
+  read's version. Pass `--overwrite` instead only when asked to replace it
+  whatever it says now.
 - Follow the installed command's help over examples remembered from earlier CLI
   versions.
 - Before writing to Basecamp, run `basecamp instructions` and follow what it
@@ -174,8 +181,16 @@ provided; otherwise honor trusted local configuration.
 
 For paginated commands, inspect help before combining pagination flags. In
 general, `--limit N` caps an auto-paginated result, `--all` walks every page,
-and `--page N` requests one page, but individual endpoints can differ and
+and `--page N` requests one page (most lists accept only page 1), but individual endpoints can differ and
 mutually exclusive combinations are rejected.
+
+The account-wide `basecamp timeline` reads one day, even with `--all`. For a
+roundup of several days or weeks, read them all at once with
+`--since YYYY-MM-DD --until YYYY-MM-DD --all`: both days are included, up to
+three months apart. Busy accounts can have tens of thousands of events: run it
+once without `--all` first, and its `notice` says how many there are. If that's
+too many for one read, use `--page 1`, `--page 2` and so on instead of `--all`,
+until a page comes back empty.
 
 Named identities use profiles. Select one with global `--profile <name>` or
 `BASECAMP_PROFILE=<name>`; do not silently switch profiles or default accounts.
@@ -317,13 +332,14 @@ with `--format html` where documented. Do not guess a `--title`, `--body`, or
 `--content` flag when help shows a positional argument.
 
 For multiline, non-ASCII, or shell-sensitive content, pass `-` in the documented
-content position and pipe stdin:
+content position or flag and pipe stdin:
 
 ```bash
 printf '%s\n' 'First line' '' 'Second line' |
   basecamp <leaf-command> <other-args> - --json
 ```
 
+For a file, end with `< body.md`; `@file` is not read.
 A pipe is never consumed implicitly. Only one input may read stdin in an
 invocation. Do not use shell-specific ANSI-C quoting such as `$'line 1\nline 2'`
 in portable commands.
