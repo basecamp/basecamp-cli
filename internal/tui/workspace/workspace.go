@@ -591,20 +591,8 @@ func (w *Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return w, nil
 	}
 
-	// Forward non-key messages to account switcher when active
-	if w.showAccountSwitcher {
-		if cmd := w.accountSwitcher.Update(msg); cmd != nil {
-			return w, cmd
-		}
-		return w, nil
-	}
-
-	// Toast ticks
-	if cmd := w.toast.Update(msg); cmd != nil {
-		return w, cmd
-	}
-
-	// Handle workspace-owned ambient digest poll.
+	// Handle workspace-owned ambient digest poll before the account switcher
+	// can swallow it, which would stop the poll for good.
 	// Refreshes both rooms (for bookmark/override changes) and digest.
 	if pm, ok := msg.(data.PollMsg); ok && pm.Tag == "workspace-digest" && pm.Gen == w.digestPollGen {
 		hub := w.session.Hub()
@@ -617,6 +605,19 @@ func (w *Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			)
 		}
 		return w, w.scheduleDigestPoll()
+	}
+
+	// Forward non-key messages to account switcher when active
+	if w.showAccountSwitcher {
+		if cmd := w.accountSwitcher.Update(msg); cmd != nil {
+			return w, cmd
+		}
+		return w, nil
+	}
+
+	// Toast ticks
+	if cmd := w.toast.Update(msg); cmd != nil {
+		return w, cmd
 	}
 
 	// Forward PollMsg to sidebar alongside the main view

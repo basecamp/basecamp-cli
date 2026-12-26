@@ -400,10 +400,10 @@ func TestPoolSetPollConfigKeepsBackoffWhenUnchanged(t *testing.T) {
 	p.RecordMiss()
 	assert.Equal(t, 40*time.Second, p.PollInterval())
 
-	p.SetPollConfig(cfg)
+	assert.False(t, p.SetPollConfig(cfg))
 	assert.Equal(t, 40*time.Second, p.PollInterval(), "same config keeps backoff")
 
-	p.SetPollConfig(PoolConfig{PollBase: 5 * time.Second, PollMax: 2 * time.Minute})
+	assert.True(t, p.SetPollConfig(PoolConfig{PollBase: 5 * time.Second, PollMax: 2 * time.Minute}))
 	assert.Equal(t, 5*time.Second, p.PollInterval(), "new config resets backoff")
 }
 

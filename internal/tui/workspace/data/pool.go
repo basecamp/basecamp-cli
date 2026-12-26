@@ -320,16 +320,19 @@ func (p *Pool[T]) clearLocked() {
 	p.fetching = false
 }
 
-// SetPollConfig replaces the pool's timing configuration.
+// SetPollConfig replaces the pool's timing configuration, reporting whether
+// it changed; an unchanged config keeps the miss backoff.
 // Does NOT bump generation or return a Cmd — timer invalidation is the
 // caller's responsibility (bump view-side pollGen, re-arm schedulePoll).
-func (p *Pool[T]) SetPollConfig(cfg PoolConfig) {
+func (p *Pool[T]) SetPollConfig(cfg PoolConfig) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.config != cfg {
-		p.config = cfg
-		p.missCount = 0 // reset backoff so new config takes effect immediately
+	if p.config == cfg {
+		return false
 	}
+	p.config = cfg
+	p.missCount = 0 // reset backoff so new config takes effect immediately
+	return true
 }
 
 // SetPushMode enables/disables push mode (SSE connected).

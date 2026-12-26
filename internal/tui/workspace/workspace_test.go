@@ -1803,6 +1803,16 @@ func TestWorkspace_IdleBackoff(t *testing.T) {
 	}
 }
 
+func TestWorkspace_DigestPollSurvivesAccountSwitcher(t *testing.T) {
+	w, _ := testWorkspace()
+	w.showAccountSwitcher = true
+	w.digestPollGen = 1
+
+	_, cmd := w.Update(data.PollMsg{Tag: "workspace-digest", Gen: 1})
+	assert.NotNil(t, cmd, "the digest poll re-arms while the switcher is open")
+	assert.Equal(t, uint64(2), w.digestPollGen)
+}
+
 func TestWorkspace_BackgroundColorMsg(t *testing.T) {
 	w, _ := testWorkspace()
 	w.session = NewTestSessionWithHub()

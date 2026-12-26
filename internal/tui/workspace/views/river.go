@@ -114,7 +114,7 @@ type River struct {
 
 	linePools   map[string]*data.Pool[data.ChatLinesResult]
 	pollGens    map[string]uint64
-	lastLineIDs map[string]int64 // highest line ID seen per room, for poll backoff
+	lastLineIDs map[string]int64 // highest line ID per room seen, for poll backoff
 
 	viewport viewport.Model
 	composer textinput.Model
@@ -218,11 +218,16 @@ func (r *River) Update(msg tea.Msg) (workspace.View, tea.Cmd) {
 
 	case workspace.RefreshMsg:
 		r.roomPool.Invalidate()
-		for _, pool := range r.linePools {
-			pool.Invalidate()
-		}
 		r.loading = true
-		return r, tea.Batch(r.spinner.Tick, r.roomPool.Fetch(r.session.Context()))
+		ctx := r.session.Context()
+		cmds := []tea.Cmd{r.spinner.Tick, r.roomPool.Fetch(ctx)}
+		for roomKey, pool := range r.linePools {
+			pool.Invalidate()
+			if r.volumes[roomKey] != 4 {
+				cmds = append(cmds, pool.Fetch(ctx))
+			}
+		}
+		return r, tea.Batch(cmds...)
 
 	case workspace.FocusMsg:
 		for _, pool := range r.linePools {
@@ -431,14 +436,14 @@ func (r *River) onLinesUpdated(room data.BonfireRoomConfig) tea.Cmd {
 // recordLinesHitOrMiss tells the room's pool whether a fetch brought new
 // lines, so quiet rooms back off like the chat view does.
 func (r *River) recordLinesHitOrMiss(roomKey string, pool *data.Pool[data.ChatLinesResult], lines []data.ChatLineInfo) {
-	lastID := r.lastLineIDs[roomKey]
+	lastID, seen := r.lastLineIDs[roomKey]
 	highest := lastID
 	for _, line := range lines {
 		highest = max(highest, line.ID)
 	}
 	if highest > lastID {
 		pool.RecordHit()
-	} else if lastID > 0 {
+	} else if seen {
 		pool.RecordMiss()
 	}
 	r.lastLineIDs[roomKey] = highest
@@ -813,23 +818,21 @@ func (r *River) updatePollFocus() tea.Cmd {
 		if !ok {
 			continue
 		}
-		if i == r.activeRoom {
-			pool.SetPollConfig(data.PoolConfig{
-				FreshTTL: 2 * time.Second,
-				StaleTTL: 30 * time.Second,
-				PollBase: 5 * time.Second,
-				PollMax:  2 * time.Minute,
-			})
-		} else {
-			pool.SetPollConfig(data.PoolConfig{
-				FreshTTL: 5 * time.Second,
-				StaleTTL: 30 * time.Second,
-				PollBase: 15 * time.Second,
-				PollMax:  2 * time.Minute,
-			})
+		cfg := data.PoolConfig{
+			FreshTTL: 5 * time.Second,
+			StaleTTL: 30 * time.Second,
+			PollBase: 15 * time.Second,
+			PollMax:  2 * time.Minute,
 		}
-		// Bump poll gen and re-arm timer at new interval
-		cmds = append(cmds, r.scheduleRoomPoll(roomKey))
+		if i == r.activeRoom {
+			cfg.FreshTTL = 2 * time.Second
+			cfg.PollBase = 5 * time.Second
+		}
+		// Re-arm the timer only when the interval changed, so a room-list
+		// refresh doesn't keep pushing every room's next poll back.
+		if pool.SetPollConfig(cfg) {
+			cmds = append(cmds, r.scheduleRoomPoll(roomKey))
+		}
 	}
 	if len(cmds) > 0 {
 		return tea.Batch(cmds...)
