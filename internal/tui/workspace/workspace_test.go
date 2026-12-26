@@ -1753,6 +1753,66 @@ func TestWorkspace_TerminalFocusBlur_WithHub(t *testing.T) {
 	assert.Equal(t, 10*time.Second, pool.PollInterval())
 }
 
+func TestWorkspace_IdleBackoff(t *testing.T) {
+	w, _ := testWorkspace()
+	w.session = NewTestSessionWithHub()
+	view := pushTestView(w, "Main")
+	sidebar := &testView{title: "Sidebar"}
+	w.showSidebar = true
+	w.sidebarView = sidebar
+
+	hub := w.session.Hub()
+	hub.EnsureAccount("test")
+	pool := data.NewPool[int]("observe", data.PoolConfig{PollBase: 10 * time.Second}, nil)
+	hub.Account().Register("observe", pool)
+
+	// Recent input: a check before idleAfter stays active and re-arms.
+	w.lastInput = time.Now()
+	_, cmd := w.Update(idleCheckMsg{})
+	assert.NotNil(t, cmd, "check should re-arm for the time remaining")
+	assert.False(t, w.idle)
+	assert.Equal(t, 10*time.Second, pool.PollInterval())
+
+	// No input for idleAfter: idle, pools slow down.
+	w.lastInput = time.Now().Add(-idleAfter)
+	_, cmd = w.Update(idleCheckMsg{})
+	assert.Nil(t, cmd, "no check is armed while idle")
+	assert.True(t, w.idle)
+	assert.Equal(t, data.IdlePollInterval, pool.PollInterval())
+
+	// Blur while idle: still idle-slow.
+	w.Update(tea.BlurMsg{})
+	assert.Equal(t, data.IdlePollInterval, pool.PollInterval())
+	w.Update(tea.FocusMsg{})
+	assert.Equal(t, data.IdlePollInterval, pool.PollInterval(), "terminal focus alone is not input")
+
+	// Any input restores normal intervals and refreshes what's on screen.
+	view.msgs, sidebar.msgs = nil, nil
+	w.Update(tea.MouseWheelMsg{})
+	assert.False(t, w.idle)
+	assert.Equal(t, 10*time.Second, pool.PollInterval())
+	assert.Equal(t, []tea.Msg{tea.MouseWheelMsg{}, TerminalFocusMsg{}, RefreshMsg{}}, view.msgs,
+		"view gets the input first, then reschedules and refreshes")
+	assert.Equal(t, []tea.Msg{TerminalFocusMsg{}, RefreshMsg{}}, sidebar.msgs)
+
+	// Input while active refreshes nothing.
+	view.msgs = nil
+	w.Update(keyMsg("j"))
+	for _, m := range view.msgs {
+		assert.NotEqual(t, RefreshMsg{}, m)
+	}
+}
+
+func TestWorkspace_DigestPollSurvivesAccountSwitcher(t *testing.T) {
+	w, _ := testWorkspace()
+	w.showAccountSwitcher = true
+	w.digestPollGen = 1
+
+	_, cmd := w.Update(data.PollMsg{Tag: "workspace-digest", Gen: 1})
+	assert.NotNil(t, cmd, "the digest poll re-arms while the switcher is open")
+	assert.Equal(t, uint64(2), w.digestPollGen)
+}
+
 func TestWorkspace_BackgroundColorMsg(t *testing.T) {
 	w, _ := testWorkspace()
 	w.session = NewTestSessionWithHub()

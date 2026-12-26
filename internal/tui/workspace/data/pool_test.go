@@ -362,6 +362,51 @@ func TestPoolTerminalFocused(t *testing.T) {
 	assert.Equal(t, 10*time.Second, p.PollInterval())
 }
 
+func TestPoolIdle(t *testing.T) {
+	p := NewPool[int]("idle", PoolConfig{
+		PollBase: 10 * time.Second,
+		PollMax:  2 * time.Minute,
+	}, nil)
+
+	// Idle: every interval stretches to at least IdlePollInterval.
+	p.SetIdle(true)
+	assert.Equal(t, IdlePollInterval, p.PollInterval())
+
+	// Idle + blurred: 4× base is still under the idle floor.
+	p.SetTerminalFocused(false)
+	assert.Equal(t, IdlePollInterval, p.PollInterval())
+
+	// Idle never shortens an interval that is already longer.
+	p.SetPollConfig(PoolConfig{PollBase: 5 * time.Minute})
+	assert.Equal(t, 20*time.Minute, p.PollInterval())
+
+	// Input restores the normal interval at once.
+	p.SetPollConfig(PoolConfig{PollBase: 10 * time.Second, PollMax: 2 * time.Minute})
+	p.SetTerminalFocused(true)
+	p.SetIdle(false)
+	assert.Equal(t, 10*time.Second, p.PollInterval())
+}
+
+func TestPoolIdleZeroPollBase(t *testing.T) {
+	p := NewPool[int]("idle-zero", PoolConfig{}, nil)
+	p.SetIdle(true)
+	assert.Equal(t, time.Duration(0), p.PollInterval(), "a pool that never polls stays off when idle")
+}
+
+func TestPoolSetPollConfigKeepsBackoffWhenUnchanged(t *testing.T) {
+	cfg := PoolConfig{PollBase: 10 * time.Second, PollMax: 2 * time.Minute}
+	p := NewPool[int]("cfg", cfg, nil)
+	p.RecordMiss()
+	p.RecordMiss()
+	assert.Equal(t, 40*time.Second, p.PollInterval())
+
+	assert.False(t, p.SetPollConfig(cfg))
+	assert.Equal(t, 40*time.Second, p.PollInterval(), "same config keeps backoff")
+
+	assert.True(t, p.SetPollConfig(PoolConfig{PollBase: 5 * time.Second, PollMax: 2 * time.Minute}))
+	assert.Equal(t, 5*time.Second, p.PollInterval(), "new config resets backoff")
+}
+
 func TestPoolTerminalFocusedZeroPollBase(t *testing.T) {
 	p := NewPool[int]("tf-zero", PoolConfig{}, nil)
 	p.SetTerminalFocused(false)
