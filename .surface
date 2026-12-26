@@ -427,6 +427,11 @@ ARG basecamp search 00 <query>
 ARG basecamp show 00 [type]
 ARG basecamp show 01 <id|url>
 ARG basecamp spotlight 00 <id|url>
+ARG basecamp stacks create 00 <name>
+ARG basecamp stacks delete 00 <id|url>
+ARG basecamp stacks show 00 <id|url>
+ARG basecamp stacks update 00 <id|url>
+ARG basecamp stacks update 01 <name>
 ARG basecamp subscriptions add 00 <id|url>
 ARG basecamp subscriptions add 01 [person_ids]
 ARG basecamp subscriptions remove 00 <id|url>
@@ -1263,6 +1268,12 @@ CMD basecamp show
 CMD basecamp skill
 CMD basecamp skill install
 CMD basecamp spotlight
+CMD basecamp stacks
+CMD basecamp stacks create
+CMD basecamp stacks delete
+CMD basecamp stacks list
+CMD basecamp stacks show
+CMD basecamp stacks update
 CMD basecamp subscriptions
 CMD basecamp subscriptions add
 CMD basecamp subscriptions remove
@@ -16763,6 +16774,134 @@ FLAG basecamp spotlight --stats type=bool
 FLAG basecamp spotlight --styled type=bool
 FLAG basecamp spotlight --todolist type=string
 FLAG basecamp spotlight --verbose type=count
+FLAG basecamp stacks --account type=string
+FLAG basecamp stacks --agent type=bool
+FLAG basecamp stacks --cache-dir type=string
+FLAG basecamp stacks --count type=bool
+FLAG basecamp stacks --help type=bool
+FLAG basecamp stacks --hints type=bool
+FLAG basecamp stacks --ids-only type=bool
+FLAG basecamp stacks --in type=string
+FLAG basecamp stacks --jq type=string
+FLAG basecamp stacks --json type=bool
+FLAG basecamp stacks --markdown type=bool
+FLAG basecamp stacks --md type=bool
+FLAG basecamp stacks --no-hints type=bool
+FLAG basecamp stacks --no-stats type=bool
+FLAG basecamp stacks --profile type=string
+FLAG basecamp stacks --project type=string
+FLAG basecamp stacks --quiet type=bool
+FLAG basecamp stacks --stats type=bool
+FLAG basecamp stacks --styled type=bool
+FLAG basecamp stacks --todolist type=string
+FLAG basecamp stacks --verbose type=count
+FLAG basecamp stacks create --account type=string
+FLAG basecamp stacks create --agent type=bool
+FLAG basecamp stacks create --cache-dir type=string
+FLAG basecamp stacks create --count type=bool
+FLAG basecamp stacks create --help type=bool
+FLAG basecamp stacks create --hints type=bool
+FLAG basecamp stacks create --ids-only type=bool
+FLAG basecamp stacks create --in type=string
+FLAG basecamp stacks create --jq type=string
+FLAG basecamp stacks create --json type=bool
+FLAG basecamp stacks create --markdown type=bool
+FLAG basecamp stacks create --md type=bool
+FLAG basecamp stacks create --no-hints type=bool
+FLAG basecamp stacks create --no-stats type=bool
+FLAG basecamp stacks create --profile type=string
+FLAG basecamp stacks create --project type=string
+FLAG basecamp stacks create --projects type=stringArray
+FLAG basecamp stacks create --quiet type=bool
+FLAG basecamp stacks create --stats type=bool
+FLAG basecamp stacks create --styled type=bool
+FLAG basecamp stacks create --todolist type=string
+FLAG basecamp stacks create --verbose type=count
+FLAG basecamp stacks delete --account type=string
+FLAG basecamp stacks delete --agent type=bool
+FLAG basecamp stacks delete --cache-dir type=string
+FLAG basecamp stacks delete --count type=bool
+FLAG basecamp stacks delete --force type=bool
+FLAG basecamp stacks delete --help type=bool
+FLAG basecamp stacks delete --hints type=bool
+FLAG basecamp stacks delete --ids-only type=bool
+FLAG basecamp stacks delete --in type=string
+FLAG basecamp stacks delete --jq type=string
+FLAG basecamp stacks delete --json type=bool
+FLAG basecamp stacks delete --markdown type=bool
+FLAG basecamp stacks delete --md type=bool
+FLAG basecamp stacks delete --no-hints type=bool
+FLAG basecamp stacks delete --no-stats type=bool
+FLAG basecamp stacks delete --profile type=string
+FLAG basecamp stacks delete --project type=string
+FLAG basecamp stacks delete --quiet type=bool
+FLAG basecamp stacks delete --stats type=bool
+FLAG basecamp stacks delete --styled type=bool
+FLAG basecamp stacks delete --todolist type=string
+FLAG basecamp stacks delete --verbose type=count
+FLAG basecamp stacks list --account type=string
+FLAG basecamp stacks list --agent type=bool
+FLAG basecamp stacks list --cache-dir type=string
+FLAG basecamp stacks list --count type=bool
+FLAG basecamp stacks list --help type=bool
+FLAG basecamp stacks list --hints type=bool
+FLAG basecamp stacks list --ids-only type=bool
+FLAG basecamp stacks list --in type=string
+FLAG basecamp stacks list --jq type=string
+FLAG basecamp stacks list --json type=bool
+FLAG basecamp stacks list --markdown type=bool
+FLAG basecamp stacks list --md type=bool
+FLAG basecamp stacks list --no-hints type=bool
+FLAG basecamp stacks list --no-stats type=bool
+FLAG basecamp stacks list --profile type=string
+FLAG basecamp stacks list --project type=string
+FLAG basecamp stacks list --quiet type=bool
+FLAG basecamp stacks list --stats type=bool
+FLAG basecamp stacks list --styled type=bool
+FLAG basecamp stacks list --todolist type=string
+FLAG basecamp stacks list --verbose type=count
+FLAG basecamp stacks show --account type=string
+FLAG basecamp stacks show --agent type=bool
+FLAG basecamp stacks show --cache-dir type=string
+FLAG basecamp stacks show --count type=bool
+FLAG basecamp stacks show --help type=bool
+FLAG basecamp stacks show --hints type=bool
+FLAG basecamp stacks show --ids-only type=bool
+FLAG basecamp stacks show --in type=string
+FLAG basecamp stacks show --jq type=string
+FLAG basecamp stacks show --json type=bool
+FLAG basecamp stacks show --markdown type=bool
+FLAG basecamp stacks show --md type=bool
+FLAG basecamp stacks show --no-hints type=bool
+FLAG basecamp stacks show --no-stats type=bool
+FLAG basecamp stacks show --profile type=string
+FLAG basecamp stacks show --project type=string
+FLAG basecamp stacks show --quiet type=bool
+FLAG basecamp stacks show --stats type=bool
+FLAG basecamp stacks show --styled type=bool
+FLAG basecamp stacks show --todolist type=string
+FLAG basecamp stacks show --verbose type=count
+FLAG basecamp stacks update --account type=string
+FLAG basecamp stacks update --agent type=bool
+FLAG basecamp stacks update --cache-dir type=string
+FLAG basecamp stacks update --count type=bool
+FLAG basecamp stacks update --help type=bool
+FLAG basecamp stacks update --hints type=bool
+FLAG basecamp stacks update --ids-only type=bool
+FLAG basecamp stacks update --in type=string
+FLAG basecamp stacks update --jq type=string
+FLAG basecamp stacks update --json type=bool
+FLAG basecamp stacks update --markdown type=bool
+FLAG basecamp stacks update --md type=bool
+FLAG basecamp stacks update --no-hints type=bool
+FLAG basecamp stacks update --no-stats type=bool
+FLAG basecamp stacks update --profile type=string
+FLAG basecamp stacks update --project type=string
+FLAG basecamp stacks update --quiet type=bool
+FLAG basecamp stacks update --stats type=bool
+FLAG basecamp stacks update --styled type=bool
+FLAG basecamp stacks update --todolist type=string
+FLAG basecamp stacks update --verbose type=count
 FLAG basecamp subscriptions --account type=string
 FLAG basecamp subscriptions --agent type=bool
 FLAG basecamp subscriptions --cache-dir type=string
@@ -23481,6 +23620,12 @@ SUB basecamp show
 SUB basecamp skill
 SUB basecamp skill install
 SUB basecamp spotlight
+SUB basecamp stacks
+SUB basecamp stacks create
+SUB basecamp stacks delete
+SUB basecamp stacks list
+SUB basecamp stacks show
+SUB basecamp stacks update
 SUB basecamp subscriptions
 SUB basecamp subscriptions add
 SUB basecamp subscriptions remove

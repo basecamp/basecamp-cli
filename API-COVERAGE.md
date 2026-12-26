@@ -6,12 +6,12 @@ Coverage of Basecamp 3 API endpoints. Source: [bc3-api/sections](https://github.
 
 | Status | Sections | Endpoints |
 |--------|----------|-----------|
-| ✅ Implemented | 59 | 235 |
+| ✅ Implemented | 60 | 240 |
 | ⚠️ Blocked | 0 | 0 |
 | ⏭️ Out of scope | 4 | 12 |
-| **Total tracked** | **63** | **247** |
+| **Total tracked** | **64** | **252** |
 
-**235 of 235 tracked in-scope endpoints.** Listing, reading, creating, updating and
+**240 of 240 tracked in-scope endpoints.** Listing, reading, creating, updating and
 deleting a project's external links (`GET`/`POST /buckets/:id/dock/doors.json`,
 `GET`/`PUT`/`DELETE /dock/doors/:id`, added by
 [bc3#14314](https://github.com/basecamp/bc3/pull/14314) and modelled by the
@@ -313,6 +313,8 @@ cannot faithfully cover at least one endpoint for a reason outside the CLI. A
 | chatbots | 10 | - | ⏭️ | BC4 | skip | Requires chatbot key, not OAuth (see notes) |
 | **Account** |
 | account | 4 | `accounts` | ✅ | BC4 | - | show, update name, upload logo, remove logo |
+| **Home folders** |
+| folders | 5 | `stacks` | ✅ | BC5 | - | list, show, create, update (rename), delete the caller's own Home folders (`/stacks.json`, `/stacks/:id.json`). Named for the path, since `folders` is an alias of `files`. `create --projects` files projects as `project_ids`; the API has no way to add, remove or reorder them afterwards |
 | **Lineup** |
 | lineup_markers | 4 | `lineup` | ✅ | BC4 | - | list, create, update, delete markers |
 | **Reference Only** |

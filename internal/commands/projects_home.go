@@ -16,7 +16,8 @@ func newProjectsHomeCmd() *cobra.Command {
 		Use:   "home",
 		Short: "Show your Home: starred and recent projects, and your folders",
 		Long: `Show your Home as Basecamp lays it out: starred projects, then the ones
-you visited recently, your folders, and the order of the top-level items.`,
+you visited recently, your folders, and the order of the top-level items.
+To make or change folders, see basecamp stacks.`,
 		Annotations: map[string]string{
 			"agent_notes": ".data.projects are starred projects then recently visited ones; .data.stacks are your folders, each with bookmarked true when starred; .data.ordered_root_bucket_ids is the order of the top-level projects and folders",
 		},

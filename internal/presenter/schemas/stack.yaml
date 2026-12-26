@@ -1,0 +1,48 @@
+entity: stack
+kind: container
+type_key: "Stack"
+
+identity:
+  label: name
+  id: id
+
+headline:
+  default:
+    template: "{{.name}}"
+
+fields:
+  name:
+    role: title
+    emphasis: primary
+    format: text
+
+  projects:
+    role: detail
+    format: people
+
+  bucket_ids:
+    role: detail
+    format: text
+
+  created_at:
+    role: meta
+    emphasis: muted
+    format: relative_time
+
+  updated_at:
+    role: meta
+    emphasis: muted
+    format: relative_time
+
+  id:
+    role: meta
+    emphasis: muted
+
+views:
+  list:
+    columns: [id, name, updated_at]
+  detail:
+    sections:
+      - fields: [name, projects]
+      - heading: Metadata
+        fields: [id, bucket_ids, created_at, updated_at]
