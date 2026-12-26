@@ -86,6 +86,11 @@ type Workspace struct {
 	// Ambient digest polling (feeds sidebar and views)
 	digestPollGen uint64
 
+	// Idle backoff: pools poll slowly after idleAfter without input
+	lastInput        time.Time
+	idle             bool
+	idleCheckPending bool
+
 	// ViewFactory builds views from targets — set by the command that creates the workspace.
 	viewFactory        ViewFactory
 	poolMonitorFactory func() View // creates the pool monitor view
@@ -179,10 +184,12 @@ func (w *Workspace) Init() tea.Cmd {
 	w.router.Push(view, scope, ViewHome)
 	w.syncChrome()
 
+	w.lastInput = time.Now()
 	cmds := []tea.Cmd{
 		w.stampCmd(view.Init()),
 		chrome.SetTerminalTitle("basecamp"),
 		func() tea.Msg { return tea.RequestBackgroundColor() },
+		w.scheduleIdleCheck(idleAfter),
 	}
 
 	// Deep-link: if a URL was passed via CLI args, navigate there after Home init.
@@ -281,14 +288,58 @@ func (w *Workspace) startDigestPoll() tea.Cmd {
 func (w *Workspace) scheduleDigestPoll() tea.Cmd {
 	w.digestPollGen++
 	gen := w.digestPollGen
-	return tea.Tick(15*time.Second, func(t time.Time) tea.Msg {
+	interval := 15 * time.Second
+	if hub := w.session.Hub(); hub != nil {
+		interval = hub.BonfireDigest().PollInterval()
+	}
+	return tea.Tick(interval, func(t time.Time) tea.Msg {
 		return data.PollMsg{Tag: "workspace-digest", Gen: gen}
 	})
 }
 
+// restartDigestPoll polls the digest now, if its poll is running, so the
+// next tick is armed at the current interval instead of the one it was
+// scheduled with.
+func (w *Workspace) restartDigestPoll() tea.Cmd {
+	if w.digestPollGen == 0 {
+		return nil
+	}
+	w.digestPollGen++
+	gen := w.digestPollGen
+	return func() tea.Msg { return data.PollMsg{Tag: "workspace-digest", Gen: gen} }
+}
+
+// forwardOnScreen sends msg to the current view and, when shown, the sidebar.
+func (w *Workspace) forwardOnScreen(msg tea.Msg) []tea.Cmd {
+	var cmds []tea.Cmd
+	if view := w.router.Current(); view != nil {
+		updated, c := view.Update(msg)
+		w.replaceCurrentView(updated)
+		cmds = append(cmds, w.stampCmd(c))
+	}
+	if w.sidebarActive() {
+		updated, c := w.sidebarView.Update(msg)
+		w.sidebarView = updated
+		cmds = append(cmds, w.stampCmd(c))
+	}
+	return cmds
+}
+
 // Update implements tea.Model.
 func (w *Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if isUserInput(msg) {
+		wake := w.recordInput()
+		model, cmd := w.update(msg)
+		return model, tea.Batch(wake, cmd)
+	}
+	return w.update(msg)
+}
+
+func (w *Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case idleCheckMsg:
+		return w, w.checkIdle()
+
 	case tea.WindowSizeMsg:
 		w.width = msg.Width
 		w.height = msg.Height
@@ -318,18 +369,8 @@ func (w *Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Forward to current view and sidebar so polling views can reschedule
 		// at the new (faster) interval instead of waiting out the prior 4× timer.
-		var cmds []tea.Cmd
-		if view := w.router.Current(); view != nil {
-			updated, c := view.Update(TerminalFocusMsg{})
-			w.replaceCurrentView(updated)
-			cmds = append(cmds, w.stampCmd(c))
-		}
-		if w.sidebarActive() {
-			updated, c := w.sidebarView.Update(TerminalFocusMsg{})
-			w.sidebarView = updated
-			cmds = append(cmds, w.stampCmd(c))
-		}
-		return w, tea.Batch(cmds...)
+		cmds := w.forwardOnScreen(TerminalFocusMsg{})
+		return w, tea.Batch(append(cmds, w.restartDigestPoll())...)
 
 	case tea.BlurMsg:
 		if hub := w.session.Hub(); hub != nil {

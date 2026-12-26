@@ -21,6 +21,7 @@ type Realm struct {
 	cancel          context.CancelFunc
 	pools           map[string]Pooler
 	terminalFocused bool // persisted so newly registered pools inherit the state
+	idle            bool // persisted so newly registered pools inherit the state
 }
 
 // NewRealm creates a realm with a cancellable context derived from parent.
@@ -48,9 +49,7 @@ func (r *Realm) Register(key string, p Pooler) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.pools[key] = p
-	if !r.terminalFocused {
-		p.SetTerminalFocused(false)
-	}
+	r.inherit(p)
 }
 
 // Pool returns a registered pool by key, or nil if not found.
@@ -80,6 +79,28 @@ func (r *Realm) SetTerminalFocused(focused bool) {
 	r.terminalFocused = focused
 	for _, p := range r.pools {
 		p.SetTerminalFocused(focused)
+	}
+}
+
+// SetIdle persists the state and fans out to all pools in this realm.
+// Newly registered pools will also inherit this state.
+func (r *Realm) SetIdle(idle bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.idle = idle
+	for _, p := range r.pools {
+		p.SetIdle(idle)
+	}
+}
+
+// inherit passes the realm's terminal focus and idle state to a new pool.
+// Must be called with r.mu held.
+func (r *Realm) inherit(p Pooler) {
+	if !r.terminalFocused {
+		p.SetTerminalFocused(false)
+	}
+	if r.idle {
+		p.SetIdle(true)
 	}
 }
 
@@ -121,8 +142,6 @@ func RealmPool[P Pooler](r *Realm, key string, create func() P) P {
 	}
 	pool := create()
 	r.pools[key] = pool
-	if !r.terminalFocused {
-		pool.SetTerminalFocused(false)
-	}
+	r.inherit(pool)
 	return pool
 }

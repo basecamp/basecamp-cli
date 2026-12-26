@@ -34,7 +34,12 @@ type Pooler interface {
 	Invalidate()
 	Clear()
 	SetTerminalFocused(focused bool)
+	SetIdle(idle bool)
 }
+
+// IdlePollInterval is the floor on every poll interval while nobody is using
+// the TUI, so a session left open overnight polls a few times an hour.
+const IdlePollInterval = 3 * time.Minute
 
 // Pool is a typed, self-refreshing data source.
 // Go equivalent of iOS RemoteReadService / Android BaseApiRepository.
@@ -56,6 +61,7 @@ type Pool[T any] struct {
 	missCount       int
 	focused         bool
 	terminalFocused bool // false when the terminal window has lost OS focus
+	idle            bool // true when nobody has used the TUI for a while
 	metrics         *PoolMetrics
 	cache           *PoolCache
 	cachedFetchedAt time.Time // real FetchedAt from disk cache (for accurate age display)
@@ -320,8 +326,10 @@ func (p *Pool[T]) clearLocked() {
 func (p *Pool[T]) SetPollConfig(cfg PoolConfig) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.config = cfg
-	p.missCount = 0 // reset backoff so new config takes effect immediately
+	if p.config != cfg {
+		p.config = cfg
+		p.missCount = 0 // reset backoff so new config takes effect immediately
+	}
 }
 
 // SetPushMode enables/disables push mode (SSE connected).
@@ -366,6 +374,14 @@ func (p *Pool[T]) SetTerminalFocused(focused bool) {
 	p.terminalFocused = focused
 }
 
+// SetIdle marks whether the TUI has gone without input for a while.
+// When true, poll intervals stretch to at least IdlePollInterval.
+func (p *Pool[T]) SetIdle(idle bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.idle = idle
+}
+
 // SetFocused marks whether the view consuming this pool has focus.
 func (p *Pool[T]) SetFocused(focused bool) {
 	p.mu.Lock()
@@ -377,7 +393,7 @@ func (p *Pool[T]) SetFocused(focused bool) {
 }
 
 // PollInterval returns the current recommended polling interval,
-// accounting for focus state, push mode, and miss backoff.
+// accounting for focus state, idleness, push mode, and miss backoff.
 func (p *Pool[T]) PollInterval() time.Duration {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -419,6 +435,14 @@ func (p *Pool[T]) Status() PoolStatus {
 }
 
 func (p *Pool[T]) pollInterval() time.Duration {
+	interval := p.activePollInterval()
+	if p.idle && interval > 0 {
+		return max(interval, IdlePollInterval)
+	}
+	return interval
+}
+
+func (p *Pool[T]) activePollInterval() time.Duration {
 	if p.config.PollBase == 0 {
 		return 0
 	}

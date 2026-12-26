@@ -112,8 +112,9 @@ type River struct {
 	rooms    []data.BonfireRoomConfig
 	roomPool *data.Pool[[]data.BonfireRoomConfig]
 
-	linePools map[string]*data.Pool[data.ChatLinesResult]
-	pollGens  map[string]uint64
+	linePools   map[string]*data.Pool[data.ChatLinesResult]
+	pollGens    map[string]uint64
+	lastLineIDs map[string]int64 // highest line ID seen per room, for poll backoff
 
 	viewport viewport.Model
 	composer textinput.Model
@@ -168,6 +169,7 @@ func NewRiver(session *workspace.Session) *River {
 		volumes:      make(map[string]int),
 		linePools:    make(map[string]*data.Pool[data.ChatLinesResult]),
 		pollGens:     make(map[string]uint64),
+		lastLineIDs:  make(map[string]int64),
 		viewport:     viewport.New(),
 		composer:     ti,
 		spinner:      s,
@@ -319,6 +321,7 @@ func (r *River) onRoomsUpdated() tea.Cmd {
 			pool.Clear()
 			delete(r.linePools, rkey)
 			delete(r.pollGens, rkey)
+			delete(r.lastLineIDs, rkey)
 			delete(r.volumes, rkey)
 			delete(r.watermarks, rkey)
 			// Clean up expanded gap keys for this room.
@@ -386,6 +389,7 @@ func (r *River) onLinesUpdated(room data.BonfireRoomConfig) tea.Cmd {
 	if !snap.HasData {
 		return nil
 	}
+	r.recordLinesHitOrMiss(roomKey, pool, snap.Data.Lines)
 
 	// Ingest into segmenter
 	r.segmenter.IngestSnapshot(room.RoomID, room.ProjectName, snap.Data.Lines)
@@ -422,6 +426,22 @@ func (r *River) onLinesUpdated(room data.BonfireRoomConfig) tea.Cmd {
 	}
 
 	return nil
+}
+
+// recordLinesHitOrMiss tells the room's pool whether a fetch brought new
+// lines, so quiet rooms back off like the chat view does.
+func (r *River) recordLinesHitOrMiss(roomKey string, pool *data.Pool[data.ChatLinesResult], lines []data.ChatLineInfo) {
+	lastID := r.lastLineIDs[roomKey]
+	highest := lastID
+	for _, line := range lines {
+		highest = max(highest, line.ID)
+	}
+	if highest > lastID {
+		pool.RecordHit()
+	} else if lastID > 0 {
+		pool.RecordMiss()
+	}
+	r.lastLineIDs[roomKey] = highest
 }
 
 func (r *River) handlePoll(msg data.PollMsg) tea.Cmd {
