@@ -317,6 +317,7 @@ func NewPeopleCmd() *cobra.Command {
 	cmd.AddCommand(newPeopleUpdateCmd())
 	cmd.AddCommand(newPeopleOutOfOfficeCmd())
 	cmd.AddCommand(newPeoplePingableCmd())
+	cmd.AddCommand(newPeopleAssignableCmd())
 	cmd.AddCommand(newPeopleAddCmd())
 	cmd.AddCommand(newPeopleRemoveCmd())
 	cmd.AddCommand(newPeopleClientsCmd())

@@ -58,3 +58,16 @@ setup_file() {
 @test "pings upload is out of scope" {
   mark_out_of_scope "Mutating - uploads into a private conversation with a real person; covered by the live round-trip"
 }
+
+@test "pings groups finds group pings with two people" {
+  run_smoke basecamp people pingable --json
+  assert_success
+  local first second
+  first=$(echo "$output" | jq -r '.data[0].id // empty')
+  second=$(echo "$output" | jq -r '.data[1].id // empty')
+  [[ -n "$first" && -n "$second" ]] || mark_unverifiable "Fewer than two pingable people"
+
+  run_smoke basecamp pings groups "$first" "$second" --json
+  assert_success
+  assert_json_not_null '.data.forkable'
+}

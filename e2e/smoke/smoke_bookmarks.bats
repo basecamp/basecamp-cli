@@ -57,3 +57,10 @@ setup_file() {
 @test "bubble-up remove is out of scope" {
   mark_out_of_scope "Mutates the current user's personal readings"
 }
+
+@test "bubble-up show reads a recording's bubble-up status" {
+  ensure_todo || return 0
+  run_smoke basecamp bubble-up show "$QA_TODO" --json
+  assert_success
+  assert_json_not_null '.data.bubbled'
+}

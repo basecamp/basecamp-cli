@@ -102,3 +102,14 @@ setup_file() {
 @test "account is out of scope" {
   mark_out_of_scope "Alias for accounts — tested via canonical form"
 }
+
+@test "people assignable lists a project's assignee picker" {
+  ensure_project || return 0
+  run_smoke basecamp people assignable --in "$QA_PROJECT" --json
+  assert_success
+  assert_json_value '.ok' 'true'
+
+  run_smoke basecamp people assignable --in "$QA_PROJECT" --mentionable --groups --json
+  assert_success
+  assert_json_value '.ok' 'true'
+}
