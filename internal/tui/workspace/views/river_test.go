@@ -64,6 +64,16 @@ func TestRiver_EmptyRoomBacksOff(t *testing.T) {
 	assert.Equal(t, 30*time.Second, pool.PollInterval(), "an empty room backs off after its first load")
 }
 
+func TestRiver_FocusRearmsRoomPolls(t *testing.T) {
+	var fetches int
+	r, room, _ := testRiverRoom(t, &fetches)
+	gen := r.pollGens[room.Key()]
+
+	_, cmd := r.Update(workspace.FocusMsg{})
+	assert.NotNil(t, cmd)
+	assert.Equal(t, gen+1, r.pollGens[room.Key()], "returning to River re-arms each room's poll")
+}
+
 func TestRiver_RefreshFetchesRoomLines(t *testing.T) {
 	var fetches int
 	r, _, _ := testRiverRoom(t, &fetches)

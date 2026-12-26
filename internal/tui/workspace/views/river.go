@@ -233,10 +233,12 @@ func (r *River) Update(msg tea.Msg) (workspace.View, tea.Cmd) {
 		for _, pool := range r.linePools {
 			pool.SetFocused(true)
 		}
+		// Room ticks that fired while River was off screen were dropped.
+		polls := r.rescheduleAllPolls()
 		if r.mode == riverModeInput {
-			return r, r.composer.Focus()
+			return r, tea.Batch(polls, r.composer.Focus())
 		}
-		return r, nil
+		return r, polls
 
 	case workspace.BlurMsg:
 		for _, pool := range r.linePools {

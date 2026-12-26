@@ -1791,8 +1791,8 @@ func TestWorkspace_IdleBackoff(t *testing.T) {
 	w.Update(tea.MouseWheelMsg{})
 	assert.False(t, w.idle)
 	assert.Equal(t, 10*time.Second, pool.PollInterval())
-	assert.Equal(t, []tea.Msg{TerminalFocusMsg{}, RefreshMsg{}, tea.MouseWheelMsg{}}, view.msgs,
-		"view reschedules, refreshes, then gets the input itself")
+	assert.Equal(t, []tea.Msg{tea.MouseWheelMsg{}, TerminalFocusMsg{}, RefreshMsg{}}, view.msgs,
+		"view gets the input first, then reschedules and refreshes")
 	assert.Equal(t, []tea.Msg{TerminalFocusMsg{}, RefreshMsg{}}, sidebar.msgs)
 
 	// Input while active refreshes nothing.

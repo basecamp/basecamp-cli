@@ -22,19 +22,22 @@ func isUserInput(msg tea.Msg) bool {
 	}
 }
 
-// recordInput notes user input. Waking from idle restores normal poll
-// intervals and refreshes what's on screen.
-func (w *Workspace) recordInput() tea.Cmd {
+// recordInput notes user input and restores normal poll intervals,
+// reporting whether the TUI was idle.
+func (w *Workspace) recordInput() bool {
 	w.lastInput = time.Now()
 	wasIdle := w.idle
 	w.setIdle(false)
-	cmds := []tea.Cmd{w.scheduleIdleCheck(idleAfter)}
-	if wasIdle {
-		cmds = append(cmds, w.forwardOnScreen(TerminalFocusMsg{})...)
-		cmds = append(cmds, w.forwardOnScreen(RefreshMsg{})...)
-		cmds = append(cmds, w.restartDigestPoll())
-	}
-	return tea.Batch(cmds...)
+	return wasIdle
+}
+
+// refreshOnScreen re-arms and refreshes what's on screen after waking from
+// idle. It runs after the input that woke it, so a view that drops keys
+// while loading still gets that input.
+func (w *Workspace) refreshOnScreen() []tea.Cmd {
+	cmds := w.forwardOnScreen(TerminalFocusMsg{})
+	cmds = append(cmds, w.forwardOnScreen(RefreshMsg{})...)
+	return append(cmds, w.restartDigestPoll())
 }
 
 // checkIdle goes idle once idleAfter has passed since the last input,

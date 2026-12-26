@@ -328,9 +328,13 @@ func (w *Workspace) forwardOnScreen(msg tea.Msg) []tea.Cmd {
 // Update implements tea.Model.
 func (w *Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if isUserInput(msg) {
-		wake := w.recordInput()
+		wasIdle := w.recordInput()
 		model, cmd := w.update(msg)
-		return model, tea.Batch(wake, cmd)
+		cmds := []tea.Cmd{cmd, w.scheduleIdleCheck(idleAfter)}
+		if wasIdle {
+			cmds = append(cmds, w.refreshOnScreen()...)
+		}
+		return model, tea.Batch(cmds...)
 	}
 	return w.update(msg)
 }
