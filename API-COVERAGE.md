@@ -296,8 +296,8 @@ cannot faithfully cover at least one endpoint for a reason outside the CLI. A
 | subscriptions | 4 | `subscriptions` | ✅ | BC4 | - | show, subscribe, unsubscribe, add/remove |
 | **Check-ins (Automatic)** |
 | questionnaires | 2 | `checkins` | ✅ | BC4 | - | Container for check-in questions |
-| questions | 8 | `checkins` | ✅ | BC4 | - | list, show, create, update, pause, resume, notification settings, answerers (`checkins question notify` is tri-state per setting; `answerers` takes no `--page`, since the SDK does not honor one) |
-| question_answers | 4 | `checkins` | ✅ | BC4 | - | list, show |
+| questions | 8 | `checkins` | ✅ | BC4 | - | list, show, create, update, pause, resume, notification settings, answerers (`checkins question notify` is tri-state per setting; `answerers` takes no `--page`, since the SDK does not honor one; `create` and `update` take `--week-of-month` and `--start-date`) |
+| question_answers | 4 | `checkins` | ✅ | BC4 | - | list, show, create, update (`update --date` moves an answer to another day, on its own or with new text) |
 | question_reminders | 1 | `checkins reminders` | ✅ | BC5 | - | Account-wide pending-reminder feed (`GET /my/question_reminders.json`). `--limit` is a real SDK-side bound; no `--page`, since the options struct does not honor a page number |
 | **Inbox (Email Forwards)** |
 | inboxes | 1 | `forwards` | ✅ | BC4 | - | Inbox container |
