@@ -30,6 +30,8 @@ func FormatField(spec FieldSpec, key string, val any, locale Locale) string {
 		return formatDock(val)
 	case "steps":
 		return formatSteps(val)
+	case "recurrence":
+		return formatRecurrence(val, locale)
 	case "hill_dots":
 		return formatHillDots(val)
 	case "logo":
@@ -94,6 +96,102 @@ func formatSteps(val any) string {
 		lines = append(lines, fmt.Sprintf("%s %s", marker, title))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// formatRecurrence says how a to-do or event repeats, in words the --repeat
+// flag also takes. A frequency it doesn't know shows as Basecamp names it.
+func formatRecurrence(val any, locale Locale) string {
+	m, ok := val.(map[string]any)
+	if !ok {
+		return ""
+	}
+	frequency, _ := m["frequency"].(string)
+	if frequency == "" {
+		return ""
+	}
+
+	start, _ := m["start_date"].(string)
+	startDate, dateErr := time.Parse(time.DateOnly, start)
+	on := func(text string) string {
+		if dateErr != nil {
+			return ""
+		}
+		return " on " + text
+	}
+	weekday := startDate.Weekday().String()
+	monthly := on("the " + ordinal(startDate.Day()))
+	if days := recurrenceNumbers(m["days"]); len(days) == 1 && frequency == "custom_month" {
+		monthly = " on the " + ordinal(days[0])
+	}
+	if instance := recurrenceNumber(m["week_instance"]); instance == -1 {
+		monthly = on("the last " + weekday)
+	} else if instance != 0 || frequency == "every_month" {
+		monthly = on("the " + ordinal(max(instance, 1)) + " " + weekday)
+	}
+
+	var text string
+	switch frequency {
+	case "every_day":
+		text = "every day"
+		if days := recurrenceNumbers(m["days"]); len(days) > 0 && len(days) < 7 {
+			names := make([]string, len(days))
+			for i, day := range days {
+				names[i] = time.Weekday(day % 7).String()
+			}
+			text = "every " + strings.Join(names, ", ")
+		}
+	case "every_week":
+		text = "every week" + on(weekday)
+	case "every_other_week":
+		text = "every other week" + on(weekday)
+	case "custom_week":
+		text = fmt.Sprintf("every %d weeks", recurrenceNumber(m["week_interval"])) + on(weekday)
+	case "every_day_of_month", "every_month":
+		text = "every month" + monthly
+	case "custom_month":
+		text = fmt.Sprintf("every %d months", recurrenceNumber(m["month_interval"])) + monthly
+	default: // every_weekday and every_year already read as words
+		text = richtext.SanitizeSingleLine(strings.ReplaceAll(frequency, "_", " "))
+	}
+	if until := formatDate(m["end_date"], locale); until != "" {
+		text += " until " + until
+	}
+	return text
+}
+
+func recurrenceNumbers(val any) []int {
+	items, _ := val.([]any)
+	numbers := make([]int, len(items))
+	for i, item := range items {
+		numbers[i] = recurrenceNumber(item)
+	}
+	return numbers
+}
+
+func recurrenceNumber(val any) int {
+	switch v := val.(type) {
+	case float64:
+		return int(v)
+	case json.Number:
+		n, _ := v.Int64()
+		return int(n)
+	}
+	return 0
+}
+
+func ordinal(n int) string {
+	suffix := "th"
+	if n%100 < 11 || n%100 > 13 {
+		switch n % 10 {
+		case 1:
+			suffix = "st"
+		case 2:
+			suffix = "nd"
+		case 3:
+			suffix = "rd"
+		}
+	}
+	return strconv.Itoa(n) + suffix
 }
 
 // formatHillDots renders a hill chart's dots as a list, one todolist per item:

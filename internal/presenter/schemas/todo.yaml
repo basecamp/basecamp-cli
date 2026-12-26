@@ -42,6 +42,14 @@ fields:
     format: date
     when_overdue: warning
 
+  starts_on:
+    role: detail
+    format: date
+
+  repetition_schedule:
+    role: detail
+    format: recurrence
+
   assignees:
     role: detail
     format: people
@@ -72,7 +80,7 @@ views:
       - heading: Steps
         fields: [steps]
       - heading: Status
-        fields: [completed, due_on, assignees]
+        fields: [completed, starts_on, due_on, repetition_schedule, assignees]
       - heading: Metadata
         fields: [id, app_url, created_at]
   compact:
