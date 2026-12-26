@@ -36,9 +36,20 @@ func FormatField(spec FieldSpec, key string, val any, locale Locale) string {
 		return formatLogo(val)
 	case "wallpaper":
 		return formatWallpaper(val)
+	case "plain":
+		return formatPlain(val)
 	default:
 		return formatText(val)
 	}
+}
+
+// formatPlain shows text as it stands, for a field whose HTML was converted
+// before it got here: tags still in it are words somebody wrote.
+func formatPlain(val any) string {
+	if s, ok := val.(string); ok {
+		return richtext.SanitizeTerminal(s)
+	}
+	return formatText(val)
 }
 
 // formatWallpaper names how a project's wallpaper is laid out. Its URL is a

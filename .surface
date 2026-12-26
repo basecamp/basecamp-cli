@@ -45,6 +45,8 @@ ARG basecamp calendars update 01 <color>
 ARG basecamp campfire delete 00 <id|url>
 ARG basecamp campfire line 00 <id|url>
 ARG basecamp campfire post 00 <message>
+ARG basecamp campfire reply 00 <id|url>
+ARG basecamp campfire reply 01 <message>
 ARG basecamp campfire show 00 <id|url>
 ARG basecamp campfire update 00 <id|url>
 ARG basecamp campfire update 01 [content]
@@ -84,6 +86,8 @@ ARG basecamp cards wormholes update 00 <id>
 ARG basecamp chat delete 00 <id|url>
 ARG basecamp chat line 00 <id|url>
 ARG basecamp chat post 00 <message>
+ARG basecamp chat reply 00 <id|url>
+ARG basecamp chat reply 01 <message>
 ARG basecamp chat show 00 <id|url>
 ARG basecamp chat update 00 <id|url>
 ARG basecamp chat update 01 [content]
@@ -705,6 +709,7 @@ CMD basecamp campfire line
 CMD basecamp campfire list
 CMD basecamp campfire messages
 CMD basecamp campfire post
+CMD basecamp campfire reply
 CMD basecamp campfire show
 CMD basecamp campfire update
 CMD basecamp campfire upload
@@ -753,6 +758,7 @@ CMD basecamp chat line
 CMD basecamp chat list
 CMD basecamp chat messages
 CMD basecamp chat post
+CMD basecamp chat reply
 CMD basecamp chat show
 CMD basecamp chat update
 CMD basecamp chat upload
@@ -3210,6 +3216,30 @@ FLAG basecamp campfire post --stats type=bool
 FLAG basecamp campfire post --styled type=bool
 FLAG basecamp campfire post --todolist type=string
 FLAG basecamp campfire post --verbose type=count
+FLAG basecamp campfire reply --account type=string
+FLAG basecamp campfire reply --agent type=bool
+FLAG basecamp campfire reply --cache-dir type=string
+FLAG basecamp campfire reply --content type=string
+FLAG basecamp campfire reply --content-type type=string
+FLAG basecamp campfire reply --count type=bool
+FLAG basecamp campfire reply --help type=bool
+FLAG basecamp campfire reply --hints type=bool
+FLAG basecamp campfire reply --ids-only type=bool
+FLAG basecamp campfire reply --in type=string
+FLAG basecamp campfire reply --jq type=string
+FLAG basecamp campfire reply --json type=bool
+FLAG basecamp campfire reply --markdown type=bool
+FLAG basecamp campfire reply --md type=bool
+FLAG basecamp campfire reply --no-hints type=bool
+FLAG basecamp campfire reply --no-stats type=bool
+FLAG basecamp campfire reply --profile type=string
+FLAG basecamp campfire reply --project type=string
+FLAG basecamp campfire reply --quiet type=bool
+FLAG basecamp campfire reply --room type=string
+FLAG basecamp campfire reply --stats type=bool
+FLAG basecamp campfire reply --styled type=bool
+FLAG basecamp campfire reply --todolist type=string
+FLAG basecamp campfire reply --verbose type=count
 FLAG basecamp campfire show --account type=string
 FLAG basecamp campfire show --agent type=bool
 FLAG basecamp campfire show --all-comments type=bool
@@ -4351,6 +4381,30 @@ FLAG basecamp chat post --stats type=bool
 FLAG basecamp chat post --styled type=bool
 FLAG basecamp chat post --todolist type=string
 FLAG basecamp chat post --verbose type=count
+FLAG basecamp chat reply --account type=string
+FLAG basecamp chat reply --agent type=bool
+FLAG basecamp chat reply --cache-dir type=string
+FLAG basecamp chat reply --content type=string
+FLAG basecamp chat reply --content-type type=string
+FLAG basecamp chat reply --count type=bool
+FLAG basecamp chat reply --help type=bool
+FLAG basecamp chat reply --hints type=bool
+FLAG basecamp chat reply --ids-only type=bool
+FLAG basecamp chat reply --in type=string
+FLAG basecamp chat reply --jq type=string
+FLAG basecamp chat reply --json type=bool
+FLAG basecamp chat reply --markdown type=bool
+FLAG basecamp chat reply --md type=bool
+FLAG basecamp chat reply --no-hints type=bool
+FLAG basecamp chat reply --no-stats type=bool
+FLAG basecamp chat reply --profile type=string
+FLAG basecamp chat reply --project type=string
+FLAG basecamp chat reply --quiet type=bool
+FLAG basecamp chat reply --room type=string
+FLAG basecamp chat reply --stats type=bool
+FLAG basecamp chat reply --styled type=bool
+FLAG basecamp chat reply --todolist type=string
+FLAG basecamp chat reply --verbose type=count
 FLAG basecamp chat show --account type=string
 FLAG basecamp chat show --agent type=bool
 FLAG basecamp chat show --all-comments type=bool
@@ -22923,6 +22977,7 @@ SUB basecamp campfire line
 SUB basecamp campfire list
 SUB basecamp campfire messages
 SUB basecamp campfire post
+SUB basecamp campfire reply
 SUB basecamp campfire show
 SUB basecamp campfire update
 SUB basecamp campfire upload
@@ -22971,6 +23026,7 @@ SUB basecamp chat line
 SUB basecamp chat list
 SUB basecamp chat messages
 SUB basecamp chat post
+SUB basecamp chat reply
 SUB basecamp chat show
 SUB basecamp chat update
 SUB basecamp chat upload
