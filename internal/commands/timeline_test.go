@@ -26,6 +26,12 @@ type progressTransport struct {
 
 func (p *progressTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	header := http.Header{"Content-Type": []string{"application/json"}}
+	switch req.URL.Path {
+	case "/99999/projects.json":
+		return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader(`[{"id":10,"name":"Marketing"},{"id":20,"name":"Design, Web"}]`)), Request: req}, nil
+	case "/99999/people.json":
+		return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader(`[{"id":30,"name":"Jane Smith","email_address":"jane@example.com"},{"id":40,"name":"Sam Lee","email_address":"sam@example.com"}]`)), Request: req}, nil
+	}
 	if req.URL.Path != "/99999/reports/progress.json" {
 		return &http.Response{StatusCode: http.StatusNotFound, Header: header, Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}, nil
 	}
@@ -147,6 +153,94 @@ func TestTimelineNextPageKeepsTheProfileAndAccount(t *testing.T) {
 	assert.Equal(t, "basecamp timeline --date 2026-08-30 --profile work --account 99999 --page 4", breadcrumb)
 }
 
+func TestTimelineSinceCountsBackFromTodayInUTC(t *testing.T) {
+	// Still October 22 on this machine.
+	now := time.Date(2026, 10, 22, 20, 30, 0, 0, time.FixedZone("UTC-4", -4*60*60))
+	for since, want := range map[string]string{
+		"1d":  "2026-10-22",
+		"10d": "2026-10-13",
+		"4w":  "2026-09-25",
+		"4W":  "2026-09-25",
+	} {
+		opts, err := timelineDays{since: since}.options(now)
+		require.NoError(t, err, since)
+		assert.Equal(t, want, opts.Since.String(), since)
+	}
+	for _, since := range []string{"0d", "-4w", "4", "w", "4m", "4 weeks", "99999d"} {
+		_, err := timelineDays{since: since}.options(now)
+		assert.Error(t, err, since)
+	}
+	for _, days := range []timelineDays{{date: "4w"}, {since: "4w", until: "1w"}, {since: "1d", until: "2026-10-01"}} {
+		_, err := days.options(now)
+		assert.Error(t, err, days)
+	}
+}
+
+func TestTimelineFilters(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args     []string
+		projects []string
+		people   []string
+		summary  string
+		previous string
+	}{
+		"names and IDs": {
+			[]string{"--projects", "Marketing,20", "--people", "jane@example.com", "--people", "Sam Lee", "--since", "2026-08-01", "--until", "2026-08-30"},
+			[]string{"10", "20"}, []string{"30", "40"},
+			"0 events in 2 projects by 2 people from 2026-08-01 through 2026-08-30",
+			"basecamp timeline --date 2026-07-31 --projects 10,20 --people 30,40",
+		},
+		"repeats and a name with a comma": {
+			[]string{"--projects", `"Design, Web",20`, "--date", "2026-08-30"},
+			[]string{"20"}, nil,
+			"0 events in 1 project on 2026-08-30",
+			"basecamp timeline --date 2026-08-29 --projects 20",
+		},
+		"undated": {
+			[]string{"--people", "30"},
+			nil, []string{"30"},
+			"0 events by 1 person today",
+			"basecamp timeline --date <YYYY-MM-DD> --people 30",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			transport := &progressTransport{}
+			app, buf := newTestAppWithTransport(t, transport)
+			app.Flags.Hints = true
+
+			require.NoError(t, executeCommand(NewTimelineCmd(), app, tc.args...))
+
+			require.Len(t, transport.queries, 1)
+			assert.Equal(t, tc.projects, transport.queries[0]["project_ids[]"])
+			assert.Equal(t, tc.people, transport.queries[0]["people_ids[]"])
+			summary, breadcrumb := summaryAndFirstBreadcrumb(t, buf)
+			assert.Equal(t, tc.summary, summary)
+			assert.Equal(t, tc.previous, breadcrumb)
+		})
+	}
+}
+
+func TestTimelineNextPageKeepsTheFilters(t *testing.T) {
+	app, buf := newTestAppWithTransport(t, &progressTransport{next: true})
+	app.Flags.Hints = true
+
+	require.NoError(t, executeCommand(NewTimelineCmd(), app, "--since", "2026-08-01", "--projects", "Marketing", "--people", "30", "--page", "1"))
+
+	_, breadcrumb := summaryAndFirstBreadcrumb(t, buf)
+	assert.Equal(t, "basecamp timeline --since 2026-08-01 --projects 10 --people 30 --page 2", breadcrumb)
+}
+
+// A filter that matches nothing must not read the unfiltered feed.
+func TestTimelineUnknownFilterReadsNothing(t *testing.T) {
+	for _, args := range [][]string{{"--projects", "Nowhere"}, {"--people", "Nobody"}, {"--projects", "0"}, {"--people", "0"}} {
+		transport := &progressTransport{}
+		app, _ := newTestAppWithTransport(t, transport)
+
+		require.Error(t, executeCommand(NewTimelineCmd(), app, args...), args)
+		assert.Empty(t, transport.queries, args)
+	}
+}
+
 func TestTimelineDateRefusals(t *testing.T) {
 	for name, args := range map[string][]string{
 		"not a date":   {"--date", "someday"},
@@ -171,6 +265,16 @@ func TestTimelineDateRefusals(t *testing.T) {
 		"range for person":    {"--since", "2026-08-01", "--person", "123"},
 		"range for me":        {"--since", "2026-08-01", "me"},
 		"negative page":       {"--page", "-1"},
+
+		"projects empty":       {"--projects", ""},
+		"projects with a gap":  {"--projects", "10,,20"},
+		"people empty":         {"--people", ""},
+		"projects empty first": {"--projects", "", "--projects", "10"},
+		"projects empty last":  {"--projects", "10", "--projects", ""},
+		"people empty last":    {"--people", "30", "--people", ""},
+		"projects for project": {"--projects", "10", "--in", "123"},
+		"people for person":    {"--people", "30", "--person", "123"},
+		"people for me":        {"--people", "30", "me"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			transport := &progressTransport{}
