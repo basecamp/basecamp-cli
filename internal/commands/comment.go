@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -372,7 +373,7 @@ You can pass either a comment ID or a Basecamp URL:
 			breadcrumbs := make([]output.Breadcrumb, 0, 2)
 			breadcrumbs = append(breadcrumbs, output.Breadcrumb{
 				Action:      "update",
-				Cmd:         fmt.Sprintf("basecamp comments update %d <text>%s", commentID, scopeArgs),
+				Cmd:         commentUpdateCmd(comment) + scopeArgs,
 				Description: "Update comment",
 			})
 			if comment.Parent != nil && comment.Parent.ID != 0 {
@@ -989,6 +990,13 @@ func threadSummary(trigger *basecamp.Comment, author map[string]any, returned, f
 	return prefix + body
 }
 
+// commentUpdateCmd suggests the edit that builds on comment, the read the caller
+// is looking at, so it carries that read's content_version.
+func commentUpdateCmd(comment *basecamp.Comment) string {
+	version := cmp.Or(comment.ContentVersion, "<content_version>")
+	return fmt.Sprintf("basecamp comments update %d <text> --content-version %s", comment.ID, version)
+}
+
 func newCommentsUpdateCmd() *cobra.Command {
 	var contentVersion string
 	var overwrite bool
@@ -1333,7 +1341,7 @@ busybox-ash) it posts a literal leading $ and keeps \n as backslash-n:
 						},
 						output.Breadcrumb{
 							Action:      "update",
-							Cmd:         fmt.Sprintf("basecamp comments update %d <text>", lastComment.ID),
+							Cmd:         commentUpdateCmd(lastComment),
 							Description: "Update comment",
 						},
 					),

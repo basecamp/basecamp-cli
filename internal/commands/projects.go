@@ -927,7 +927,7 @@ func editGuardError(noun, readCmd string) error {
 	)
 }
 
-// convertUpdateError is convertSDKError for a message or document update, whose
+// convertUpdateError is convertSDKError for a message, document or comment update, whose
 // content version conflict can name the record and the command that reads it
 // again.
 func convertUpdateError(err error, noun, readCmd string) error {

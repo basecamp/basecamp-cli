@@ -535,3 +535,11 @@ func TestCommentsUpdateNeedsOneOfTheGuardFlags(t *testing.T) {
 		})
 	}
 }
+
+// The edit a read suggests carries that read's version, so following it is safe.
+func TestCommentUpdateSuggestionCarriesTheReadsVersion(t *testing.T) {
+	assert.Equal(t, "basecamp comments update 789 <text> --content-version "+fetchedVersion,
+		commentUpdateCmd(&basecamp.Comment{ID: 789, ContentVersion: fetchedVersion}))
+	assert.Equal(t, "basecamp comments update 789 <text> --content-version <content_version>",
+		commentUpdateCmd(&basecamp.Comment{ID: 789}))
+}
