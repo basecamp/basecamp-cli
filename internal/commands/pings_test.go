@@ -386,7 +386,7 @@ func TestPingsMessagesReadsTheCampfireOfThePing(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "1 messages", env.Summary)
-	assert.Equal(t, []string{`basecamp pings post 500 "message"`, "basecamp pings messages 500 --limit 50"}, env.crumbs())
+	assert.Equal(t, []string{`basecamp pings post 500 "message"`, "basecamp chat reply <id> <message>", "basecamp pings messages 500 --limit 50"}, env.crumbs())
 }
 
 func TestPingsMessagesByPersonUsesTheDirectPingFromTheList(t *testing.T) {

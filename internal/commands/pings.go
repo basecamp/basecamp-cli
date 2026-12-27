@@ -322,7 +322,7 @@ Use - as the message argument to read the message from stdin:
 			if err != nil {
 				return err
 			}
-			return postToChat(cmd, app, campfireID, messageContent, *contentType, attachFiles, pingMentionResolver(ping), pingNav(ping.ID))
+			return postToChat(cmd, app, campfireID, 0, messageContent, *contentType, attachFiles, pingMentionResolver(ping), pingNav(ping.ID))
 		},
 	}
 
