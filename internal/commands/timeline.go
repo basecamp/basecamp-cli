@@ -184,8 +184,12 @@ type timelineFilter struct {
 
 // timelineFilterValue is a comma-separated, repeatable list that keeps an empty
 // occurrence. A plain string slice drops it, so --projects 10 --projects "$P"
-// with P unset would quietly read project 10 alone.
-type timelineFilterValue struct{ pflag.Value }
+// with P unset would quietly read project 10 alone. It stays a pflag.SliceValue
+// so the dash guard can see a piped "-" in it.
+type timelineFilterValue struct {
+	pflag.Value
+	pflag.SliceValue
+}
 
 func (v timelineFilterValue) Set(s string) error {
 	if s == "" {
@@ -197,7 +201,9 @@ func (v timelineFilterValue) Set(s string) error {
 func timelineFilterVar(cmd *cobra.Command, values *[]string, name, usage string) {
 	cmd.Flags().StringSliceVar(values, name, nil, usage)
 	flag := cmd.Flags().Lookup(name)
-	flag.Value = timelineFilterValue{flag.Value}
+	if slice, ok := flag.Value.(pflag.SliceValue); ok {
+		flag.Value = timelineFilterValue{flag.Value, slice}
+	}
 	flag.DefValue = "" // the wrapped type would otherwise show "(default [])" in help
 }
 

@@ -230,6 +230,23 @@ func TestTimelineNextPageKeepsTheFilters(t *testing.T) {
 	assert.Equal(t, "basecamp timeline --since 2026-08-01 --projects 10 --people 30 --page 2", breadcrumb)
 }
 
+// The wrapped flags must stay visible to the guard that refuses a piped "-".
+func TestTimelineFiltersRefuseStdin(t *testing.T) {
+	for _, flag := range []string{"--projects", "--people"} {
+		transport := &progressTransport{}
+		app, _ := newTestAppWithTransport(t, transport)
+		cmd := NewTimelineCmd()
+		InstallDashGuard(cmd)
+		cmd.SetIn(strings.NewReader("10"))
+
+		err := executeCommand(cmd, app, flag, "-")
+
+		assert.ErrorContains(t, err, "does not read stdin", flag)
+		assert.ErrorContains(t, err, flag)
+		assert.Empty(t, transport.queries, flag)
+	}
+}
+
 // A filter that matches nothing must not read the unfiltered feed.
 func TestTimelineUnknownFilterReadsNothing(t *testing.T) {
 	for _, args := range [][]string{{"--projects", "Nowhere"}, {"--people", "Nobody"}, {"--projects", "0"}, {"--people", "0"}} {
