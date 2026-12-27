@@ -667,6 +667,22 @@ func TestCheckCacheHealthNotWritable(t *testing.T) {
 			t.Cleanup(func() { _ = os.Chmod(filepath.Join(readOnly, "responses"), 0700) })
 			return readOnly
 		},
+		"existing days directory": func(t *testing.T, readOnly string) string {
+			require.NoError(t, os.Chmod(readOnly, 0700))
+			days := filepath.Join(readOnly, "responses", "days")
+			require.NoError(t, os.MkdirAll(days, 0700))
+			require.NoError(t, os.Chmod(days, 0500))
+			t.Cleanup(func() { _ = os.Chmod(days, 0700) })
+			return readOnly
+		},
+		"existing directory for today": func(t *testing.T, readOnly string) string {
+			require.NoError(t, os.Chmod(readOnly, 0700))
+			today := filepath.Join(readOnly, "responses", "days", time.Now().UTC().Format(time.DateOnly))
+			require.NoError(t, os.MkdirAll(today, 0700))
+			require.NoError(t, os.Chmod(today, 0500))
+			t.Cleanup(func() { _ = os.Chmod(today, 0700) })
+			return readOnly
+		},
 		"cache directory under a read-only parent": func(t *testing.T, readOnly string) string {
 			return filepath.Join(readOnly, "basecamp")
 		},
