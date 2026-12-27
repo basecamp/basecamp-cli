@@ -990,22 +990,38 @@ func threadSummary(trigger *basecamp.Comment, author map[string]any, returned, f
 }
 
 func newCommentsUpdateCmd() *cobra.Command {
+	var contentVersion string
+	var overwrite bool
+
 	cmd := &cobra.Command{
 		Use:   "update <id|url> <content>",
 		Short: "Update a comment",
 		Long: `Update an existing comment's content.
 
 You can pass either a comment ID or a Basecamp URL:
-  basecamp comments update 789 "new text"
-  basecamp comments update https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789 "new text"
+  basecamp comments update 789 "new text" --content-version 1069479400
+  basecamp comments update https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789 "new text" --overwrite
+
+The new text replaces the whole comment, so it needs --content-version or
+--overwrite. --content-version takes the content_version of the read your new
+text is built from (basecamp comments show 789 --json); use that read's
+version, not one from a new read. If the comment was edited since, nothing is
+saved and the command fails: read it again, rebuild your change on what it says
+now, and pass that read's content_version. --overwrite replaces the comment
+whatever it says now.
 
 Use - as the content argument to read the updated content from stdin:
-  basecamp comments update 789 - < body.md
+  basecamp comments update 789 - --content-version 1069479400 < body.md
 
 For multiline or non-ASCII content, prefer stdin over bash ANSI-C quoting
 ($'...') — under a POSIX /bin/sh it posts a literal leading $ and keeps \n
 as backslash-n.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			var err error
+			contentVersion, err = contentVersionFlag(cmd, contentVersion)
+			if err != nil {
+				return err
+			}
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>")
 			}
@@ -1025,6 +1041,31 @@ as backslash-n.`,
 				return output.ErrUsage("Invalid comment ID")
 			}
 
+			// Blank text is refused before the guard: it is a missing argument
+			// whichever flag comes with it.
+			if strings.TrimSpace(strings.Join(args[1:], " ")) == "" {
+				return missingArg(cmd, "<content>")
+			}
+
+			app := appctx.FromContext(cmd.Context())
+			// Read before ensureAccount, so an account given this run is named
+			// in the read command a hint suggests (see newFollowUpScope).
+			scope := newFollowUpScope(app)
+			readCmd := func() string {
+				return fmt.Sprintf("basecamp comments show %s --json", commentIDStr) + scope.args(app.Config.AccountID)
+			}
+
+			// The new text replaces what the comment says now, which may hold an
+			// edit saved after the caller's read: the caller must say which read
+			// the text is built on, or that it means to overwrite.
+			guarded, err := editGuardFlags(cmd)
+			if err != nil {
+				return err
+			}
+			if !guarded {
+				return editGuardError("comment", readCmd())
+			}
+
 			// Syntactic checks first, then "-", then account and network: a
 			// malformed ID is answered without waiting on the producer, and a
 			// blank pipe cannot mask it.
@@ -1036,7 +1077,6 @@ as backslash-n.`,
 				return missingArg(cmd, "<content>")
 			}
 
-			app := appctx.FromContext(cmd.Context())
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
@@ -1058,12 +1098,13 @@ as backslash-n.`,
 			html = mentionResult.HTML
 
 			req := &basecamp.UpdateCommentRequest{
-				Content: html,
+				Content:        html,
+				ContentVersion: contentVersion,
 			}
 
 			comment, err := app.Account().Comments().Update(cmd.Context(), commentID, req)
 			if err != nil {
-				return convertSDKError(err)
+				return convertUpdateError(err, "comment", readCmd())
 			}
 
 			respOpts := []output.ResponseOption{
@@ -1083,6 +1124,9 @@ as backslash-n.`,
 			return app.OK(comment, respOpts...)
 		},
 	}
+
+	cmd.Flags().StringVar(&contentVersion, "content-version", "", "The content_version of the read your new text is built from; if the comment was edited since, nothing is saved")
+	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Replace the comment whatever it says now, instead of --content-version")
 
 	allowDash(cmd, "arg:1+")
 
