@@ -523,6 +523,7 @@ basecamp mcp --domains projects,todos    # narrow the served surface (fails clos
 
 ~/.cache/basecamp/            # Ephemeral tool data
 ├── completion.json           #   Tab completion cache
+├── responses/                #   Cached API responses, deleted after 7 days unused
 └── resilience/               #   Circuit breaker state
 
 .basecamp/                    # Per-repo (committed to git)

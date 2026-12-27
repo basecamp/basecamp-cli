@@ -1019,14 +1019,14 @@ func checkCacheHealth(app *appctx.App, verbose bool) Check {
 }
 
 // probeCacheWritable reports whether the SDK's HTTP cache can write under
-// cacheDir. The SDK keeps each response in cacheDir/responses, creating the
-// directories on first use, and when it can't write there it skips caching
-// without a word: no ETags are kept, so every read is a full response instead
-// of a 304. The probe creates a file in the deepest of those directories that
-// exists, which needs the same permission as creating the rest beneath it, and
-// removes it, so doctor creates no directory itself.
+// cacheDir. The SDK writes each response to cacheDir/responses/days/<UTC day>,
+// creating the directories on first use, and when it can't write there it skips
+// caching without a word: no ETags are kept, so every read is a full response
+// instead of a 304. The probe creates a file in the deepest of those
+// directories that exists, which needs the same permission as creating the rest
+// beneath it, and removes it, so doctor creates no directory itself.
 func probeCacheWritable(cacheDir string) error {
-	dir := filepath.Join(cacheDir, "responses")
+	dir := filepath.Join(cacheDir, "responses", "days", time.Now().UTC().Format(time.DateOnly))
 	for {
 		info, err := os.Stat(dir)
 		if err == nil {

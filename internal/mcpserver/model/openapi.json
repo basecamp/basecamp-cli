@@ -35179,8 +35179,12 @@
             "type": "string"
           },
           "color": {
-            "type": "string",
-            "description": "One of: white, red, orange, yellow, green, blue, aqua, purple, gray,\npink, brown."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of: white, red, orange, yellow, green, blue, aqua, purple, gray,\npink, brown. Always sent, and `null` until someone picks a color.\nRequired-and-nullable, like Folder.color.",
+            "x-go-type": "string"
           },
           "created_at": {
             "type": "string",
@@ -40420,15 +40424,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Notification"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           },
           "reads": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Notification"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           },
           "bubble_ups_count": {
             "type": "integer",
@@ -40445,16 +40447,14 @@
             "items": {
               "$ref": "#/components/schemas/Notification"
             },
-            "description": "Legacy \"save forever\" collection. Permanently `[]` on BC5 by documented\ncontract (`doc/api/sections/my_notifications.md`, codified by BC3 #11628):\nan always-empty placeholder superseded by `bubble_ups`. BC4 (the `four`\nbranch) still populates it \u2014 an accepted BC4\u2192BC5 subtractive delta\nrecorded in `spec/api-gaps/memories-emptied-regression.md`. New\nintegrations should use `bubble_ups` / `scheduled_bubble_ups` and must\nnot rely on `memories` on BC5.",
-            "x-go-type-skip-optional-pointer": true
+            "description": "Legacy \"save forever\" collection. Permanently `[]` on BC5 by documented\ncontract (`doc/api/sections/my_notifications.md`, codified by BC3 #11628):\nan always-empty placeholder superseded by `bubble_ups`. BC4 (the `four`\nbranch) still populates it \u2014 an accepted BC4\u2192BC5 subtractive delta\nrecorded in `spec/api-gaps/memories-emptied-regression.md`. New\nintegrations should use `bubble_ups` / `scheduled_bubble_ups` and must\nnot rely on `memories` on BC5."
           },
           "bubble_ups": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Notification"
             },
-            "description": "Items the user has saved with Bubble Up (BC5 addition). Roughly the\nsuccessor to `memories` but with optional scheduling \u2014 see\n`scheduled_bubble_ups` for the time-deferred subset.",
-            "x-go-type-skip-optional-pointer": true
+            "description": "Items the user has saved with Bubble Up (BC5 addition). Roughly the\nsuccessor to `memories` but with optional scheduling \u2014 see\n`scheduled_bubble_ups` for the time-deferred subset."
           },
           "scheduled_bubble_ups": {
             "type": "array",
@@ -40466,8 +40466,12 @@
           }
         },
         "required": [
+          "bubble_ups",
           "bubble_ups_count",
-          "scheduled_bubble_ups_count"
+          "memories",
+          "reads",
+          "scheduled_bubble_ups_count",
+          "unreads"
         ]
       },
       "GetMyPreferencesResponseContent": {
@@ -42565,7 +42569,7 @@
           },
           "icon_type": {
             "type": "string",
-            "description": "The icon a client shows for the item, finer-grained than `type`:\n`todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,\ncard and step events, and otherwise the readable's type in snake case\n(`recording`, `event`, \u2026) (`My::ReadingsHelper#readable_icon_type`).\nOpen-ended, so match the values you draw and fall back for the rest.\nAbsent on BC4."
+            "description": "The icon a client shows for the item, finer-grained than `type`:\n`todo_added`, `todo_scheduled`, `kanban` or `subtask` for to-do,\ncard and step events, and otherwise the readable's type in snake case\n(`recording`, `event`, \u2026) (`My::ReadingsHelper#readable_icon_type`).\nOpen-ended, so match the values you draw and fall back for the rest."
           },
           "bucket_name": {
             "type": "string"
@@ -42650,11 +42654,29 @@
               "category": "pii",
               "redact": true
             }
+          },
+          "external_url": {
+            "type": "string",
+            "description": "The web address a link announcement points to, usually outside Basecamp;\npresent only when the item is a link announcement.",
+            "nullable": true
           }
         },
         "required": [
+          "app_url",
+          "bookmark_url",
+          "bucket_name",
           "created_at",
+          "creator",
+          "icon_type",
           "id",
+          "readable_identifier",
+          "readable_sgid",
+          "section",
+          "subscribed",
+          "title",
+          "type",
+          "unread_count",
+          "unread_url",
           "updated_at"
         ]
       },
@@ -43673,6 +43695,7 @@
           "created_at",
           "id",
           "name",
+          "people",
           "status",
           "updated_at",
           "url"
@@ -43881,7 +43904,7 @@
       },
       "ProjectPeople": {
         "type": "object",
-        "description": "The people on a project, by group, for drawing a row of avatars. Only the\nteam is sent: the project's clients are not in it. Absent on BC4.",
+        "description": "The people on a project, by group, for drawing a row of avatars. Only the\nteam is sent: the project's clients are not in it.",
         "properties": {
           "team": {
             "$ref": "#/components/schemas/ProjectTeam"
