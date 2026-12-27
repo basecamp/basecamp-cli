@@ -139,11 +139,11 @@ where supported.
   block execution.
 - When a result reports content or description attachments, download and inspect
   them; images often hold the task's context.
-- A move into another container prints the item's new ID; use it afterwards,
-  since the old ID stops taking writes. A copy prints its own ID. Never repeat a
-  copy: Basecamp files it in the background, so a copy that is still running or
-  lost its answer may already exist. Check with `basecamp filings show <id>`
-  or the hint it printed.
+- `basecamp move` and `basecamp copy` take any item's ID or URL. A move into
+  another container prints a new ID; use it, since the old one stops taking
+  writes. Never repeat a copy: it runs in the background, so one still running
+  or without an answer may already exist. Check with
+  `basecamp filings show <id>` or the hint it printed.
 - To edit a message or document (`files update`), pass `--content-version` with
   the `content_version` of the read your new text was built from. Never read it
   again just to get a version: a fresh one always matches, and the update then

@@ -72,6 +72,8 @@ func buildRootWithAllCommands() *cobra.Command {
 	root.AddCommand(commands.NewUnassignCmd())
 	root.AddCommand(commands.NewSpotlightCmd())
 	root.AddCommand(commands.NewUnspotlightCmd())
+	root.AddCommand(commands.NewMoveCmd())
+	root.AddCommand(commands.NewCopyCmd())
 	root.AddCommand(commands.NewMessagesCmd())
 	root.AddCommand(commands.NewCardsCmd())
 	root.AddCommand(commands.NewURLCmd())
