@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
 )
 
 func calendarPath(id int64) string {
@@ -40,6 +43,43 @@ func TestCalendarsShowFetchesTheCalendar(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
 	assert.Equal(t, "Team calendar (blue)", envelope.Summary)
+}
+
+// Basecamp sends "color": null until someone picks a color.
+func TestCalendarsShowWithoutAColor(t *testing.T) {
+	route := calendarRoute(http.MethodGet, 12345, "blue")
+	route.body = strings.Replace(route.body, `"color": "blue"`, `"color": null`, 1)
+	app, _, out := setupPersonalFeedApp(t, route)
+
+	require.NoError(t, executeRecordingCommand(NewCalendarsCmd(), app, "show", "12345"))
+
+	var envelope struct {
+		Summary string         `json:"summary"`
+		Data    map[string]any `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+	assert.Equal(t, "Team calendar", envelope.Summary)
+	assert.Contains(t, envelope.Data, "color")
+	assert.Nil(t, envelope.Data["color"])
+}
+
+func TestCalendarSummary(t *testing.T) {
+	blue, empty := "blue", ""
+	for name, tc := range map[string]struct {
+		calendar *basecamp.Calendar
+		want     string
+	}{
+		"name and color":    {&basecamp.Calendar{ID: 7, Name: "Team", Color: &blue}, "Team (blue)"},
+		"no color":          {&basecamp.Calendar{ID: 7, Name: "Team"}, "Team"},
+		"empty color":       {&basecamp.Calendar{ID: 7, Name: "Team", Color: &empty}, "Team"},
+		"no name":           {&basecamp.Calendar{ID: 7, Color: &blue}, "Calendar 7 (blue)"},
+		"no name, no color": {&basecamp.Calendar{ID: 7}, "Calendar 7"},
+		"no calendar":       {nil, "Calendar"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, calendarSummary(tc.calendar))
+		})
+	}
 }
 
 // There is no index endpoint, so pasting a URL is the realistic way to name a
