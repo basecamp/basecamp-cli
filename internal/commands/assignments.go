@@ -26,7 +26,9 @@ by completion status or due date.`,
 		Annotations: map[string]string{
 			"agent_notes": "Account-wide — no --in <project> needed.\n" +
 				"Shows priorities and non-priorities.\n" +
-				"Use 'due overdue' for overdue items, 'completed' for done items.",
+				"Use 'due overdue' for overdue items, 'completed' for done items.\n" +
+				"'by-project' groups what isn't in Up Next by project, then list, as My Tasks does.\n" +
+				"'given' is what you assigned to other people (--overdue, --completed).",
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runAssignmentsList(cmd)
@@ -37,6 +39,8 @@ by completion status or due date.`,
 		newAssignmentsListCmd(),
 		newAssignmentsCompletedCmd(),
 		newAssignmentsDueCmd(),
+		newAssignmentsByProjectCmd(),
+		newAssignmentsGivenCmd(),
 		newAssignmentsPrioritizeCmd(),
 		newAssignmentsDeprioritizeCmd(),
 		newAssignmentsReorderCmd(),
@@ -306,15 +310,43 @@ func appendAssignmentRows(rows []map[string]any, items []basecamp.MyAssignment, 
 }
 
 func newAssignmentsCompletedCmd() *cobra.Command {
-	return &cobra.Command{
+	var limit int
+
+	cmd := &cobra.Command{
 		Use:   "completed",
 		Short: "View completed assignments",
-		Long:  "View your recently completed assignments.",
+		Long: `View your completed assignments, most recently completed first.
+
+--limit stops after that many, reading only the pages it needs.
+
+  basecamp assignments completed
+  basecamp assignments completed --limit 10`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 
+			if err := validateAssignmentsLimit(limit); err != nil {
+				return err
+			}
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
+			}
+
+			current := output.Breadcrumb{
+				Action:      "current",
+				Cmd:         "basecamp assignments",
+				Description: "View current assignments",
+			}
+
+			// Without a limit, one request reads the whole list; with one, the
+			// paged read stops once it has enough.
+			if limit > 0 {
+				result, err := app.Account().MyAssignments().CompletedAssignments(cmd.Context(), &basecamp.MyAssignmentListOptions{Limit: limit})
+				if err != nil {
+					return convertSDKError(err)
+				}
+				return assignmentListOK(app, scope, result, "completed assignment(s)", current)
 			}
 
 			items, err := app.Account().MyAssignments().Completed(cmd.Context())
@@ -324,16 +356,14 @@ func newAssignmentsCompletedCmd() *cobra.Command {
 
 			return app.OK(items,
 				output.WithSummary(fmt.Sprintf("%d completed assignment(s)", len(items))),
-				output.WithBreadcrumbs(
-					output.Breadcrumb{
-						Action:      "current",
-						Cmd:         "basecamp assignments",
-						Description: "View current assignments",
-					},
-				),
+				output.WithBreadcrumbs(scope.breadcrumbs(app.Config.AccountID, current)...),
 			)
 		},
 	}
+
+	cmd.Flags().IntVar(&limit, "limit", 0, "Maximum number of completed assignments (default: all)")
+
+	return cmd
 }
 
 func newAssignmentsDueCmd() *cobra.Command {

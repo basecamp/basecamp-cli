@@ -45,6 +45,17 @@ setup_file() {
   assert_json_not_null '.data.id'
 }
 
+@test "cards reassign gives a card to one person" {
+  local id_file="$BATS_FILE_TMPDIR/card_id"
+  [[ -f "$id_file" ]] || mark_unverifiable "No card created in prior test"
+  local card_id
+  card_id=$(<"$id_file")
+
+  run_smoke basecamp cards reassign "$card_id" --to me --json
+  assert_success
+  assert_json_value '.data.assignees | length' '1'
+}
+
 @test "cards copy copies a card onto its own card table" {
   local id_file="$BATS_FILE_TMPDIR/card_id"
   [[ -f "$id_file" ]] || mark_unverifiable "No card created in prior test"

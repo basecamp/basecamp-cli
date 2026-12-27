@@ -47,3 +47,23 @@ setup_file() {
 @test "assignments deprioritize is out of scope" {
   mark_out_of_scope "Mutating - covered by the live card-step priority sequence"
 }
+
+@test "assignments by-project groups assignments by project" {
+  run_smoke basecamp assignments by-project --json
+  assert_success
+  assert_json_value '.ok' 'true'
+}
+
+@test "assignments given lists what you assigned to others" {
+  run_smoke basecamp assignments given --json
+  assert_success
+  assert_json_value '.ok' 'true'
+
+  run_smoke basecamp assignments given --overdue --json
+  assert_success
+  assert_json_value '.ok' 'true'
+
+  run_smoke basecamp assignments given --completed --limit 5 --json
+  assert_success
+  assert_json_value '.ok' 'true'
+}

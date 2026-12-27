@@ -17,6 +17,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/config"
 	"github.com/basecamp/basecamp-cli/internal/dateparse"
+	"github.com/basecamp/basecamp-cli/internal/hostutil"
 	"github.com/basecamp/basecamp-cli/internal/names"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
@@ -399,6 +400,44 @@ func (s followUpScope) args(accountID string) string {
 		args += " --account " + accountID
 	}
 	return args
+}
+
+// breadcrumbs appends the scope's flags to each breadcrumb's command.
+func (s followUpScope) breadcrumbs(accountID string, crumbs ...output.Breadcrumb) []output.Breadcrumb {
+	args := s.args(accountID)
+	scoped := make([]output.Breadcrumb, len(crumbs))
+	for i, crumb := range crumbs {
+		crumb.Cmd += args
+		scoped[i] = crumb
+	}
+	return scoped
+}
+
+// adoptURLAccount reconciles the account a pasted URL names with the
+// configured one, before ensureAccount: the URL's account is adopted when none
+// is configured, and a configured account that differs is refused, so a
+// same-numbered item in another account is never read or changed. A bare ID
+// names no account. Capture newFollowUpScope first, so an adopted account
+// reads as process-local and follow-ups name it.
+func adoptURLAccount(app *appctx.App, arg string) error {
+	if !urlarg.IsURL(arg) {
+		return nil
+	}
+	if !hostutil.IsTrustedBasecampHost(strings.TrimSpace(arg), app.Config.BaseURL) {
+		return output.ErrUsage("refusing untrusted host in URL — expected a Basecamp URL")
+	}
+	urlAccountID := ""
+	if parsed := urlarg.Parse(arg); parsed != nil {
+		urlAccountID = parsed.AccountID
+	}
+	switch {
+	case urlAccountID == "":
+	case app.Config.AccountID == "":
+		app.Config.AccountID = urlAccountID
+	case !accountIDsEqual(urlAccountID, app.Config.AccountID):
+		return output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", urlAccountID, app.Config.AccountID))
+	}
+	return nil
 }
 
 // ensureProject resolves the project ID if not already configured.

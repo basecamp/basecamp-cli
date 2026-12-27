@@ -41,6 +41,7 @@ func NewCardsCmd() *cobra.Command {
 		newCardsShowCmd(),
 		newCardsCreateCmd(&project, &cardTable),
 		newCardsUpdateCmd(),
+		newCardsReassignCmd(),
 		newCardsMoveCmd(&project, &cardTable),
 		newCardsCopyCmd(&project),
 		newCardsDoneCmd(&project, &cardTable),

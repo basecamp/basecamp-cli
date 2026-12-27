@@ -46,3 +46,26 @@ setup_file() {
   [[ "$status" -ne 0 ]] && mark_unverifiable "Bubble Ups endpoint not available"
   assert_json_value '.ok' 'true'
 }
+
+@test "notifications settings shows whether notifications are on" {
+  run_smoke basecamp notifications settings --json
+  assert_success
+  assert_json_not_null '.data.state'
+}
+
+@test "notifications snooze rejects a zero duration" {
+  run_smoke basecamp notifications snooze 0s --json
+  assert_failure
+}
+
+@test "notifications on is out of scope" {
+  mark_out_of_scope "Mutates the current user's notification settings"
+}
+
+@test "notifications off is out of scope" {
+  mark_out_of_scope "Mutates the current user's notification settings"
+}
+
+@test "notifications snooze is out of scope" {
+  mark_out_of_scope "Mutates the current user's notification settings"
+}
