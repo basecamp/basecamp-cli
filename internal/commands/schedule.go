@@ -35,7 +35,7 @@ Use 'basecamp schedule entries' to list schedule entries.
 Use 'basecamp schedule create' to create new entries.
 
 For a cross-project view of your upcoming schedule, use 'basecamp reports schedule'.`,
-		Annotations: map[string]string{"agent_notes": "A project usually has one schedule but can have several: with one, commands find it; with several, they refuse and list the schedule IDs, so pass --schedule <id> (move and copy take --to-schedule <id>)\nRecurring events: use --date on show to get a specific occurrence; update refuses a recurring event, so edit it in Basecamp\nschedule settings --include-due makes todo/card due dates appear on the schedule\nNatural dates work for --starts-at: tomorrow, next monday"},
+		Annotations: map[string]string{"agent_notes": "A project usually has one schedule but can have several: with one, commands find it; with several, they refuse and list the schedule IDs, so pass --schedule <id> (move and copy take --to-schedule <id>)\nRecurring events: use --date on show to get a specific occurrence; update refuses a recurring event, so edit it in Basecamp; create one with --repeat \"every week\", --repeat-until <date>\nschedule settings --include-due makes todo/card due dates appear on the schedule\nNatural dates work for --starts-at: tomorrow, next monday"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -440,12 +440,19 @@ func newScheduleCreateCmd(project, scheduleID *string) *cobra.Command {
 	var attachFiles []string
 	var visibleToClients bool
 	var draft bool
+	var repeat scheduleRepeatFlags
 
 	cmd := &cobra.Command{
 		Use:   "create <summary>",
 		Short: "Create a schedule entry",
-		Long:  "Create a published entry in the project schedule. Use --draft to save an unpublished draft, then open its link in Basecamp to edit and publish it.",
-		Args:  cobra.MaximumNArgs(1),
+		Long: `Create a published entry in the project schedule. Use --draft to save an unpublished draft, then open its link in Basecamp to edit and publish it.
+
+Use --repeat to make the event repeat, and --repeat-until to end it:
+  basecamp schedule create "Weekly sync" --starts-at 2027-06-04T09:00:00-05:00 --ends-at 2027-06-04T09:30:00-05:00 --repeat "every week" --in my-project
+  basecamp schedule create "Payday" --starts-at 2027-06-15 --ends-at 2027-06-15 --all-day --repeat "every month" --repeat-until 2027-12-31 --in my-project
+
+--starts-at and --ends-at are the first occurrence, and the pattern has to match its day. A timed event keeps its local time across clock changes in your Basecamp time zone, or in --time-zone. Once created, a repeating event is changed in Basecamp, not with schedule update.`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			entrySummary := summary
 			if len(args) > 0 {
@@ -467,6 +474,10 @@ func newScheduleCreateCmd(project, scheduleID *string) *cobra.Command {
 				return err
 			}
 			if err := validateScheduleTimestamp("ends-at", endsAt); err != nil {
+				return err
+			}
+
+			if err := repeat.validate(cmd, startsAt, endsAt, allDay); err != nil {
 				return err
 			}
 
@@ -496,7 +507,7 @@ func newScheduleCreateCmd(project, scheduleID *string) *cobra.Command {
 				return err
 			}
 
-			return runScheduleCreate(cmd, app, scope, *project, *scheduleID, entrySummary, startsAt, endsAt, description, allDay, notify, visibleToClients, draft, highlight, joinURL, participants, subscribe, noSubscribe, attachFiles)
+			return runScheduleCreate(cmd, app, scope, *project, *scheduleID, entrySummary, startsAt, endsAt, description, allDay, notify, visibleToClients, draft, highlight, joinURL, participants, subscribe, noSubscribe, attachFiles, repeat)
 		},
 	}
 
@@ -522,11 +533,22 @@ func newScheduleCreateCmd(project, scheduleID *string) *cobra.Command {
 	cmd.Flags().BoolVar(&visibleToClients, "visible-to-clients", false, "Make the schedule entry visible to clients on the project (omit for the server default; client-authenticated callers always post client-visible)")
 	cmd.Flags().BoolVar(&draft, "draft", false, "Save an unpublished draft (open its link in Basecamp to edit and publish)")
 
+	repeat.register(cmd)
+
 	addRichTextFormatFlag(cmd)
 	return cmd
 }
 
-func runScheduleCreate(cmd *cobra.Command, app *appctx.App, scope followUpScope, project, scheduleID, summary, startsAt, endsAt, description string, allDay, notify, visibleToClients, draft, highlight bool, joinURL, participants, subscribe string, noSubscribe bool, attachFiles []string) error {
+func runScheduleCreate(cmd *cobra.Command, app *appctx.App, scope followUpScope, project, scheduleID, summary, startsAt, endsAt, description string, allDay, notify, visibleToClients, draft, highlight bool, joinURL, participants, subscribe string, noSubscribe bool, attachFiles []string, repeat scheduleRepeatFlags) error {
+	req := &basecamp.CreateScheduleEntryRequest{
+		StartsAt: startsAt,
+		EndsAt:   endsAt,
+		AllDay:   &allDay,
+	}
+	if err := repeat.apply(cmd, app, req); err != nil {
+		return err
+	}
+
 	// Resolve subscription flags early (fail fast on bad input)
 	subs, err := applySubscribeFlags(cmd.Context(), app.Names, subscribe, cmd.Flags().Changed("subscribe"), noSubscribe)
 	if err != nil {
@@ -593,16 +615,11 @@ func runScheduleCreate(cmd *cobra.Command, app *appctx.App, scope followUpScope,
 	if draft {
 		status = "drafted"
 	}
-	req := &basecamp.CreateScheduleEntryRequest{
-		Status:        &status,
-		Summary:       summary,
-		StartsAt:      startsAt,
-		EndsAt:        endsAt,
-		Description:   description,
-		AllDay:        &allDay,
-		Notify:        notify,
-		Subscriptions: subs,
-	}
+	req.Status = &status
+	req.Summary = summary
+	req.Description = description
+	req.Notify = notify
+	req.Subscriptions = subs
 
 	if cmd.Flags().Changed("highlight") {
 		req.Highlighted = &highlight
@@ -637,7 +654,11 @@ func runScheduleCreate(cmd *cobra.Command, app *appctx.App, scope followUpScope,
 		return convertSDKError(err)
 	}
 
-	resultSummary := fmt.Sprintf("Created schedule entry #%d: %s", entry.ID, summary)
+	kind := "schedule entry"
+	if entry.RecurrenceSchedule != nil {
+		kind = "repeating schedule entry"
+	}
+	resultSummary := fmt.Sprintf("Created %s #%d: %s", kind, entry.ID, summary)
 	scopeArgs := scope.args(app.Config.AccountID)
 	crumbs := []output.Breadcrumb{{
 		Action:      "show",
@@ -645,7 +666,7 @@ func runScheduleCreate(cmd *cobra.Command, app *appctx.App, scope followUpScope,
 		Description: "View entry",
 	}}
 	if draft {
-		resultSummary = fmt.Sprintf("Created draft schedule entry #%d: %s", entry.ID, summary)
+		resultSummary = fmt.Sprintf("Created draft %s #%d: %s", kind, entry.ID, summary)
 	} else {
 		crumbs = append(crumbs, output.Breadcrumb{
 			Action:      "entries",
@@ -658,13 +679,20 @@ func runScheduleCreate(cmd *cobra.Command, app *appctx.App, scope followUpScope,
 		output.WithSummary(resultSummary),
 		output.WithBreadcrumbs(crumbs...),
 	}
-	notice := mentionNotice
-	if draft {
-		notice = strings.TrimSpace(fmt.Sprintf("Unpublished. Open %s in Basecamp to edit and publish this draft. %s", entry.AppURL, mentionNotice))
+	diagnostic := mentionNotice
+	// Basecamp answers a pattern with fewer than two dates before its end by
+	// creating the event without it. checkRepeatUntil catches that first, but
+	// Basecamp has the last word, so say so rather than report success alone.
+	if req.RecurrenceSchedule != nil && entry.RecurrenceSchedule == nil {
+		diagnostic = strings.TrimSpace("Created, but it doesn't repeat: Basecamp dropped the repeat. Don't create it again; edit the event in Basecamp to make it repeat. " + diagnostic)
 	}
-	if mentionNotice != "" {
+	notice := diagnostic
+	if draft {
+		notice = strings.TrimSpace(fmt.Sprintf("Unpublished. Open %s in Basecamp to edit and publish this draft. %s", entry.AppURL, diagnostic))
+	}
+	if diagnostic != "" {
 		if app.Output.EffectiveFormat() == output.FormatQuiet {
-			notice = mentionNotice
+			notice = diagnostic
 		}
 		respOpts = append(respOpts, output.WithDiagnostic(notice))
 	} else if notice != "" {
