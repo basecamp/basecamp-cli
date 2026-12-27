@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/dateparse"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
 )
@@ -603,6 +604,8 @@ func newCheckinsQuestionCreateCmd(project *string) *cobra.Command {
 	var frequency string
 	var timeOfDay string
 	var days string
+	var weekOfMonth string
+	var startDate string
 	var visibleToClients bool
 
 	cmd := &cobra.Command{
@@ -611,7 +614,15 @@ func newCheckinsQuestionCreateCmd(project *string) *cobra.Command {
 		Long: `Create a new check-in question.
 
 Frequency options: every_day, every_week, every_other_week, every_month, on_certain_days
-Days format: comma-separated (0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat)`,
+Days format: comma-separated (0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat)
+
+A monthly question is asked on one day, in the week --week-of-month names:
+first (the default), second, third, fourth or last. --start-date holds the
+first ask until that date, and picks which weeks an every_other_week question
+falls in.
+
+  basecamp checkins question create "How did the month go?" --frequency every_month --week-of-month last --days 5 --in my-project
+  basecamp checkins question create "What's next?" --frequency every_other_week --days 1 --start-date 2027-01-04 --in my-project`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no arguments
 			if len(args) == 0 {
@@ -619,6 +630,11 @@ Days format: comma-separated (0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat)`,
 			}
 
 			title := args[0]
+
+			weekInstance, startOn, err := questionScheduleFlags(cmd, weekOfMonth, startDate)
+			if err != nil {
+				return err
+			}
 
 			app := appctx.FromContext(cmd.Context())
 
@@ -693,10 +709,17 @@ Days format: comma-separated (0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat)`,
 			req := &basecamp.CreateQuestionRequest{
 				Title: title,
 				Schedule: &basecamp.QuestionScheduleInput{
-					Frequency: frequency,
-					Days:      daysArray,
-					TimeOfDay: askAt,
+					Frequency:    frequency,
+					Days:         daysArray,
+					TimeOfDay:    askAt,
+					WeekInstance: weekInstance,
+					StartDate:    startOn,
 				},
+			}
+			if weekInstance != nil {
+				if err := checkWeekOfMonth(req.Schedule); err != nil {
+					return err
+				}
 			}
 
 			// Set client visibility only when the flag was provided. Omitting it
@@ -734,6 +757,8 @@ Days format: comma-separated (0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat)`,
 	cmd.Flags().StringVarP(&frequency, "frequency", "f", "", "Schedule frequency (default: every_day)")
 	cmd.Flags().StringVar(&timeOfDay, "time", "", "Time to ask (default: 5:00pm)")
 	cmd.Flags().StringVarP(&days, "days", "d", "", "Days to ask, comma-separated (default: 1,2,3,4,5)")
+	cmd.Flags().StringVar(&weekOfMonth, "week-of-month", "", "Week an every_month question is asked in (first, second, third, fourth or last)")
+	cmd.Flags().StringVar(&startDate, "start-date", "", "Date the schedule starts (natural language or YYYY-MM-DD; default: right away)")
 	cmd.Flags().BoolVar(&visibleToClients, "visible-to-clients", false, "Make the question visible to clients on the project (omit for the server default; client-authenticated callers always post client-visible)")
 
 	return cmd
@@ -743,6 +768,8 @@ func newCheckinsQuestionUpdateCmd(project *string) *cobra.Command {
 	var frequency string
 	var timeOfDay string
 	var days string
+	var weekOfMonth string
+	var startDate string
 
 	cmd := &cobra.Command{
 		Use:   "update <id|url> [title]",
@@ -751,7 +778,13 @@ func newCheckinsQuestionUpdateCmd(project *string) *cobra.Command {
 
 You can pass either a question ID or a Basecamp URL:
   basecamp checkins question update 789 "new question" --in my-project
-  basecamp checkins question update 789 --frequency every_week --in my-project`,
+  basecamp checkins question update 789 --frequency every_week --in my-project
+
+Schedule flags change only what they name; the rest of the schedule is kept:
+  basecamp checkins question update 789 --week-of-month last --in my-project
+  basecamp checkins question update 789 --start-date 2027-01-04 --in my-project
+
+--week-of-month needs an every_month question asked on one day.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no arguments
 			if len(args) == 0 {
@@ -760,6 +793,11 @@ You can pass either a question ID or a Basecamp URL:
 
 			// Extract ID and project from URL if provided
 			questionIDStr, urlProjectID, err := extractWithProject(args[0])
+			if err != nil {
+				return err
+			}
+
+			weekInstance, startOn, err := questionScheduleFlags(cmd, weekOfMonth, startDate)
 			if err != nil {
 				return err
 			}
@@ -809,8 +847,8 @@ You can pass either a question ID or a Basecamp URL:
 				req.Title = title
 			}
 
-			if frequency != "" || timeOfDay != "" || days != "" {
-				schedule := &basecamp.QuestionScheduleInput{}
+			if frequency != "" || timeOfDay != "" || days != "" || weekInstance != nil || startOn != "" {
+				schedule := &basecamp.QuestionScheduleInput{WeekInstance: weekInstance, StartDate: startOn}
 				if frequency != "" {
 					schedule.Frequency = frequency
 				}
@@ -846,6 +884,11 @@ You can pass either a question ID or a Basecamp URL:
 					return output.ErrUsageHint("This question has no schedule to carry over",
 						"Pass the whole schedule: --frequency, --time and --days")
 				}
+				if weekInstance != nil {
+					if err := checkWeekOfMonth(schedule); err != nil {
+						return err
+					}
+				}
 				req.Schedule = schedule
 			}
 
@@ -874,6 +917,8 @@ You can pass either a question ID or a Basecamp URL:
 	cmd.Flags().StringVarP(&frequency, "frequency", "f", "", "New schedule frequency")
 	cmd.Flags().StringVar(&timeOfDay, "time", "", "New time to ask")
 	cmd.Flags().StringVarP(&days, "days", "d", "", "New days to ask")
+	cmd.Flags().StringVar(&weekOfMonth, "week-of-month", "", "New week an every_month question is asked in (first, second, third, fourth or last)")
+	cmd.Flags().StringVar(&startDate, "start-date", "", "New date the schedule starts (natural language or YYYY-MM-DD)")
 
 	return cmd
 }
@@ -1415,18 +1460,25 @@ func newCheckinsAnswerCreateCmd(project *string) *cobra.Command {
 }
 
 func newCheckinsAnswerUpdateCmd(project *string) *cobra.Command {
+	var groupOn string
+
 	cmd := &cobra.Command{
-		Use:   "update <id|url> <content>",
+		Use:   "update <id|url> [content]",
 		Short: "Update an answer",
 		Long: `Update an existing check-in answer.
 
 You can pass either an answer ID or a Basecamp URL:
-  basecamp checkins answer update 789 "updated answer" --in my-project`,
+  basecamp checkins answer update 789 "updated answer" --in my-project
+
+--date moves the answer to another day. On its own it leaves the answer's text
+as it is:
+  basecamp checkins answer update 789 --date yesterday --in my-project`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>")
 			}
-			if len(args) < 2 {
+			dateOnly := len(args) == 1 && cmd.Flags().Changed("date")
+			if len(args) < 2 && !dateOnly {
 				return missingArg(cmd, "<content>")
 			}
 
@@ -1440,6 +1492,13 @@ You can pass either an answer ID or a Basecamp URL:
 			// project-resolution path parses it again once the project is known.
 			if _, err := strconv.ParseInt(answerIDStr, 10, 64); err != nil {
 				return output.ErrUsage("Invalid answer ID")
+			}
+
+			newGroupOn := ""
+			if cmd.Flags().Changed("date") {
+				if newGroupOn, err = checkinsDate("--date", groupOn); err != nil {
+					return err
+				}
 			}
 
 			content, err := resolveContentArg(cmd, args[1:], 1)
@@ -1481,14 +1540,26 @@ You can pass either an answer ID or a Basecamp URL:
 				return output.ErrUsage("Invalid answer ID")
 			}
 
-			answerHTML := richTextToHTML(cmd, content)
-			answerHTML, resolveErr := resolveLocalImages(cmd, app, answerHTML)
-			if resolveErr != nil {
-				return resolveErr
+			var answerHTML string
+			if dateOnly {
+				// The SDK refuses an answer update without content, so a new
+				// date on its own goes with the text the answer already has,
+				// its mentions and files collapsed so they aren't stored twice.
+				current, err := app.Account().Checkins().GetAnswer(cmd.Context(), answerID)
+				if err != nil {
+					return convertSDKError(err)
+				}
+				answerHTML = richtext.CollapseAttachments(current.Content)
+			} else {
+				answerHTML, err = resolveLocalImages(cmd, app, richTextToHTML(cmd, content))
+				if err != nil {
+					return err
+				}
 			}
 
 			req := &basecamp.UpdateAnswerRequest{
 				Content: answerHTML,
+				GroupOn: newGroupOn,
 			}
 
 			err = app.Account().Checkins().UpdateAnswer(cmd.Context(), answerID, req)
@@ -1525,6 +1596,8 @@ You can pass either an answer ID or a Basecamp URL:
 		},
 	}
 
+	cmd.Flags().StringVar(&groupOn, "date", "", "Move the answer to this date (natural language or YYYY-MM-DD; default: keep its date)")
+
 	allowDash(cmd, "arg:1+")
 
 	addRichTextFormatFlag(cmd)
@@ -1558,6 +1631,71 @@ func completeQuestionSchedule(schedule *basecamp.QuestionScheduleInput, current 
 	if schedule.StartDate == "" {
 		schedule.StartDate = current.StartDate
 	}
+}
+
+// questionScheduleFlags reads --week-of-month and --start-date, leaving nil and
+// "" for one that wasn't passed.
+func questionScheduleFlags(cmd *cobra.Command, weekOfMonth, startDate string) (*int, string, error) {
+	var week *int
+	if cmd.Flags().Changed("week-of-month") {
+		w, err := questionWeekInstance(weekOfMonth)
+		if err != nil {
+			return nil, "", err
+		}
+		week = &w
+	}
+	if !cmd.Flags().Changed("start-date") {
+		return week, "", nil
+	}
+	startOn, err := checkinsDate("--start-date", startDate)
+	return week, startOn, err
+}
+
+// questionWeekInstance maps a --week-of-month value to BC3's week_instance,
+// where -1 is the month's last week.
+func questionWeekInstance(week string) (int, error) {
+	switch strings.ToLower(strings.TrimSpace(week)) {
+	case "first", "1":
+		return 1, nil
+	case "second", "2":
+		return 2, nil
+	case "third", "3":
+		return 3, nil
+	case "fourth", "4":
+		return 4, nil
+	case "last", "-1":
+		return -1, nil
+	default:
+		return 0, output.ErrUsageHint(fmt.Sprintf("Invalid --week-of-month %q", week),
+			"Use first, second, third, fourth or last")
+	}
+}
+
+// checkWeekOfMonth refuses a week of the month that BC3 would accept and not
+// honor: it drops the week on any frequency but every_month, and asks a monthly
+// question on the first of its days only.
+func checkWeekOfMonth(schedule *basecamp.QuestionScheduleInput) error {
+	if schedule.Frequency != "every_month" {
+		return output.ErrUsageHint(
+			fmt.Sprintf("--week-of-month needs an every_month question, not %s", schedule.Frequency),
+			"Add --frequency every_month, or drop --week-of-month")
+	}
+	if len(schedule.Days) != 1 {
+		return output.ErrUsageHint("--week-of-month needs one day to ask on",
+			"Pass a single day, such as --days 5 for Friday")
+	}
+	return nil
+}
+
+// checkinsDate turns a date flag into the YYYY-MM-DD date BC3 takes. dateparse
+// returns what it doesn't recognize unchanged, so that is refused here.
+func checkinsDate(flag, input string) (string, error) {
+	parsed := dateparse.ParseFrom(input, checkinsNow())
+	if _, err := time.Parse("2006-01-02", parsed); err != nil {
+		return "", output.ErrUsageHint(fmt.Sprintf("Invalid %s %q", flag, input),
+			"Use YYYY-MM-DD or a relative date (today, yesterday, next monday)")
+	}
+	return parsed, nil
 }
 
 // questionTimeOfDay validates a --time value such as "5:00pm", "5pm" or "17:00"

@@ -7,7 +7,9 @@ ARG basecamp card 01 [body]
 ARG basecamp card move 00 <id|url>
 ARG basecamp card mv 00 <id|url>
 ARG basecamp card update 00 <id|url>
+ARG basecamp checkin answer update 01 <content>
 ARG basecamp checkin answers 00 <question_id|url>
+ARG basecamp checkins answer update 01 <content>
 ARG basecamp checkins answers 00 <question_id|url>
 ARG basecamp comment 00 <id|url>
 ARG basecamp comment 01 <content>

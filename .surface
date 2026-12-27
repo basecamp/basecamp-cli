@@ -93,7 +93,7 @@ ARG basecamp checkin answer create 00 <question-id>
 ARG basecamp checkin answer create 01 <content>
 ARG basecamp checkin answer show 00 <id|url>
 ARG basecamp checkin answer update 00 <id|url>
-ARG basecamp checkin answer update 01 <content>
+ARG basecamp checkin answer update 01 [content]
 ARG basecamp checkin answers 00 [question_id|url]
 ARG basecamp checkin question 00 <id|url>
 ARG basecamp checkin question answerers 00 <id|url>
@@ -111,7 +111,7 @@ ARG basecamp checkins answer create 00 <question-id>
 ARG basecamp checkins answer create 01 <content>
 ARG basecamp checkins answer show 00 <id|url>
 ARG basecamp checkins answer update 00 <id|url>
-ARG basecamp checkins answer update 01 <content>
+ARG basecamp checkins answer update 01 [content]
 ARG basecamp checkins answers 00 [question_id|url]
 ARG basecamp checkins question 00 <id|url>
 ARG basecamp checkins question answerers 00 <id|url>
@@ -4523,6 +4523,7 @@ FLAG basecamp checkin answer update --account type=string
 FLAG basecamp checkin answer update --agent type=bool
 FLAG basecamp checkin answer update --cache-dir type=string
 FLAG basecamp checkin answer update --count type=bool
+FLAG basecamp checkin answer update --date type=string
 FLAG basecamp checkin answer update --format type=string
 FLAG basecamp checkin answer update --help type=bool
 FLAG basecamp checkin answer update --hints type=bool
@@ -4662,12 +4663,14 @@ FLAG basecamp checkin question create --profile type=string
 FLAG basecamp checkin question create --project type=string
 FLAG basecamp checkin question create --questionnaire type=string
 FLAG basecamp checkin question create --quiet type=bool
+FLAG basecamp checkin question create --start-date type=string
 FLAG basecamp checkin question create --stats type=bool
 FLAG basecamp checkin question create --styled type=bool
 FLAG basecamp checkin question create --time type=string
 FLAG basecamp checkin question create --todolist type=string
 FLAG basecamp checkin question create --verbose type=count
 FLAG basecamp checkin question create --visible-to-clients type=bool
+FLAG basecamp checkin question create --week-of-month type=string
 FLAG basecamp checkin question move --account type=string
 FLAG basecamp checkin question move --agent type=bool
 FLAG basecamp checkin question move --cache-dir type=string
@@ -4807,11 +4810,13 @@ FLAG basecamp checkin question update --profile type=string
 FLAG basecamp checkin question update --project type=string
 FLAG basecamp checkin question update --questionnaire type=string
 FLAG basecamp checkin question update --quiet type=bool
+FLAG basecamp checkin question update --start-date type=string
 FLAG basecamp checkin question update --stats type=bool
 FLAG basecamp checkin question update --styled type=bool
 FLAG basecamp checkin question update --time type=string
 FLAG basecamp checkin question update --todolist type=string
 FLAG basecamp checkin question update --verbose type=count
+FLAG basecamp checkin question update --week-of-month type=string
 FLAG basecamp checkin questions --account type=string
 FLAG basecamp checkin questions --agent type=bool
 FLAG basecamp checkin questions --all type=bool
@@ -4961,6 +4966,7 @@ FLAG basecamp checkins answer update --account type=string
 FLAG basecamp checkins answer update --agent type=bool
 FLAG basecamp checkins answer update --cache-dir type=string
 FLAG basecamp checkins answer update --count type=bool
+FLAG basecamp checkins answer update --date type=string
 FLAG basecamp checkins answer update --format type=string
 FLAG basecamp checkins answer update --help type=bool
 FLAG basecamp checkins answer update --hints type=bool
@@ -5100,12 +5106,14 @@ FLAG basecamp checkins question create --profile type=string
 FLAG basecamp checkins question create --project type=string
 FLAG basecamp checkins question create --questionnaire type=string
 FLAG basecamp checkins question create --quiet type=bool
+FLAG basecamp checkins question create --start-date type=string
 FLAG basecamp checkins question create --stats type=bool
 FLAG basecamp checkins question create --styled type=bool
 FLAG basecamp checkins question create --time type=string
 FLAG basecamp checkins question create --todolist type=string
 FLAG basecamp checkins question create --verbose type=count
 FLAG basecamp checkins question create --visible-to-clients type=bool
+FLAG basecamp checkins question create --week-of-month type=string
 FLAG basecamp checkins question move --account type=string
 FLAG basecamp checkins question move --agent type=bool
 FLAG basecamp checkins question move --cache-dir type=string
@@ -5245,11 +5253,13 @@ FLAG basecamp checkins question update --profile type=string
 FLAG basecamp checkins question update --project type=string
 FLAG basecamp checkins question update --questionnaire type=string
 FLAG basecamp checkins question update --quiet type=bool
+FLAG basecamp checkins question update --start-date type=string
 FLAG basecamp checkins question update --stats type=bool
 FLAG basecamp checkins question update --styled type=bool
 FLAG basecamp checkins question update --time type=string
 FLAG basecamp checkins question update --todolist type=string
 FLAG basecamp checkins question update --verbose type=count
+FLAG basecamp checkins question update --week-of-month type=string
 FLAG basecamp checkins questions --account type=string
 FLAG basecamp checkins questions --agent type=bool
 FLAG basecamp checkins questions --all type=bool
