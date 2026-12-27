@@ -96,6 +96,7 @@ func CommandCategories() []CommandCategory {
 				{Name: "templates", Category: "organization", Description: "Manage project and to-do list templates", Actions: []string{"list", "show", "create", "update", "delete", "construct", "construction", "library", "copy", "copy-status"}},
 				{Name: "webhooks", Category: "organization", Description: "Manage webhooks", Actions: []string{"list", "show", "create", "update", "delete"}},
 				{Name: "lineup", Category: "organization", Description: "Manage lineup markers", Actions: []string{"list", "create", "update", "delete"}},
+				{Name: "stacks", Category: "organization", Description: "Group projects into folders on your Home", Actions: []string{"list", "show", "create", "update", "delete"}},
 			},
 		},
 		{

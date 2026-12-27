@@ -95,6 +95,7 @@ func buildRootWithAllCommands() *cobra.Command {
 	root.AddCommand(commands.NewMessagetypesCmd())
 	root.AddCommand(commands.NewTemplatesCmd())
 	root.AddCommand(commands.NewLineupCmd())
+	root.AddCommand(commands.NewStacksCmd())
 	root.AddCommand(commands.NewTimesheetCmd())
 	root.AddCommand(commands.NewBoostsCmd())
 	root.AddCommand(commands.NewTodosetsCmd())
