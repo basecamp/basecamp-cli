@@ -125,6 +125,30 @@ func TestSchemaViews(t *testing.T) {
 	}
 }
 
+// The edit a displayed comment suggests carries that read's version.
+func TestCommentUpdateHintCarriesTheDisplayedVersion(t *testing.T) {
+	for name, tc := range map[string]struct {
+		data map[string]any
+		want string
+	}{
+		"version":    {map[string]any{"id": float64(789), "content": "hi", "content_version": "1069479400"}, "1069479400"},
+		"no version": {map[string]any{"id": float64(789), "content": "hi"}, "<content_version>"},
+	} {
+		for _, mode := range []RenderMode{ModeStyled, ModeMarkdown} {
+			t.Run(name, func(t *testing.T) {
+				var buf strings.Builder
+				if !Present(&buf, tc.data, "comment", mode) {
+					t.Fatal("comment was not presented")
+				}
+				want := "basecamp comments update 789 <text> --content-version " + tc.want
+				if !strings.Contains(buf.String(), want) {
+					t.Errorf("want hint %q in:\n%s", want, buf.String())
+				}
+			})
+		}
+	}
+}
+
 func TestSchemaAffordances(t *testing.T) {
 	schema := LookupByName("todo")
 	if schema == nil {

@@ -42,7 +42,7 @@ views:
 
 affordances:
   - action: update
-    cmd: "basecamp comments update {{.id}} <text> --content-version <content_version>"
+    cmd: "basecamp comments update {{.id}} <text> --content-version {{with .content_version}}{{.}}{{else}}<content_version>{{end}}"
     label: "Update comment"
   - action: show
     cmd: "basecamp comments show {{.id}}"
