@@ -45,6 +45,8 @@
 # CreateReply is Internal as well: the reply Basecamp's apps send from a push
 # notification, with no stability promise. The surface's comment and chat
 # writes make the same things through stable operations.
+# GetTimeZoneSuggestion is Internal too: the zone Basecamp's apps offer when a
+# device's clock disagrees with the person's, in their own alert.
 # ListMyAssigningsByProject, ListMyAssignmentsByProject and
 # ListMyOverdueAssignings page by an opaque cursor that only their Link
 # header's URL carries. The surface's page parameter is a number and the
@@ -101,6 +103,7 @@ POLICY_EXCLUDED_OPERATIONS = {
     "UpdateDevice",
     "DeleteDevice",
     "CreateReply",
+    "GetTimeZoneSuggestion",
     "ListMyAssigningsByProject",
     "ListMyAssignmentsByProject",
     "ListMyOverdueAssignings",
@@ -198,7 +201,7 @@ cat > "$dest/PROVENANCE.json" <<JSON
   "ref": "$ref",
   "files": ["behavior-model.json", "openapi.json"],
   "synced_by": "scripts/sync-mcp-model.sh",
-  "patches": "binary-upload operations dropped because the toolkit refuses their non-JSON bodies (EXCLUDED_OPERATIONS) and, by policy (POLICY_EXCLUDED_OPERATIONS), the stream-ticket mint, the direct-upload staging call, the two Internal navigation reads, the four Internal push-device operations, the Internal notification reply and the three listings paged by an opaque cursor; the progress report's project and people lists dropped by policy (POLICY_EXCLUDED_PARAMETERS); no tag patches applied (PATCHED_TAGS is empty — the export tags every operation) — see the sync script"
+  "patches": "binary-upload operations dropped because the toolkit refuses their non-JSON bodies (EXCLUDED_OPERATIONS) and, by policy (POLICY_EXCLUDED_OPERATIONS), the stream-ticket mint, the direct-upload staging call, the two Internal navigation reads, the four Internal push-device operations, the Internal notification reply, the Internal time zone suggestion and the three listings paged by an opaque cursor; the progress report's project and people lists dropped by policy (POLICY_EXCLUDED_PARAMETERS); no tag patches applied (PATCHED_TAGS is empty — the export tags every operation) — see the sync script"
 }
 JSON
 
