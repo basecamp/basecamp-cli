@@ -794,7 +794,7 @@ func TestShowFragmentURLResolvesComment(t *testing.T) {
 		},
 	}
 
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/todos/789#__recording_999")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/todos/789#__recording_999")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(reqs), 1)
 	assert.Contains(t, reqs[0], "/recordings/999.json")
@@ -813,7 +813,7 @@ func TestShowChatAtURLResolvesLine(t *testing.T) {
 		},
 	}
 
-	reqs, stdout, _, err := runShowCmdCapture(t, transport, output.FormatJSON, "https://3.basecamp.com/99999/buckets/456/chats/789@111", "--no-comments")
+	reqs, stdout, _, err := runShowCmdCapture(t, transport, output.FormatJSON, "https://3.basecamp.com/0099999/buckets/456/chats/789@111", "--no-comments")
 	require.NoError(t, err)
 	require.Len(t, reqs, 2)
 	assert.Contains(t, reqs[0], "/recordings/111.json")
@@ -824,14 +824,14 @@ func TestShowChatAtURLResolvesLine(t *testing.T) {
 
 func TestShowProjectURLReturnsHelpfulError(t *testing.T) {
 	transport := &showTrackingTransport{}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/projects/456")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/projects/456")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "projects show")
 }
 
 func TestShowPingLineURLShowsTheLine(t *testing.T) {
 	transport := &showTrackingTransport{}
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/circles/789@456")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/circles/789@456")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(reqs), 1)
 	assert.Contains(t, reqs[0], "/recordings/456.json")
@@ -839,14 +839,14 @@ func TestShowPingLineURLShowsTheLine(t *testing.T) {
 
 func TestShowCirclePeopleURLCannotBeShown(t *testing.T) {
 	transport := &showTrackingTransport{}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/circles/people")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/circles/people")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot be shown")
 }
 
 func TestShowInboxForwardURL(t *testing.T) {
 	transport := &showTrackingTransport{}
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/inbox_forwards/789")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/inbox_forwards/789")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(reqs), 1)
 	assert.Contains(t, reqs[0], "/inbox_forwards/789.json")
@@ -854,7 +854,7 @@ func TestShowInboxForwardURL(t *testing.T) {
 
 func TestShowScheduleEntryOccurrenceURL(t *testing.T) {
 	transport := &showTrackingTransport{}
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/schedule_entries/789/occurrences/20251229")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/schedule_entries/789/occurrences/20251229")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(reqs), 1)
 	assert.Contains(t, reqs[0], "/schedule_entries/789/occurrences/20251229.json",
@@ -863,7 +863,7 @@ func TestShowScheduleEntryOccurrenceURL(t *testing.T) {
 
 func TestShowScheduleEntryURLWithoutOccurrence(t *testing.T) {
 	transport := &showTrackingTransport{}
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/schedule_entries/789")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/schedule_entries/789")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(reqs), 1)
 	assert.Contains(t, reqs[0], "/schedule_entries/789.json",
@@ -872,7 +872,7 @@ func TestShowScheduleEntryURLWithoutOccurrence(t *testing.T) {
 
 func TestShowQuestionURL(t *testing.T) {
 	transport := &showTrackingTransport{}
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/questions/789")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/questions/789")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(reqs), 1)
 	assert.Contains(t, reqs[0], "/questions/789.json")
@@ -880,7 +880,7 @@ func TestShowQuestionURL(t *testing.T) {
 
 func TestShowQuestionAnswerURL(t *testing.T) {
 	transport := &showTrackingTransport{}
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/question_answers/789")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/question_answers/789")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(reqs), 1)
 	assert.Contains(t, reqs[0], "/question_answers/789.json")
@@ -888,7 +888,7 @@ func TestShowQuestionAnswerURL(t *testing.T) {
 
 func TestShowCardTablesURL(t *testing.T) {
 	transport := &showTrackingTransport{}
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/card_tables/789")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/card_tables/789")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(reqs), 1)
 	assert.Contains(t, reqs[0], "/card_tables/789.json")
@@ -896,7 +896,7 @@ func TestShowCardTablesURL(t *testing.T) {
 
 func TestShowPeopleURL(t *testing.T) {
 	transport := &showTrackingTransport{}
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/people/789")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/people/789")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(reqs), 1)
 	assert.Contains(t, reqs[0], "/people/789.json")
@@ -904,7 +904,7 @@ func TestShowPeopleURL(t *testing.T) {
 
 func TestShowContainerURLUsesDedicatedEndpoint(t *testing.T) {
 	transport := &showTrackingTransport{}
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/todosets/789")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/todosets/789")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(reqs), 1)
 	assert.Contains(t, reqs[0], "/todosets/789.json")
@@ -912,7 +912,7 @@ func TestShowContainerURLUsesDedicatedEndpoint(t *testing.T) {
 
 func TestShowColumnURLUsesDedicatedEndpoint(t *testing.T) {
 	transport := &showTrackingTransport{}
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/card_tables/columns/789")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/card_tables/columns/789")
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(reqs), 1)
 	assert.Contains(t, reqs[0], "/card_tables/columns/789.json")
@@ -972,35 +972,35 @@ func TestShowPositionalCampfires(t *testing.T) {
 
 func TestShowCollectionURLTodolistsReturnsError(t *testing.T) {
 	transport := &showTrackingTransport{}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/todosets/777/todolists")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/todosets/777/todolists")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "list")
 }
 
 func TestShowCollectionURLColumnsReturnsError(t *testing.T) {
 	transport := &showTrackingTransport{}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/card_tables/789/columns")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/card_tables/789/columns")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "list")
 }
 
 func TestShowCollectionURLQuestionsReturnsError(t *testing.T) {
 	transport := &showTrackingTransport{}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/questionnaires/999/questions")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/questionnaires/999/questions")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "list")
 }
 
 func TestShowCollectionURLLinesReturnsError(t *testing.T) {
 	transport := &showTrackingTransport{}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/chats/789/lines")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/chats/789/lines")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "list")
 }
 
 func TestShowStructuralListURLReturnsListError(t *testing.T) {
 	transport := &showTrackingTransport{}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/todolists")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/todolists")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "list")
 }
@@ -1095,7 +1095,7 @@ func TestShowFragment204ReturnsNotFound(t *testing.T) {
 			return 204, ""
 		},
 	}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/todos/789#__recording_999")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/todos/789#__recording_999")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
 	assert.NotContains(t, err.Error(), "type required")
@@ -1107,7 +1107,7 @@ func TestShowTypedURL204ReturnsNotFound(t *testing.T) {
 			return 204, ""
 		},
 	}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/todos/789")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/todos/789")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
 	assert.NotContains(t, err.Error(), "type required")

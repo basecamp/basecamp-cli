@@ -158,3 +158,34 @@ func TestCollapseAttachmentsInMarkdownReadsATagAcrossBlockquoteLines(t *testing.
 	assert.Contains(t, MarkdownToHTML(collapsed),
 		`<bc-attachment sgid="x" content-type="image/png" caption="keep"></bc-attachment>`)
 }
+
+func TestHasAttachmentInMarkdown(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  bool
+	}{
+		{"inside prose", `Hey <bc-attachment sgid="x"></bc-attachment>, hi`, true},
+		{"leading prose", `<bc-attachment sgid="x"></bc-attachment> hi`, true},
+		{"on a line of its own", "Hey\n\n<bc-attachment sgid=\"x\">\n</bc-attachment>", true},
+		{"self-closing", `Hey <bc-attachment sgid="x"/>`, true},
+		{"never closed", `Hey <bc-attachment sgid="x">`, true},
+		{"uppercase", `Hey <BC-ATTACHMENT sgid="x"></BC-ATTACHMENT>`, true},
+		{"in a quote and a list", "> - Hey <bc-attachment sgid=\"x\"></bc-attachment>", true},
+		{"beside one in code", "`<bc-attachment>` <bc-attachment sgid=\"x\"></bc-attachment>", true},
+		{"in a code span", "write `<bc-attachment sgid=\"x\">`", false},
+		{"in a fence", "```\n<bc-attachment sgid=\"x\"></bc-attachment>\n```", false},
+		{"escaped", `write \<bc-attachment sgid="x">`, false},
+		{"closing tag alone", "end with </bc-attachment>", false},
+		{"no tag", "the bc-attachment element", false},
+		{"longer name", "<bc-attachments>", false},
+		{"empty", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := HasAttachmentInMarkdown(tt.input); got != tt.want {
+				t.Errorf("HasAttachmentInMarkdown(%q) = %v, want %v", tt.input, got, tt.want)
+			}
+		})
+	}
+}

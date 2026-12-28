@@ -21,7 +21,7 @@ import (
 )
 
 // starToggleTransport records the account-scoped requests the star toggle issues
-// and answers each with a bare 204, matching bc3's /star.json contract.
+// and answers each with a bare 204, matching bc3's buckets/:id/stars.json contract.
 type starToggleTransport struct {
 	mu       sync.Mutex
 	requests []string
@@ -44,7 +44,7 @@ type starTestToken struct{}
 func (starTestToken) AccessToken(context.Context) (string, error) { return "test-token", nil }
 
 // Toggling a project filed into a stack (Bookmarked, not Starred) stars it: it
-// flips Starred (not Bookmarked), POSTs /star.json (never DELETE), and rolls the
+// flips Starred (not Bookmarked), POSTs the bucket's stars.json (never DELETE), and rolls the
 // star back on error. This guards the star-vs-bookmark field identity through
 // the actual toggle path, not just the marker.
 func TestProjects_ToggleStarsStackedProject(t *testing.T) {
@@ -70,8 +70,8 @@ func TestProjects_ToggleStarsStackedProject(t *testing.T) {
 	bm, ok := msg.(workspace.ProjectBookmarkedMsg)
 	require.True(t, ok, "toggle dispatch returns a ProjectBookmarkedMsg")
 	require.NoError(t, bm.Err)
-	assert.Equal(t, []string{"POST /99999/projects/42/star.json"}, transport.requests,
-		"starring POSTs to /star.json (a regression to Bookmarked would DELETE an already-unstarred project)")
+	assert.Equal(t, []string{"POST /99999/buckets/42/stars.json"}, transport.requests,
+		"starring POSTs the documented star_url (a regression to Bookmarked would DELETE an already-unstarred project)")
 
 	v.Update(workspace.ProjectBookmarkedMsg{ProjectID: 42, Bookmarked: true, Err: assert.AnError})
 	assert.False(t, v.findProject(42).Starred, "a failed toggle rolls the star back")

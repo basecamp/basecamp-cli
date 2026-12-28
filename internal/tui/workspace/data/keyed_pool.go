@@ -10,6 +10,7 @@ type KeyedPool[K comparable, T any] struct {
 	pools           map[K]*Pool[T]
 	factory         func(key K) *Pool[T]
 	terminalFocused bool // persisted so new sub-pools inherit the state
+	idle            bool // persisted so new sub-pools inherit the state
 }
 
 // NewKeyedPool creates a KeyedPool with the given factory for creating
@@ -41,6 +42,9 @@ func (kp *KeyedPool[K, T]) Get(key K) *Pool[T] {
 	if !kp.terminalFocused {
 		p.SetTerminalFocused(false)
 	}
+	if kp.idle {
+		p.SetIdle(true)
+	}
 	kp.pools[key] = p
 	return p
 }
@@ -69,6 +73,16 @@ func (kp *KeyedPool[K, T]) SetTerminalFocused(focused bool) {
 	kp.terminalFocused = focused
 	for _, p := range kp.pools {
 		p.SetTerminalFocused(focused)
+	}
+}
+
+// SetIdle fans out idle state to all sub-pools.
+func (kp *KeyedPool[K, T]) SetIdle(idle bool) {
+	kp.mu.Lock()
+	defer kp.mu.Unlock()
+	kp.idle = idle
+	for _, p := range kp.pools {
+		p.SetIdle(idle)
 	}
 }
 

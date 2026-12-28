@@ -61,7 +61,7 @@ func newBoostListCmd(project *string) *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp boost list 789 --project my-project
-  basecamp boost list https://3.basecamp.com/123/buckets/456/todos/789
+  basecamp boost list https://3.basecamp.com/0000123/buckets/456/todos/789
 
 A comment's URL (…#__recording_<id>) lists that comment's boosts.
 
@@ -199,7 +199,7 @@ func newBoostShowCmd(project *string) *cobra.Command {
 
 You can pass either a boost ID or a Basecamp URL:
   basecamp boost show 789 --project my-project
-  basecamp boost show https://3.basecamp.com/123/buckets/456/boosts/789`,
+  basecamp boost show https://3.basecamp.com/0000123/buckets/456/boosts/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -278,7 +278,7 @@ func newBoostCreateCmd(project *string) *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp boost create 789 "🎉" --project my-project
-  basecamp boost create https://3.basecamp.com/123/buckets/456/todos/789 "👍"
+  basecamp boost create https://3.basecamp.com/0000123/buckets/456/todos/789 "👍"
 
 A comment's URL (…#__recording_<id>) boosts that comment.
 
@@ -430,7 +430,7 @@ refused. Content is a short note, 16 characters max, as with create.
 
 You can pass either a boost ID or a Basecamp URL:
   basecamp boost update 789 "✅ done"
-  basecamp boost update https://3.basecamp.com/123/buckets/456/boosts/789 "👍"
+  basecamp boost update https://3.basecamp.com/0000123/buckets/456/boosts/789 "👍"
 
 Use "-" as the content to read it from stdin.
 
@@ -450,7 +450,7 @@ A boost is addressed by its own ID, so no project or item is needed.`,
 				// A recording's boost list (/recordings/{r}/boosts) parses as
 				// boosts too, with the recording's ID: only one boost will do.
 				parsed := urlarg.Parse(args[0])
-				if parsed == nil || parsed.Type != "boosts" || parsed.IsCollection || parsed.RecordingID == "" {
+				if parsed == nil || parsed.Type != "boosts" || parsed.RecordingID == "" {
 					return output.ErrUsage("expected a boost ID or a boost URL of the form /buckets/{p}/boosts/{b}")
 				}
 				boostID, urlProjectID, urlAccountID = parsed.RecordingID, parsed.ProjectID, parsed.AccountID
@@ -473,7 +473,7 @@ A boost is addressed by its own ID, so no project or item is needed.`,
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
-			if urlAccountID != "" && urlAccountID != app.Config.AccountID {
+			if urlAccountID != "" && !accountIDsEqual(urlAccountID, app.Config.AccountID) {
 				return output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", urlAccountID, app.Config.AccountID))
 			}
 
@@ -521,7 +521,7 @@ func newBoostDeleteCmd() *cobra.Command {
 
 You can pass either a boost ID or a Basecamp URL:
   basecamp boost delete 789
-  basecamp boost delete https://3.basecamp.com/123/buckets/456/boosts/789`,
+  basecamp boost delete https://3.basecamp.com/0000123/buckets/456/boosts/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())

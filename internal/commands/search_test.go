@@ -49,6 +49,16 @@ type searchTransport struct {
 
 	requests   *int        // captures number of /search.json requests served
 	lastParams *url.Values // captures the last /search.json request's query params
+
+	// refuseFrom, when positive, models Basecamp's search past its last page:
+	// every page advertises a next Link, pages past the pool are empty, and
+	// page refuseFrom and later answer refuseStatus.
+	refuseFrom   int
+	refuseStatus int
+
+	// stuckAt, when positive, makes page stuckAt and every page after it
+	// advertise page stuckAt as next: a next link that stops advancing.
+	stuckAt int
 }
 
 func (s searchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -87,15 +97,30 @@ func (s searchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 				page = n
 			}
 		}
+		if s.refuseFrom > 0 && page >= s.refuseFrom {
+			return &http.Response{
+				StatusCode: s.refuseStatus,
+				Body:       io.NopCloser(strings.NewReader(`{"error":"refused"}`)),
+				Header:     header,
+				Request:    req,
+			}, nil
+		}
 		start = (page - 1) * s.perPage
 		end = start + s.perPage
 		if end > s.pool {
 			end = s.pool
 		}
-		if end < s.pool {
+		if start > end {
+			start = end
+		}
+		if end < s.pool || s.refuseFrom > 0 || s.stuckAt > 0 {
+			nextPage := page + 1
+			if s.stuckAt > 0 && page >= s.stuckAt {
+				nextPage = s.stuckAt
+			}
 			next := *req.URL
 			q := next.Query()
-			q.Set("page", strconv.Itoa(page+1))
+			q.Set("page", strconv.Itoa(nextPage))
 			next.RawQuery = q.Encode()
 			header.Set("Link", fmt.Sprintf("<%s>; rel=\"next\"", next.String()))
 		}
@@ -113,7 +138,7 @@ func (s searchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			"inherits_status":    false,
 			"type":               "Todo",
 			"url":                fmt.Sprintf("https://3.basecampapi.com/1/buckets/1/todos/%d.json", i+1),
-			"app_url":            fmt.Sprintf("https://3.basecamp.com/1/buckets/1/todos/%d", i+1),
+			"app_url":            fmt.Sprintf("https://3.basecamp.com/0000001/buckets/1/todos/%d", i+1),
 			"bookmark_url":       "",
 			"parent":             map[string]any{"id": 0, "title": "", "type": "", "url": "", "app_url": ""},
 			"bucket":             map[string]any{"id": 100, "name": "Test Project", "type": "Project"},
@@ -308,6 +333,155 @@ func TestSearchAllTraversesPages(t *testing.T) {
 	require.True(t, ok, "expected results array, got %T", envelope.Data)
 	assert.Len(t, results, 25)
 	assert.Equal(t, 2, requests, "--all must traverse every page")
+}
+
+// TestSearchAllStopsAtRefusedPage is Basecamp's search past its last page: it
+// keeps advertising a next page up to its cap and answers the one after with
+// 404. --all ends there with what it read, and says so, rather than failing.
+func TestSearchAllStopsAtRefusedPage(t *testing.T) {
+	var requests int
+	app, buf := setupSearchTestApp(t, searchTransport{
+		perPage:      20,
+		pool:         25,
+		totalCount:   30,
+		requests:     &requests,
+		refuseFrom:   5,
+		refuseStatus: http.StatusNotFound,
+	})
+
+	cmd := NewSearchCmd()
+	require.NoError(t, executeSearchCommand(cmd, app, "query", "--all"))
+
+	var envelope output.Response
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
+
+	results, ok := envelope.Data.([]any)
+	require.True(t, ok, "expected results array, got %T", envelope.Data)
+	assert.Len(t, results, 25)
+	assert.Equal(t, 5, requests, "the walk reads pages 1-4 and stops at the refused page 5")
+	assert.Equal(t, "Showing 25 of 30 results: Basecamp advertised page 5 but would not serve it, so the search stopped there", envelope.Notice)
+}
+
+// TestSearchAllStopsPastBasecampsPageCap is a search with results on every
+// one of Basecamp's 200 pages: page 200 is full and still advertises page 201,
+// which answers 404. The walk keeps the 200 pages it read.
+func TestSearchAllStopsPastBasecampsPageCap(t *testing.T) {
+	var requests int
+	app, buf := setupSearchTestApp(t, searchTransport{
+		perPage:      1,
+		pool:         300,
+		requests:     &requests,
+		refuseFrom:   201,
+		refuseStatus: http.StatusNotFound,
+	})
+
+	require.NoError(t, executeSearchCommand(NewSearchCmd(), app, "query", "--all"))
+
+	var envelope output.Response
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
+	results, ok := envelope.Data.([]any)
+	require.True(t, ok, "expected results array, got %T", envelope.Data)
+	assert.Len(t, results, 200)
+	assert.Equal(t, 201, requests)
+	assert.Contains(t, envelope.Notice, "advertised page 201")
+}
+
+// TestSearchLimitStopsAtRefusedPage holds a large --limit to the same end.
+func TestSearchLimitStopsAtRefusedPage(t *testing.T) {
+	app, buf := setupSearchTestApp(t, searchTransport{
+		perPage:      20,
+		pool:         25,
+		refuseFrom:   4,
+		refuseStatus: http.StatusNotFound,
+	})
+
+	cmd := NewSearchCmd()
+	require.NoError(t, executeSearchCommand(cmd, app, "query", "--limit", "500"))
+
+	var envelope output.Response
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
+	results, ok := envelope.Data.([]any)
+	require.True(t, ok, "expected results array, got %T", envelope.Data)
+	assert.Len(t, results, 25)
+	assert.Contains(t, envelope.Notice, "Showing 25 results: Basecamp advertised page 4")
+}
+
+// TestSearchNotFoundAfterResultsFails keeps a not-found that follows a page
+// with results an error: Basecamp's refusal comes only past the last page,
+// after empty ones, so a 404 mid-results is something else.
+func TestSearchNotFoundAfterResultsFails(t *testing.T) {
+	app, _ := setupSearchTestApp(t, searchTransport{
+		perPage:      20,
+		pool:         25,
+		refuseFrom:   2,
+		refuseStatus: http.StatusNotFound,
+	})
+
+	cmd := NewSearchCmd()
+	err := executeSearchCommand(cmd, app, "query", "--all")
+	require.Error(t, err)
+	var e *output.Error
+	require.True(t, errors.As(err, &e), "expected *output.Error, got %T: %v", err, err)
+	assert.Equal(t, output.CodeNotFound, e.Code)
+}
+
+// TestSearchStopsWhenNextStopsAdvancing ends a walk whose next link points
+// back at a page it already read, rather than reading it forever.
+func TestSearchStopsWhenNextStopsAdvancing(t *testing.T) {
+	var requests int
+	app, buf := setupSearchTestApp(t, searchTransport{
+		perPage:  20,
+		pool:     25,
+		requests: &requests,
+		stuckAt:  3,
+	})
+
+	cmd := NewSearchCmd()
+	require.NoError(t, executeSearchCommand(cmd, app, "query", "--all"))
+
+	var envelope output.Response
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
+	results, ok := envelope.Data.([]any)
+	require.True(t, ok, "expected results array, got %T", envelope.Data)
+	assert.Len(t, results, 25)
+	assert.Equal(t, 3, requests, "pages 1-3 are read once each; page 3's link back to itself ends the walk")
+	assert.Equal(t, "Showing 25 results: Basecamp's next-page links stopped advancing at page 4, so the search stopped there", envelope.Notice)
+}
+
+// TestSearchFirstPageNotFoundFails keeps a not-found on the first page an
+// error: only a page Basecamp advertised and then refused ends a walk.
+func TestSearchFirstPageNotFoundFails(t *testing.T) {
+	app, _ := setupSearchTestApp(t, searchTransport{
+		perPage:      20,
+		pool:         25,
+		refuseFrom:   1,
+		refuseStatus: http.StatusNotFound,
+	})
+
+	cmd := NewSearchCmd()
+	err := executeSearchCommand(cmd, app, "query", "--all")
+	require.Error(t, err)
+	var e *output.Error
+	require.True(t, errors.As(err, &e), "expected *output.Error, got %T: %v", err, err)
+	assert.Equal(t, output.CodeNotFound, e.Code)
+}
+
+// TestSearchLaterPageServerErrorFails keeps any other failure on a later page
+// an error: only a not-found ends a walk early.
+func TestSearchLaterPageServerErrorFails(t *testing.T) {
+	app, _ := setupSearchTestApp(t, searchTransport{
+		perPage:      20,
+		pool:         25,
+		refuseFrom:   2,
+		refuseStatus: http.StatusInternalServerError,
+	})
+
+	cmd := NewSearchCmd()
+	err := executeSearchCommand(cmd, app, "query", "--all")
+	require.Error(t, err)
+	var e *output.Error
+	require.True(t, errors.As(err, &e), "expected *output.Error, got %T: %v", err, err)
+	assert.NotEqual(t, output.CodeNotFound, e.Code)
 }
 
 func TestSearchLimitMustBePositive(t *testing.T) {

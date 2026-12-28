@@ -362,7 +362,7 @@ func TestBoostListEventWithoutIDAsksForAnID(t *testing.T) {
 // host app_url actually returns. Boosting or listing through it must reach the
 // comment; the parent's own link must still reach the parent.
 func TestBoostCommentLinkTargetsTheComment(t *testing.T) {
-	const card = "https://app.basecamp.com/99999/buckets/123/card_tables/cards/456"
+	const card = "https://app.basecamp.com/0099999/buckets/123/card_tables/cards/456"
 	boost := `{"id":2,"content":"👍","created_at":"2024-01-01T00:00:00Z"}`
 
 	cases := []struct {
@@ -436,7 +436,7 @@ func (t *mockBoostNilBoosterTransport) RoundTrip(req *http.Request) (*http.Respo
 
 // --- boost update ---
 
-const boostUpdatePath = "/99999/boosts/789"
+const boostUpdatePath = "/99999/boosts/789.json"
 
 func boostUpdateRoute(status int, body string) stubRoute {
 	return stubRoute{method: http.MethodPut, path: boostUpdatePath, status: status, body: body}
@@ -492,7 +492,7 @@ func TestBoostUpdateAcceptsBoostURL(t *testing.T) {
 	app, transport := setupRecordingTestApp(t,
 		boostUpdateRoute(http.StatusOK, `{"id":789,"content":"👍","created_at":"2024-01-01T00:00:00Z"}`))
 
-	url := "https://3.basecamp.com/99999/buckets/123/boosts/789"
+	url := "https://3.basecamp.com/0099999/buckets/123/boosts/789"
 	require.NoError(t, executeBoostCommand(NewBoostsCmd(), app, "update", url, "👍"))
 
 	requireBoostUpdateSent(t, transport, "👍")
@@ -590,11 +590,11 @@ func TestBoostUpdateRefusesAURLThatIsNotOneBoostHere(t *testing.T) {
 	for _, tc := range []struct {
 		name, url, want string
 	}{
-		{"another account", "https://3.basecamp.com/88888/buckets/123/boosts/789", "does not match the configured account"},
+		{"another account", "https://3.basecamp.com/0088888/buckets/123/boosts/789", "does not match the configured account"},
 		{"an untrusted host", "https://evil.example.com/99999/buckets/123/boosts/789", "untrusted host"},
-		{"a to-do", "https://3.basecamp.com/99999/buckets/123/todos/789", "expected a boost ID or a boost URL"},
-		{"a recording's boosts", "https://3.basecamp.com/99999/buckets/123/recordings/789/boosts", "expected a boost ID or a boost URL"},
-		{"a project's boosts", "https://3.basecamp.com/99999/buckets/123/boosts", "expected a boost ID or a boost URL"},
+		{"a to-do", "https://3.basecamp.com/0099999/buckets/123/todos/789", "expected a boost ID or a boost URL"},
+		{"a recording's boosts", "https://3.basecamp.com/0099999/buckets/123/recordings/789/boosts", "expected a boost ID or a boost URL"},
+		{"a project's boosts", "https://3.basecamp.com/0099999/buckets/123/boosts", "expected a boost ID or a boost URL"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, transport := setupRecordingTestApp(t, boostUpdateRoute(http.StatusOK, `{"id":789,"content":"👍"}`))

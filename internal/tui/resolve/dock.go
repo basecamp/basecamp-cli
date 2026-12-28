@@ -2,8 +2,8 @@ package resolve
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/basecamp/basecamp-cli/internal/output"
@@ -86,29 +86,27 @@ func (r *Resolver) fetchDockTools(ctx context.Context, projectID, dockName strin
 		return nil, nil, output.ErrUsage("Account must be resolved before fetching dock tools")
 	}
 
-	// Fetch project data
-	path := fmt.Sprintf("/projects/%s.json", projectID)
-	resp, err := r.sdk.ForAccount(r.config.AccountID).Get(ctx, path)
+	id, err := strconv.ParseInt(projectID, 10, 64)
+	if err != nil {
+		return nil, nil, output.ErrNotFound("project", projectID)
+	}
+	project, err := r.sdk.ForAccount(r.config.AccountID).Projects().Get(ctx, id)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to fetch project: %w", err)
 	}
 
-	var project struct {
-		Dock []DockTool `json:"dock"`
-	}
-	if err := json.Unmarshal(resp.Data, &project); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse project: %w", err)
-	}
-
 	// Filter to matching enabled tools only
+	all := make([]DockTool, 0, len(project.Dock))
 	var matches []DockTool
-	for _, tool := range project.Dock {
+	for _, item := range project.Dock {
+		tool := DockTool{ID: item.ID, Title: item.Title, Name: item.Name, Enabled: item.Enabled}
+		all = append(all, tool)
 		if tool.Name == dockName && tool.Enabled {
 			matches = append(matches, tool)
 		}
 	}
 
-	return matches, project.Dock, nil
+	return matches, all, nil
 }
 
 // promptForDockTool shows an interactive picker for dock tool selection.

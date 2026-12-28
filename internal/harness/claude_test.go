@@ -1,6 +1,9 @@
 package harness
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -99,7 +102,7 @@ func TestCheckClaudeSkillLink_Missing(t *testing.T) {
 	t.Setenv("HOME", home)
 	assert.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
 
-	check := CheckClaudeSkillLink()
+	check := CheckClaudeSkillLink(t.Context())
 	assert.Equal(t, "fail", check.Status)
 	assert.Equal(t, "Claude Code Skill", check.Name)
 }
@@ -111,7 +114,7 @@ func TestCheckClaudeSkillLink_Present(t *testing.T) {
 	assert.NoError(t, os.MkdirAll(skillDir, 0o755))
 	assert.NoError(t, os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("test"), 0o644))
 
-	check := CheckClaudeSkillLink()
+	check := CheckClaudeSkillLink(t.Context())
 	assert.Equal(t, "pass", check.Status)
 }
 
@@ -123,8 +126,84 @@ func TestCheckClaudeSkillLink_BrokenSymlink(t *testing.T) {
 	// Create a symlink pointing to nowhere
 	assert.NoError(t, os.Symlink("/nonexistent/path", filepath.Join(symlinkDir, "basecamp")))
 
-	check := CheckClaudeSkillLink()
+	check := CheckClaudeSkillLink(t.Context())
 	assert.Equal(t, "fail", check.Status)
+}
+
+// installPluginWithSkill records the plugin as installed, puts a claude binary
+// on PATH, and has `claude plugin list --json` answer with one entry for the
+// plugin. It returns the home directory and the plugin's files.
+func installPluginWithSkill(t *testing.T, enabled bool) (home, installPath string) {
+	t.Helper()
+	home = t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "")
+	installPath = filepath.Join(home, ".claude", "plugins", "cache", "37signals", "basecamp-cli", "0.35.0")
+	skillDir := filepath.Join(installPath, "skills", "basecamp")
+	require.NoError(t, os.MkdirAll(skillDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("test"), 0o644))
+	writeInstalledPlugins(t, home, `{"version":2,"plugins":{"basecamp-cli@37signals":[{"scope":"user"}]}}`)
+
+	binDir := filepath.Join(home, ".local", "bin")
+	require.NoError(t, os.MkdirAll(binDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(binDir, "claude"), nil, 0o755)) //nolint:gosec // G306: test binary
+
+	listed, err := json.Marshal([]map[string]any{
+		{"id": "other@market", "enabled": true, "installPath": installPath},
+		{"id": ClaudeExpectedPluginKey, "enabled": enabled, "installPath": installPath},
+	})
+	require.NoError(t, err)
+	stubClaudeCommand(t, listed, nil)
+	return home, installPath
+}
+
+func stubClaudeCommand(t *testing.T, data []byte, err error) {
+	t.Helper()
+	original := runClaudeCommand
+	t.Cleanup(func() { runClaudeCommand = original })
+	runClaudeCommand = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		assert.Equal(t, []string{"plugin", "list", "--json"}, args)
+		return data, err
+	}
+}
+
+func TestCheckClaudeSkillLink_ProvidedByPlugin(t *testing.T) {
+	home, _ := installPluginWithSkill(t, true)
+
+	check := CheckClaudeSkillLink(t.Context())
+	assert.Equal(t, "pass", check.Status)
+	assert.Equal(t, "Provided by the plugin", check.Message)
+
+	// A broken link beside the plugin takes nothing away from it.
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude", "skills"), 0o755))
+	require.NoError(t, os.Symlink("/nonexistent/path", filepath.Join(home, ".claude", "skills", "basecamp")))
+	assert.Equal(t, "pass", CheckClaudeSkillLink(t.Context()).Status)
+}
+
+func TestCheckClaudeSkillLink_PluginDisabled(t *testing.T) {
+	installPluginWithSkill(t, false)
+
+	assert.Equal(t, "fail", CheckClaudeSkillLink(t.Context()).Status)
+}
+
+func TestCheckClaudeSkillLink_PluginFilesMissing(t *testing.T) {
+	_, installPath := installPluginWithSkill(t, true)
+	require.NoError(t, os.RemoveAll(installPath))
+
+	assert.Equal(t, "fail", CheckClaudeSkillLink(t.Context()).Status)
+}
+
+func TestCheckClaudeSkillLink_CannotAskClaude(t *testing.T) {
+	home, _ := installPluginWithSkill(t, true)
+
+	stubClaudeCommand(t, nil, errors.New("boom"))
+	assert.Equal(t, "warn", CheckClaudeSkillLink(t.Context()).Status)
+
+	stubClaudeCommand(t, []byte("not json"), nil)
+	assert.Equal(t, "warn", CheckClaudeSkillLink(t.Context()).Status)
+
+	require.NoError(t, os.Remove(filepath.Join(home, ".local", "bin", "claude")))
+	assert.Equal(t, "warn", CheckClaudeSkillLink(t.Context()).Status)
 }
 
 func TestDetectClaude_DirOnly(t *testing.T) {

@@ -3,6 +3,7 @@ package richtext
 import (
 	"bytes"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -43,6 +44,18 @@ func CollapseAttachmentsInMarkdown(md string) string {
 		return md
 	}
 	return collapseAttachments(md, markdownAttachmentTags(md))
+}
+
+// HasAttachmentInMarkdown reports whether md opens a <bc-attachment> tag that
+// the Markdown renderer writes as markup. As in CollapseAttachmentsInMarkdown,
+// one written in code or escaped with a backslash does not count.
+func HasAttachmentInMarkdown(md string) bool {
+	if !hasAttachmentTag(md) {
+		return false
+	}
+	return slices.ContainsFunc(markdownAttachmentTags(md), func(tag attachmentTag) bool {
+		return tag.kind != html.EndTagToken
+	})
 }
 
 func hasAttachmentTag(s string) bool {

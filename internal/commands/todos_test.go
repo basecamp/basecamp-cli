@@ -191,9 +191,9 @@ func TestTodosPositionRejectsCrossProjectListURL(t *testing.T) {
 	cmd := NewTodosCmd()
 
 	err := executeTodosCommand(cmd, app, "position",
-		"https://3.basecamp.com/99999/buckets/100/todos/789",
+		"https://3.basecamp.com/0099999/buckets/100/todos/789",
 		"--to", "1",
-		"--list", "https://3.basecamp.com/99999/buckets/200/todolists/321",
+		"--list", "https://3.basecamp.com/0099999/buckets/200/todolists/321",
 	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "To-do list 321 is in project 200, not in the to-do's project 100")
@@ -208,9 +208,9 @@ func TestTodosPositionAcceptsSameProjectListURL(t *testing.T) {
 	cmd := NewTodosCmd()
 
 	err := executeTodosCommand(cmd, app, "position",
-		"https://3.basecamp.com/99999/buckets/100/todos/789",
+		"https://3.basecamp.com/0099999/buckets/100/todos/789",
 		"--to", "1",
-		"--list", "https://3.basecamp.com/99999/buckets/100/todolists/321",
+		"--list", "https://3.basecamp.com/0099999/buckets/100/todolists/321",
 	)
 	// Should pass validation and fail at the SDK call (network disabled),
 	// not at the cross-project check.
@@ -242,9 +242,9 @@ func TestTodosPositionRejectsNonTodolistURL(t *testing.T) {
 
 	// A todo URL, not a todolist URL — should not silently use the todo ID
 	err := executeTodosCommand(cmd, app, "position",
-		"https://3.basecamp.com/99999/buckets/100/todos/789",
+		"https://3.basecamp.com/0099999/buckets/100/todos/789",
 		"--to", "1",
-		"--list", "https://3.basecamp.com/99999/buckets/100/todos/555",
+		"--list", "https://3.basecamp.com/0099999/buckets/100/todos/555",
 	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "todolist URL")
@@ -1165,6 +1165,9 @@ func (s *statusCapturingTransport) RoundTrip(req *http.Request) (*http.Response,
 		// completed task; the API default (no status, no completed) returns
 		// only the incomplete task; archived/trashed return empty (mock).
 		switch {
+		case strings.Contains(path, "/todosets/"):
+			// The to-do set's own loose todos: none in this project.
+			body = `[]`
 		case query.Get("completed") == "true":
 			body = `[{"id": 2, "content": "Done task", "position": 2, "status": "active", "completed": true}]`
 		case query.Get("status") == "archived" || query.Get("status") == "trashed":
@@ -1550,7 +1553,7 @@ func (t *mockTodoUpdateTransport) RoundTrip(req *http.Request) (*http.Response, 
 	header := make(http.Header)
 	header.Set("Content-Type", "application/json")
 
-	if req.Method == "GET" && req.URL.Path == "/99999/todos/999" {
+	if req.Method == "GET" && req.URL.Path == "/99999/todos/999.json" {
 		// Typed todo GET — exact match so no other route can satisfy it.
 		status := t.todoGetStatus
 		if status == 0 {
@@ -1735,7 +1738,7 @@ func TestTodosUpdateLocalImageErrors(t *testing.T) {
 		"upload failure inside the Edit closure must abort before the PUT, got: %v", transport.requests)
 }
 
-func TestTodosUpdateNoDueOmitsField(t *testing.T) {
+func TestTodosUpdateNoDueSendsExplicitClears(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -1748,15 +1751,30 @@ func TestTodosUpdateNoDueOmitsField(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, exists := body["due_on"]
-	assert.False(t, exists, "due_on must be omitted to clear")
+	assertExplicitClear(t, body, "due_on")
+	// starts_on is cleared with due (Basecamp enforces starts <= due)
+	assertExplicitClear(t, body, "starts_on")
+	assertLeftOut(t, body, "content", "description")
+}
 
-	// Other fields preserved from existing todo
-	assert.Equal(t, "Test todo", body["content"])
-	assert.Equal(t, "Existing desc", body["description"])
-	// starts_on is also omitted when clearing due (Basecamp enforces starts <= due)
-	_, startsExists := body["starts_on"]
-	assert.False(t, startsExists, "starts_on must also be omitted when clearing due")
+// assertExplicitClear holds a cleared field to an explicit "" on the wire.
+// Omission no longer clears: Basecamp keeps what a todo PUT leaves out
+// (bc3#15113), so a clear the body only implies would leave the field set.
+func assertExplicitClear(t *testing.T, body map[string]any, field string) {
+	t.Helper()
+	value, sent := body[field]
+	require.True(t, sent, "%s must be sent as \"\" to clear, not left out", field)
+	assert.Equal(t, "", value, "%s must be sent as \"\" to clear", field)
+}
+
+// assertLeftOut holds fields the command didn't touch off the wire: Basecamp
+// keeps what a todo PUT leaves out (bc3#15113), and sending back what was
+// read would write over a change made since.
+func assertLeftOut(t *testing.T, body map[string]any, fields ...string) {
+	t.Helper()
+	for _, field := range fields {
+		assert.NotContains(t, body, field, "%s was not changed, so it must not be sent", field)
+	}
 }
 
 func TestTodosUpdateNoDescriptionSendsEmpty(t *testing.T) {
@@ -1775,13 +1793,10 @@ func TestTodosUpdateNoDescriptionSendsEmpty(t *testing.T) {
 	desc, exists := body["description"]
 	require.True(t, exists, "description must be present as empty string to clear")
 	assert.Equal(t, "", desc)
-
-	// Other fields preserved
-	assert.Equal(t, "2026-04-01", body["due_on"])
-	assert.Equal(t, "2026-03-25", body["starts_on"])
+	assertLeftOut(t, body, "due_on", "starts_on")
 }
 
-func TestTodosUpdateNoStartsOnOmitsField(t *testing.T) {
+func TestTodosUpdateNoStartsOnSendsExplicitClear(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -1794,12 +1809,8 @@ func TestTodosUpdateNoStartsOnOmitsField(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, exists := body["starts_on"]
-	assert.False(t, exists, "starts_on must be omitted to clear")
-
-	// Other fields preserved
-	assert.Equal(t, "2026-04-01", body["due_on"])
-	assert.Equal(t, "Existing desc", body["description"])
+	assertExplicitClear(t, body, "starts_on")
+	assertLeftOut(t, body, "due_on", "description")
 }
 
 func TestTodosUpdateEmptyDueClearsField(t *testing.T) {
@@ -1815,8 +1826,8 @@ func TestTodosUpdateEmptyDueClearsField(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, exists := body["due_on"]
-	assert.False(t, exists, "due_on must be omitted when --due is empty")
+	assertExplicitClear(t, body, "due_on")
+	assertExplicitClear(t, body, "starts_on")
 }
 
 func TestTodosUpdateEmptyStartsOnClearsField(t *testing.T) {
@@ -1832,8 +1843,8 @@ func TestTodosUpdateEmptyStartsOnClearsField(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, exists := body["starts_on"]
-	assert.False(t, exists, "starts_on must be omitted when --starts-on is empty")
+	assertExplicitClear(t, body, "starts_on")
+	assertLeftOut(t, body, "due_on")
 }
 
 func TestTodosUpdateEmptyDescriptionSendsEmpty(t *testing.T) {
@@ -1912,15 +1923,14 @@ func TestTodosUpdateClearWithSetCombined(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, exists := body["due_on"]
-	assert.False(t, exists, "due_on must be omitted to clear")
+	assertExplicitClear(t, body, "due_on")
+	assertExplicitClear(t, body, "starts_on")
 
 	assert.Equal(t, "New title", body["content"])
-	// Other fields preserved (except starts_on, cleared alongside due)
-	assert.Equal(t, "Existing desc", body["description"])
+	assertLeftOut(t, body, "description")
 }
 
-func TestTodosUpdateClearPreservesAssignees(t *testing.T) {
+func TestTodosUpdateClearLeavesAssigneesOut(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -1933,13 +1943,10 @@ func TestTodosUpdateClearPreservesAssignees(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	ids, ok := body["assignee_ids"].([]any)
-	require.True(t, ok, "assignee_ids must be preserved")
-	require.Len(t, ids, 1)
-	assert.Equal(t, float64(42), ids[0])
+	assertLeftOut(t, body, "assignee_ids")
 }
 
-func TestTodosUpdateDueDatePreservesExistingFields(t *testing.T) {
+func TestTodosUpdateDueDateSendsOnlyTheDate(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -1952,25 +1959,12 @@ func TestTodosUpdateDueDatePreservesExistingFields(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	// The new due date is applied.
-	assert.Equal(t, "2026-04-12", body["due_on"])
-
-	// BC3 API clears fields by omission, so untouched fields from the
-	// existing todo must be preserved in the request body.
-	assert.Equal(t, "Test todo", body["content"])
-	assert.Equal(t, "Existing desc", body["description"])
-	assert.Equal(t, "2026-03-25", body["starts_on"])
-
-	ids, ok := body["assignee_ids"].([]any)
-	require.True(t, ok, "assignee_ids must be preserved")
-	require.Len(t, ids, 1)
-	assert.Equal(t, float64(42), ids[0])
-
-	assert.Equal(t, []any{float64(7), float64(8)}, body["completion_subscriber_ids"],
-		"completion subscribers must be preserved")
+	// Basecamp keeps what a todo PUT leaves out (bc3#15113), so only the
+	// new due date is sent.
+	assert.Equal(t, map[string]any{"due_on": "2026-04-12"}, body)
 }
 
-func TestTodosUpdateTitlePreservesExistingFields(t *testing.T) {
+func TestTodosUpdateTitleSendsOnlyTheTitle(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -1983,12 +1977,7 @@ func TestTodosUpdateTitlePreservesExistingFields(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	assert.Equal(t, "New title", body["content"])
-	assert.Equal(t, "Existing desc", body["description"])
-	assert.Equal(t, "2026-04-01", body["due_on"])
-	assert.Equal(t, "2026-03-25", body["starts_on"])
-	assert.Equal(t, []any{float64(7), float64(8)}, body["completion_subscriber_ids"],
-		"completion subscribers must be preserved")
+	assert.Equal(t, map[string]any{"content": "New title"}, body)
 }
 
 func TestTodosUpdateSingleTypedRoundTrip(t *testing.T) {
@@ -2002,7 +1991,7 @@ func TestTodosUpdateSingleTypedRoundTrip(t *testing.T) {
 	err := executeTodosCommand(cmd, app, "update", "999", "New title")
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"GET /99999/todos/999", "PUT /99999/todos/999"}, transport.requests)
+	assert.Equal(t, []string{"GET /99999/todos/999.json", "PUT /99999/todos/999.json"}, transport.requests)
 }
 
 func TestTodosUpdateExplicitSubscribersSendsResolvedIDs(t *testing.T) {
@@ -2039,7 +2028,7 @@ func TestTodosUpdateNoNotifyOnCompletionClearsSubscribers(t *testing.T) {
 	assert.Equal(t, []any{}, ids)
 }
 
-func TestTodosUpdateNoDuePreservesSubscribers(t *testing.T) {
+func TestTodosUpdateNoDueLeavesSubscribersOut(t *testing.T) {
 	transport := &mockTodoUpdateTransport{}
 	app := setupTodoUpdateApp(t, transport)
 
@@ -2052,24 +2041,19 @@ func TestTodosUpdateNoDuePreservesSubscribers(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	assert.Equal(t, []any{float64(7), float64(8)}, body["completion_subscriber_ids"],
-		"completion subscribers must be preserved in the clear branch")
+	assertLeftOut(t, body, "completion_subscriber_ids")
 }
 
-func TestTodosUpdateSubscriberReadFailsClosed(t *testing.T) {
-	// Edit's read failing — or succeeding with subscriber state the CLI
-	// can't trust — must abort the update before any PUT. A missing
-	// completion_subscribers key is deliberately not a case here: field
-	// presence is the server/SDK contract (BC3 always serializes it and
-	// the SDK model pins nil-vs-empty); the CLI guard covers invalid IDs.
+func TestTodosUpdateReadFailureWritesNothing(t *testing.T) {
+	// Edit's read failing must abort the update before any PUT. Subscriber
+	// state it reads is no longer checked: Edit sends only the fields the
+	// CLI sets, so subscribers it doesn't set are never written back.
 	cases := map[string]struct {
-		todoGetStatus  int
-		todoGetBody    string
-		wantSubscriber bool // error mentions completion subscribers (CLI closure guard)
+		todoGetStatus int
+		todoGetBody   string
 	}{
-		"http error":            {todoGetStatus: 500, todoGetBody: `{}`},
-		"malformed json":        {todoGetBody: `{not json`},
-		"invalid subscriber id": {todoGetBody: `{"id": 999, "content": "Test todo", "completion_subscribers": [{"name": "No ID"}]}`, wantSubscriber: true},
+		"http error":     {todoGetStatus: 500, todoGetBody: `{}`},
+		"malformed json": {todoGetBody: `{not json`},
 	}
 	argSets := map[string][]string{
 		"title update": {"update", "999", "New title"},
@@ -2088,9 +2072,6 @@ func TestTodosUpdateSubscriberReadFailsClosed(t *testing.T) {
 				cmd := NewTodosCmd()
 				err := executeTodosCommand(cmd, app, cmdArgs...)
 				require.Error(t, err)
-				if tc.wantSubscriber {
-					assert.Contains(t, err.Error(), "completion subscribers")
-				}
 				assert.False(t, transport.hasRequest("PUT", "/"),
 					"no PUT may occur when the Edit read fails, got: %v", transport.requests)
 			})
@@ -2456,9 +2437,9 @@ func TestTodosListInListAssigneeNoGroupsLimitAfterFilter(t *testing.T) {
 // listlessTodoTransport serves a project whose todos live both inside a
 // Todolist and directly under the Todoset (Basecamp 5 "listless" todos). The
 // per-todolist enumeration only sees the Todolist todo; the Todoset-level todo
-// is reachable only via the Recordings API, then hydrated with Todos().Get.
+// comes from the to-do set's own index, already whole.
 type listlessTodoTransport struct {
-	getTodoCalls int
+	getTodoCalls, todosetCalls, recordingsCalls int
 }
 
 func (s *listlessTodoTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -2469,13 +2450,11 @@ func (s *listlessTodoTransport) RoundTrip(req *http.Request) (*http.Response, er
 	var body string
 	switch {
 	case strings.Contains(path, "/projects/recordings.json"):
-		// Two Todos in the bucket: one under a Todolist (must be ignored here,
-		// it's already covered by the todolist enumeration) and one directly
-		// under the Todoset (the listless todo we must surface).
-		body = `[` +
-			`{"id": 500, "title": "Listless todo", "type": "Todo", "status": "active", "parent": {"id": 100, "type": "Todoset"}},` +
-			`{"id": 111, "title": "List todo", "type": "Todo", "status": "active", "parent": {"id": 10, "type": "Todolist"}}` +
-			`]`
+		s.recordingsCalls++
+		body = `[]`
+	case strings.HasSuffix(path, "/buckets/123/todosets/100/todos.json"):
+		s.todosetCalls++
+		body = `[{"id": 500, "content": "Listless todo", "status": "active", "completed": false, "parent": {"id": 100, "type": "Todoset"}}]`
 	case strings.Contains(path, "/projects.json"):
 		body = `[{"id": 123, "name": "Test"}]`
 	case strings.Contains(path, "/todosets/100/todolists.json"):
@@ -2550,13 +2529,13 @@ func TestTodosListIncludesTodosetLevelTodos(t *testing.T) {
 	require.Len(t, resp.Data, 2, "expected the todolist todo plus the listless todoset todo")
 	assert.Equal(t, "Todolist", ids[111], "todolist todo should still be present")
 	assert.Equal(t, "Todoset", ids[500], "listless todoset todo should be surfaced")
-	assert.Equal(t, 1, transport.getTodoCalls, "listless todo should be hydrated exactly once")
+	assert.Equal(t, 1, transport.todosetCalls, "listless todos come from the to-do set's index")
+	assert.Zero(t, transport.getTodoCalls, "listless todos arrive whole; none is read again")
+	assert.Zero(t, transport.recordingsCalls, "no recordings scan")
 }
 
-// completedListlessTodoTransport serves a completed Todoset-level todo. The
-// Recordings API reports it as lifecycle "active" (completion is not a
-// recordings status), so the completed/incomplete split must be applied
-// client-side after hydration.
+// completedListlessTodoTransport serves a completed Todoset-level todo, only
+// when asked for completed todos, as the server filters.
 type completedListlessTodoTransport struct{}
 
 func (completedListlessTodoTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -2566,8 +2545,11 @@ func (completedListlessTodoTransport) RoundTrip(req *http.Request) (*http.Respon
 	path := req.URL.Path
 	var body string
 	switch {
-	case strings.Contains(path, "/projects/recordings.json"):
-		body = `[{"id": 500, "title": "Done listless", "type": "Todo", "status": "active", "parent": {"id": 100, "type": "Todoset"}}]`
+	case strings.HasSuffix(path, "/todosets/100/todos.json"):
+		body = `[]`
+		if req.URL.Query().Get("completed") == "true" {
+			body = `[{"id": 500, "content": "Done listless", "status": "active", "completed": true, "parent": {"id": 100, "type": "Todoset"}}]`
+		}
 	case strings.Contains(path, "/projects.json"):
 		body = `[{"id": 123, "name": "Test"}]`
 	case strings.Contains(path, "/todosets/100/todolists.json"):
@@ -2613,225 +2595,13 @@ func TestTodosListTodosetLevelCompletionFilter(t *testing.T) {
 	assert.Equal(t, []int64{500}, decode(buf), "completed listless todo should appear with --completed")
 }
 
-// manyListlessTodoTransport serves two Todoset-level todos so limit handling
-// can be exercised. Todolists are empty; both listless todos are active and
-// incomplete.
-type manyListlessTodoTransport struct {
-	getTodoCalls int
-}
-
-func (s *manyListlessTodoTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	header := make(http.Header)
-	header.Set("Content-Type", "application/json")
-
-	path := req.URL.Path
-	var body string
-	switch {
-	case strings.Contains(path, "/projects/recordings.json"):
-		body = `[` +
-			`{"id": 500, "title": "Listless A", "type": "Todo", "status": "active", "parent": {"id": 100, "type": "Todoset"}},` +
-			`{"id": 501, "title": "Listless B", "type": "Todo", "status": "active", "parent": {"id": 100, "type": "Todoset"}}` +
-			`]`
-	case strings.Contains(path, "/projects.json"):
-		body = `[{"id": 123, "name": "Test"}]`
-	case strings.Contains(path, "/todosets/100/todolists.json"):
-		body = `[]`
-	case strings.HasSuffix(strings.TrimSuffix(path, ".json"), "/todos/500"):
-		s.getTodoCalls++
-		body = `{"id": 500, "content": "Listless A", "status": "active", "completed": false, "parent": {"id": 100, "type": "Todoset"}}`
-	case strings.HasSuffix(strings.TrimSuffix(path, ".json"), "/todos/501"):
-		s.getTodoCalls++
-		body = `{"id": 501, "content": "Listless B", "status": "active", "completed": false, "parent": {"id": 100, "type": "Todoset"}}`
-	case strings.Contains(path, "/projects/123"):
-		body = `{"id": 123, "dock": [{"name": "todoset", "id": 100, "title": "To-dos", "enabled": true}]}`
-	default:
-		body = `{}`
-	}
-
-	return &http.Response{
-		StatusCode: 200,
-		Body:       io.NopCloser(strings.NewReader(body)),
-		Header:     header,
-	}, nil
-}
-
-// TestTodosListTodosetLevelRespectsLimit ensures --limit caps how many listless
-// todos are fetched and hydrated, matching the per-list limit semantics (issue
-// #474 review follow-up).
-func TestTodosListTodosetLevelRespectsLimit(t *testing.T) {
-	transport := &manyListlessTodoTransport{}
-	app, buf := setupListlessTodoApp(t, transport)
-
-	cmd := NewTodosCmd()
-	err := executeTodosCommand(cmd, app, "list", "--in", "123", "--limit", "1")
-	require.NoError(t, err)
-
-	var resp struct {
-		Data []struct {
-			ID int64 `json:"id"`
-		} `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &resp))
-	require.Len(t, resp.Data, 1, "--limit 1 should cap listless todos to one")
-	assert.Equal(t, 1, transport.getTodoCalls, "only the capped listless todo should be hydrated")
-}
-
-// mixedRecordingOrderTransport returns a Todolist-parented Todo recording
-// BEFORE the listless one. A cap applied to the raw recordings (instead of to
-// listless todos after parent filtering) would drop the listless todo under
-// --limit 1 — this reproduces the issue #474 review follow-up.
-type mixedRecordingOrderTransport struct {
-	getTodoCalls int
-}
-
-func (s *mixedRecordingOrderTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	header := make(http.Header)
-	header.Set("Content-Type", "application/json")
-
-	path := req.URL.Path
-	var body string
-	switch {
-	case strings.Contains(path, "/projects/recordings.json"):
-		body = `[` +
-			`{"id": 111, "title": "List todo", "type": "Todo", "status": "active", "parent": {"id": 10, "type": "Todolist"}},` +
-			`{"id": 500, "title": "Listless todo", "type": "Todo", "status": "active", "parent": {"id": 100, "type": "Todoset"}}` +
-			`]`
-	case strings.Contains(path, "/projects.json"):
-		body = `[{"id": 123, "name": "Test"}]`
-	case strings.Contains(path, "/todosets/100/todolists.json"):
-		body = `[{"id": 10, "title": "General", "name": "General"}]`
-	case strings.Contains(path, "/todolists/10/groups.json"):
-		body = `[]`
-	case strings.Contains(path, "/todolists/10/todos.json"):
-		body = `[{"id": 111, "content": "List todo", "position": 1, "status": "active", "completed": false, "parent": {"id": 10, "type": "Todolist"}}]`
-	case strings.HasSuffix(strings.TrimSuffix(path, ".json"), "/todos/500"):
-		s.getTodoCalls++
-		body = `{"id": 500, "content": "Listless todo", "status": "active", "completed": false, "parent": {"id": 100, "type": "Todoset"}}`
-	case strings.Contains(path, "/projects/123"):
-		body = `{"id": 123, "dock": [{"name": "todoset", "id": 100, "title": "To-dos", "enabled": true}]}`
-	default:
-		body = `{}`
-	}
-
-	return &http.Response{
-		StatusCode: 200,
-		Body:       io.NopCloser(strings.NewReader(body)),
-		Header:     header,
-	}, nil
-}
-
-// TestTodosListTodosetLevelLimitCountsAfterParentFilter ensures the per-list
-// limit counts listless todos specifically: a Todolist-parented recording
-// sorting ahead of the listless one must not consume the limit budget.
-func TestTodosListTodosetLevelLimitCountsAfterParentFilter(t *testing.T) {
-	transport := &mixedRecordingOrderTransport{}
-	app, buf := setupListlessTodoApp(t, transport)
-
-	cmd := NewTodosCmd()
-	err := executeTodosCommand(cmd, app, "list", "--in", "123", "--limit", "1")
-	require.NoError(t, err)
-
-	var resp struct {
-		Data []struct {
-			ID     int64 `json:"id"`
-			Parent struct {
-				Type string `json:"type"`
-			} `json:"parent"`
-		} `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &resp))
-
-	found := false
-	for _, td := range resp.Data {
-		if td.ID == 500 && td.Parent.Type == "Todoset" {
-			found = true
-		}
-	}
-	assert.True(t, found, "listless todo must be surfaced even though a Todolist recording sorts first under --limit 1")
-	assert.Equal(t, 1, transport.getTodoCalls, "only the listless todo should be hydrated")
-}
-
-// bulkListlessTodoTransport serves many Todoset-level todos in a single page so
-// scan-window behavior can be asserted: a default run keeps at most the default
-// cap, while --all keeps everything. It hydrates each /todos/{id} on demand.
-type bulkListlessTodoTransport struct {
-	count        int // number of listless recordings to serve
-	getTodoCalls int
-}
-
-func (s *bulkListlessTodoTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	header := make(http.Header)
-	header.Set("Content-Type", "application/json")
-
-	path := req.URL.Path
-	var body string
-	switch {
-	case strings.Contains(path, "/projects/recordings.json"):
-		items := make([]string, 0, s.count)
-		for i := 0; i < s.count; i++ {
-			id := 1000 + i
-			items = append(items, fmt.Sprintf(
-				`{"id": %d, "title": "L%d", "type": "Todo", "status": "active", "parent": {"id": 100, "type": "Todoset"}}`, id, i))
-		}
-		body = "[" + strings.Join(items, ",") + "]"
-	case strings.Contains(path, "/projects.json"):
-		body = `[{"id": 123, "name": "Test"}]`
-	case strings.Contains(path, "/todosets/100/todolists.json"):
-		body = `[]`
-	case strings.Contains(path, "/todos/"):
-		s.getTodoCalls++
-		idStr := strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".json")
-		body = fmt.Sprintf(`{"id": %s, "content": "listless", "status": "active", "completed": false, "parent": {"id": 100, "type": "Todoset"}}`, idStr)
-	case strings.Contains(path, "/projects/123"):
-		body = `{"id": 123, "dock": [{"name": "todoset", "id": 100, "title": "To-dos", "enabled": true}]}`
-	default:
-		body = `{}`
-	}
-
-	return &http.Response{
-		StatusCode: 200,
-		Body:       io.NopCloser(strings.NewReader(body)),
-		Header:     header,
-	}, nil
-}
-
-func countTodos(t *testing.T, buf *bytes.Buffer) int {
-	t.Helper()
-	var resp struct {
-		Data []json.RawMessage `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &resp))
-	return len(resp.Data)
-}
-
-// TestTodosListTodosetLevelScanIsBounded verifies that an ordinary run does not
-// hydrate/emit every listless todo (default cap applies), while --all is
-// exhaustive (issue #474 review follow-up: no forced unlimited scan on ordinary
-// runs).
-func TestTodosListTodosetLevelScanIsBounded(t *testing.T) {
-	// Default run: 150 listless todos available, but only the default 100 kept.
-	transport := &bulkListlessTodoTransport{count: 150}
-	app, buf := setupListlessTodoApp(t, transport)
-	require.NoError(t, executeTodosCommand(NewTodosCmd(), app, "list", "--in", "123"))
-	assert.Equal(t, basecamp.DefaultRecordingLimit, countTodos(t, buf),
-		"default run should cap listless todos at the default limit")
-	assert.Equal(t, basecamp.DefaultRecordingLimit, transport.getTodoCalls,
-		"default run should hydrate only up to the default limit, not every listless todo")
-
-	// --all: exhaustive.
-	transportAll := &bulkListlessTodoTransport{count: 150}
-	appAll, bufAll := setupListlessTodoApp(t, transportAll)
-	require.NoError(t, executeTodosCommand(NewTodosCmd(), appAll, "list", "--in", "123", "--all"))
-	assert.Equal(t, 150, countTodos(t, bufAll), "--all should return every listless todo")
-	assert.Equal(t, 150, transportAll.getTodoCalls, "--all should hydrate every listless todo")
-}
-
 // assigneeListlessTodoTransport serves many listless todos where only the last
-// one (well beyond the default scan window) is assigned to the target person.
-// With --assignee, the scan must not be capped before the client-side assignee
-// filter runs, or that match is silently dropped (issue #474 review follow-up).
+// one (past the SDK's default limit of 100) is assigned to the target person.
+// With --assignee, the listing must not be capped before the client-side
+// assignee filter runs, or that match is silently dropped (issue #474 review
+// follow-up).
 type assigneeListlessTodoTransport struct {
-	total    int   // number of listless recordings
+	total    int   // number of listless todos
 	matchID  int64 // the todo assigned to the target person
 	assignee int64 // target person ID
 }
@@ -2843,12 +2613,16 @@ func (s *assigneeListlessTodoTransport) RoundTrip(req *http.Request) (*http.Resp
 	path := req.URL.Path
 	var body string
 	switch {
-	case strings.Contains(path, "/projects/recordings.json"):
+	case strings.HasSuffix(path, "/todosets/100/todos.json"):
 		items := make([]string, 0, s.total)
 		for i := 0; i < s.total; i++ {
 			id := int64(1000 + i)
+			assignees := "[]"
+			if id == s.matchID {
+				assignees = fmt.Sprintf(`[{"id": %d, "name": "Alice"}]`, s.assignee)
+			}
 			items = append(items, fmt.Sprintf(
-				`{"id": %d, "title": "L%d", "type": "Todo", "status": "active", "parent": {"id": 100, "type": "Todoset"}}`, id, i))
+				`{"id": %d, "content": "L%d", "status": "active", "completed": false, "assignees": %s, "parent": {"id": 100, "type": "Todoset"}}`, id, i, assignees))
 		}
 		body = "[" + strings.Join(items, ",") + "]"
 	case strings.Contains(path, "/people.json") || strings.Contains(path, "/my/profile.json"):
@@ -2857,13 +2631,6 @@ func (s *assigneeListlessTodoTransport) RoundTrip(req *http.Request) (*http.Resp
 		body = `[{"id": 123, "name": "Test"}]`
 	case strings.Contains(path, "/todosets/100/todolists.json"):
 		body = `[]`
-	case strings.Contains(path, "/todos/"):
-		idStr := strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".json")
-		assignees := "[]"
-		if idStr == fmt.Sprintf("%d", s.matchID) {
-			assignees = fmt.Sprintf(`[{"id": %d, "name": "Alice"}]`, s.assignee)
-		}
-		body = fmt.Sprintf(`{"id": %s, "content": "listless", "status": "active", "completed": false, "assignees": %s, "parent": {"id": 100, "type": "Todoset"}}`, idStr, assignees)
 	case strings.Contains(path, "/projects/123"):
 		body = `{"id": 123, "dock": [{"name": "todoset", "id": 100, "title": "To-dos", "enabled": true}]}`
 	default:
@@ -2899,7 +2666,7 @@ func TestTodosListTodosetLevelAssigneeNotStarvedByCap(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &resp))
 	require.Len(t, resp.Data, 1, "only Alice's listless todo should match")
 	assert.Equal(t, int64(1149), resp.Data[0].ID,
-		"Alice's listless todo beyond the default window must still be found")
+		"Alice's listless todo beyond the default limit must still be found")
 }
 
 // TestTodosListAggregateSortGuard verifies --sort is rejected in the aggregate

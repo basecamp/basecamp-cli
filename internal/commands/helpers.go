@@ -197,21 +197,14 @@ func getDockTools(ctx context.Context, app *appctx.App, projectID, dockName stri
 		return nil, nil, output.ErrUsage("Account must be resolved before accessing dock tools")
 	}
 
-	path := fmt.Sprintf("/projects/%s.json", projectID)
-	resp, err := app.Account().Get(ctx, path)
+	dock, err := getProjectDock(ctx, app, projectID)
 	if err != nil {
-		return nil, nil, convertSDKError(err)
+		return nil, nil, err
 	}
 
-	var project struct {
-		Dock []DockTool `json:"dock"`
-	}
-	if err := json.Unmarshal(resp.Data, &project); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse project: %w", err)
-	}
-
-	for _, tool := range project.Dock {
-		if tool.Name == dockName {
+	for _, item := range dock {
+		if item.Name == dockName {
+			tool := DockTool{Name: item.Name, Title: item.Title, ID: item.ID, Enabled: item.Enabled, AppURL: item.AppURL}
 			all = append(all, tool)
 			if tool.Enabled {
 				enabled = append(enabled, tool)
@@ -219,6 +212,26 @@ func getDockTools(ctx context.Context, app *appctx.App, projectID, dockName stri
 		}
 	}
 	return enabled, all, nil
+}
+
+// getProjectDock reads a project's dock through the SDK's typed project read.
+// projectID is a resolved project ID; one that is not a number names no
+// project.
+func getProjectDock(ctx context.Context, app *appctx.App, projectID string) ([]basecamp.DockItem, error) {
+	id, err := strconv.ParseInt(projectID, 10, 64)
+	if err != nil {
+		return nil, output.ErrNotFound("project", projectID)
+	}
+	project, err := app.Account().Projects().Get(ctx, id)
+	if err != nil {
+		if isSDKNotFound(err) {
+			notFound := output.ErrNotFound("Project", projectID)
+			notFound.Cause = err
+			return nil, notFound
+		}
+		return nil, convertSDKError(err)
+	}
+	return project.Dock, nil
 }
 
 // dockToolNotFoundError builds a structured not-found error for a dock tool,
@@ -532,7 +545,7 @@ func resolveTodolistInTodoset(cmd *cobra.Command, app *appctx.App, todolist, pro
 
 	hint := fmt.Sprintf("Not found in todoset %s.", explicitTodosetID)
 	if projectID != "" {
-		hint += fmt.Sprintf(" Use 'basecamp todolists --in %s --todoset %s' to see available lists",
+		hint += fmt.Sprintf(" Use 'basecamp todolists list --in %s --todoset %s' to see available lists",
 			projectID, explicitTodosetID)
 	}
 	return "", output.ErrNotFoundHint("Todolist", todolist, hint)
@@ -556,13 +569,20 @@ func ensurePersonInProject(cmd *cobra.Command, app *appctx.App, projectID string
 //
 // This allows users to paste URLs directly:
 //
-//	basecamp todos show https://3.basecamp.com/123/buckets/456/todos/789
+//	basecamp todos show https://3.basecamp.com/0000123/buckets/456/todos/789
 //
 // Instead of having to manually extract the ID:
 //
 //	basecamp todos show 789 --in 456
 func extractID(arg string) (string, error) {
 	id, err := urlarg.ExtractID(arg)
+	return id, occurrenceUsage(err)
+}
+
+// extractLineupMarkerID is extractID for a Lineup marker, whose URL the SDK's
+// resolver has no route for.
+func extractLineupMarkerID(arg string) (string, error) {
+	id, err := urlarg.ExtractLineupMarkerID(arg)
 	return id, occurrenceUsage(err)
 }
 
@@ -593,12 +613,16 @@ func extractIDs(args []string) ([]string, error) {
 // which has its own comments and subscribers, and the entry's, which acts on
 // the series. bc3 refuses a boost on an occurrence with a 403.
 func occurrenceUsage(err error) error {
+	var refusal *urlarg.RefusalError
+	if errors.As(err, &refusal) {
+		return output.ErrUsageHint(refusal.Error(), refusal.Hint())
+	}
 	var occ *urlarg.OccurrenceError
 	if errors.As(err, &occ) {
 		return output.ErrUsageHint("That URL names one occurrence of a recurring event",
 			fmt.Sprintf("To comment on, list the comments of, or subscribe to just this occurrence, pass its own ID, "+
-				"which %s prints. To update, trash or boost the event, pass its ID, %s, "+
-				"which acts on the whole series. Basecamp's API cannot change a single occurrence",
+				"which %s prints. To trash or boost the event, pass its ID, %s, "+
+				"which acts on the whole series. The CLI cannot update a recurring event or one of its occurrences",
 				showOccurrence(occ.URL), occ.EntryID))
 	}
 	return err
@@ -719,8 +743,9 @@ func applySubscribeFlags(ctx context.Context, resolver *names.Resolver, subscrib
 //   - [@Name](mention:SGID) — zero API calls (SGID embedded directly)
 //   - [@Name](person:ID) — one API call (ID→SGID via pingable set; an agent's
 //     ID costs one more, a person lookup)
-//   - @Name / @First.Last — fuzzy name resolution via pingable set, then the
-//     agents on the project in scope
+//   - @Name / @First Last / @First.Last — name resolution via pingable set,
+//     then the agents on the project in scope. Words after a space belong to
+//     the mention only when together they are somebody's whole name.
 //
 // Also supports @sgid:VALUE inline syntax for pipeline composability.
 // Silently returns unchanged HTML if no mentions are found.
@@ -737,6 +762,9 @@ func applySubscribeFlags(ctx context.Context, resolver *names.Resolver, subscrib
 func resolveMentions(ctx context.Context, resolver *names.Resolver, scope names.ProjectScope, html string) (richtext.MentionResult, error) {
 	return resolveMentionsWith(html,
 		func(name string) (*names.Person, error) { return resolver.ResolveMentionByName(ctx, name, scope) },
+		func(name string, candidates []string) (*names.Person, int, error) {
+			return resolver.ResolveMentionByFullName(ctx, name, candidates, scope)
+		},
 		func(id int64) (*names.Person, error) { return resolver.ResolveMentionByID(ctx, id) },
 	)
 }
@@ -744,32 +772,18 @@ func resolveMentions(ctx context.Context, resolver *names.Resolver, scope names.
 // resolveMentionsWith is resolveMentions over caller-supplied lookups, for a
 // command whose mentions draw on a fixed set of people rather than the
 // pingable set.
-func resolveMentionsWith(html string, byName func(name string) (*names.Person, error), byID func(id int64) (*names.Person, error)) (richtext.MentionResult, error) {
+func resolveMentionsWith(html string, byName func(name string) (*names.Person, error), byFullName func(name string, candidates []string) (*names.Person, int, error), byID func(id int64) (*names.Person, error)) (richtext.MentionResult, error) {
 	return richtext.ResolveMentions(html,
 		func(name string) (string, string, error) {
-			person, err := byName(name)
-			// A project that cannot be resolved is the command's error, not a
-			// missed mention: never downgrade it to plain text.
-			var scopeErr *names.ScopeError
-			if errors.As(err, &scopeErr) {
-				return "", "", scopeErr.Err
+			return mentionedPerson(byName(name))
+		},
+		func(name string, candidates []string) (int, string, string, error) {
+			person, index, err := byFullName(name, candidates)
+			if person == nil && err == nil {
+				return -1, "", "", nil
 			}
-			if err != nil {
-				// Downgrade resolver-level not-found and ambiguous to skip — leave
-				// as plain text. Only match errors without an HTTP status; API-level
-				// failures (e.g. 404 from the pingable endpoint) carry HTTPStatus
-				// and must still hard-fail.
-				var cliErr *output.Error
-				if errors.As(err, &cliErr) && cliErr.HTTPStatus == 0 &&
-					(cliErr.Code == output.CodeNotFound || cliErr.Code == output.CodeAmbiguous) {
-					return "", "", fmt.Errorf("%w: %w", richtext.ErrMentionSkip, err)
-				}
-				return "", "", err
-			}
-			if person.AttachableSGID == "" {
-				return "", "", fmt.Errorf("person %q has no attachable SGID", person.Name)
-			}
-			return person.AttachableSGID, person.Name, nil
+			sgid, displayName, err := mentionedPerson(person, err)
+			return index, sgid, displayName, err
 		},
 		func(id string) (string, string, error) {
 			personID, err := strconv.ParseInt(id, 10, 64)
@@ -786,6 +800,33 @@ func resolveMentionsWith(html string, byName func(name string) (*names.Person, e
 			return person.AttachableSGID, person.Name, nil
 		},
 	)
+}
+
+// mentionedPerson turns a name lookup's answer into the mention's SGID and
+// display name.
+func mentionedPerson(person *names.Person, err error) (sgid, displayName string, _ error) {
+	// A project that cannot be resolved is the command's error, not a
+	// missed mention: never downgrade it to plain text.
+	var scopeErr *names.ScopeError
+	if errors.As(err, &scopeErr) {
+		return "", "", scopeErr.Err
+	}
+	if err != nil {
+		// Downgrade resolver-level not-found and ambiguous to skip — leave
+		// as plain text. Only match errors without an HTTP status; API-level
+		// failures (e.g. 404 from the pingable endpoint) carry HTTPStatus
+		// and must still hard-fail.
+		var cliErr *output.Error
+		if errors.As(err, &cliErr) && cliErr.HTTPStatus == 0 &&
+			(cliErr.Code == output.CodeNotFound || cliErr.Code == output.CodeAmbiguous) {
+			return "", "", fmt.Errorf("%w: %w", richtext.ErrMentionSkip, err)
+		}
+		return "", "", err
+	}
+	if person.AttachableSGID == "" {
+		return "", "", fmt.Errorf("person %q has no attachable SGID", person.Name)
+	}
+	return person.AttachableSGID, person.Name, nil
 }
 
 // mentionScope returns the project a fuzzy @mention may draw agents from: the

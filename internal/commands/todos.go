@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -49,7 +50,7 @@ func NewTodosCmd() *cobra.Command {
 		Use:         "todos",
 		Short:       "Manage todos",
 		Long:        "List, show, create, and manage Basecamp todos.",
-		Annotations: map[string]string{"agent_notes": "basecamp todos complete accepts multiple IDs: basecamp todos complete 1 2 3\nbasecamp todos list without a project lists every project's todos; --all-projects forces that over a configured default\n--assignee works in both scopes but differently: account-wide (--all-projects, or no project in scope) it is a server-side filter; inside a project it is applied client-side. --due is account-wide only"},
+		Annotations: map[string]string{"agent_notes": "basecamp todos complete accepts multiple IDs: basecamp todos complete 1 2 3\nbasecamp todos list without a project lists every project's todos; --all-projects forces that over a configured default\n--assignee works in both scopes but differently: account-wide (--all-projects, or no project in scope) it is a server-side filter; inside a project it is applied client-side. --due is account-wide only\n@mentions work in --description on create and update: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching\nRepeating todos: --repeat \"every friday\" and --repeat-until on create and update, --no-repeat on update; show reports it as repetition_schedule. Other updates keep the repeat"},
 	}
 
 	cmd.AddCommand(
@@ -952,7 +953,7 @@ func listAllTodos(cmd *cobra.Command, app *appctx.App, project, todosetFlag stri
 
 	// Basecamp 5 lets todos live directly under the Todoset without a
 	// Todolist. Those "listless" todos are invisible to the per-todolist
-	// enumeration above, so fetch them via the Recordings API and merge them
+	// enumeration above, so fetch them from the to-do set and merge them
 	// in. Assignee/overdue filters below apply to them too. project is already
 	// resolved to a numeric ID by this point, so a parse failure signals a bug
 	// rather than user input — error out instead of silently dropping them.
@@ -1028,99 +1029,23 @@ func listAllTodos(cmd *cobra.Command, app *appctx.App, project, todosetFlag stri
 	return app.OK(result, respOpts...)
 }
 
-// fetchTodosetLevelTodos returns todos that live directly under the project's
-// Todoset rather than inside a Todolist. Basecamp 5 allows creating such
-// "listless" todos; the /todolists/{id}/todos.json index endpoint the SDK uses
-// to enumerate a todoset's lists cannot see them (it 404s when handed a Todoset
-// ID). They are only reachable via the Recordings API, which returns every Todo
-// in the bucket regardless of parent. We fetch those recordings, keep the ones
-// parented directly to this todoset, and hydrate each into a full Todo — the
-// Recording payload the SDK exposes lacks the completion/assignee/due fields the
-// list output and its filters need.
-//
-// completed mirrors the server-side completion filter applied to todolist todos.
-// The Recordings status is lifecycle-only (active/archived/trashed) and does not
-// distinguish completed from incomplete, so that split is applied client-side.
-//
-// limit mirrors the per-list limit the todolist path uses (0 = SDK default of
-// 100, -1 = all, positive = cap) and governs how many *listless* todos are kept.
-// The cap is applied after filtering by parent — not to the raw recordings,
-// which also include Todolist-parented todos that would otherwise consume the
-// budget and hide listless todos sorted behind them.
-//
-// The recordings endpoint has no parent-type filter, so listless todos can only
-// be found by scanning Todo recordings. To avoid a full-project traversal on
-// ordinary runs, the scan itself is bounded: --all scans everything for an
-// exhaustive result, while limited/default runs scan only a window of the most
-// recent Todo recordings (at least DefaultRecordingLimit, more when --limit asks
-// for more). Listless todos outside that window require --all — the same
-// best-effort tradeoff the aggregate path already documents for per-list limits.
+// fetchTodosetLevelTodos returns the todos that live directly under the
+// project's Todoset rather than inside a Todolist (Basecamp 5's loose
+// todos), which the per-todolist enumeration cannot see. The to-do set's own
+// index serves them with the same status, completed and limit semantics as
+// a todolist's, so the two paths filter alike.
 //
 // Errors are non-fatal: the caller still gets the todolist todos.
 func fetchTodosetLevelTodos(ctx context.Context, app *appctx.App, projectID, todosetID int64, sdkStatus string, completed bool, limit int) []basecamp.Todo {
-	recStatus := sdkStatus
-	if recStatus == "" {
-		recStatus = "active"
-	}
-
-	// Cap on kept listless todos: 0 → SDK default of 100, negative (--all) →
-	// unlimited, positive → explicit cap.
-	maxKept := limit
-	if maxKept == 0 {
-		maxKept = basecamp.DefaultRecordingLimit
-	}
-
-	// Bound how many recordings we scan. --all (limit < 0) scans everything;
-	// otherwise scan a window sized to what we might keep, with a floor so a
-	// small --limit still scans a useful slice rather than stopping at the first
-	// few recordings (which could all be Todolist-parented).
-	recScan := -1 // unlimited
-	if limit >= 0 {
-		recScan = maxKept
-		if recScan < basecamp.DefaultRecordingLimit {
-			recScan = basecamp.DefaultRecordingLimit
-		}
-	}
-
-	// Sort/Direction are set explicitly so the bounded scan window is a stable
-	// "most recently created first" slice rather than relying on SDK defaults.
-	result, err := app.Account().Recordings().List(ctx, basecamp.RecordingTypeTodo, &basecamp.RecordingsListOptions{
-		Bucket:    []int64{projectID},
-		Status:    recStatus,
-		Sort:      "created_at",
-		Direction: "desc",
-		Limit:     recScan,
+	result, err := app.Account().Todos().ListInTodoset(ctx, projectID, todosetID, &basecamp.TodoListOptions{
+		Status:    sdkStatus,
+		Completed: completed,
+		Limit:     limit,
 	})
 	if err != nil {
 		return nil
 	}
-
-	var todos []basecamp.Todo
-	for _, rec := range result.Recordings {
-		if rec.Parent == nil || rec.Parent.Type != "Todoset" || rec.Parent.ID != todosetID {
-			continue
-		}
-		if maxKept >= 0 && len(todos) >= maxKept {
-			break
-		}
-
-		todo, err := app.Account().Todos().Get(ctx, rec.ID)
-		if err != nil {
-			continue // Skip todos we can't hydrate.
-		}
-
-		// Recordings' lifecycle status can't express completed vs incomplete,
-		// so apply that split here to match the todolist path. Only do so for
-		// the active view (sdkStatus == ""); archived/trashed views return all
-		// matching todos regardless of completion, just like the todolist path.
-		if sdkStatus == "" && todo.Completed != completed {
-			continue
-		}
-
-		todos = append(todos, *todo)
-	}
-
-	return todos
+	return result.Todos
 }
 
 func newTodosShowCmd() *cobra.Command {
@@ -1131,7 +1056,7 @@ func newTodosShowCmd() *cobra.Command {
 
 You can pass either a todo ID or a Basecamp URL:
   basecamp todos show 789
-  basecamp todos show https://3.basecamp.com/123/buckets/456/todos/789`,
+  basecamp todos show https://3.basecamp.com/0000123/buckets/456/todos/789`,
 		Args: cobra.ExactArgs(1),
 	}
 
@@ -1247,6 +1172,7 @@ func newTodosCreateCmd() *cobra.Command {
 	var notifyOnCompletion string
 	var notify bool
 	var loose bool
+	var repeat, repeatUntil string
 
 	cmd := &cobra.Command{
 		Use:   "create <content>",
@@ -1264,6 +1190,18 @@ project's to-do set instead, outside any list:
 does not notify them otherwise:
 
   basecamp todos create "Call the vendor back" --assignee "Annie Bryan" --notify --in <project>
+
+--repeat makes the todo repeat from its --due date: when it is completed, or its
+date passes, Basecamp adds the next one:
+
+  basecamp todos create "Send invoices" --due friday --repeat "every friday" --in <project>
+  basecamp todos create "Pay rent" --due 2027-02-01 --repeat "every month" --repeat-until 2027-12-31 --in <project>
+
+A monthly repeat skips the months without its day, so one from the 31st skips
+February.
+
+@mentions work in --description (@Name, @First Last, @First.Last,
+[@Name](mention:SGID) or [@Name](person:ID)), not in the title.
 
 Use - as the content argument to read the todo title from stdin:
   printf 'Call the vendor back' | basecamp todos create - --in <project>`,
@@ -1298,6 +1236,23 @@ Use - as the content argument to read the todo title from stdin:
 			}
 			if err := requireNumericID(todoset, "todoset ID"); err != nil {
 				return err
+			}
+
+			var repetition *basecamp.TodoRepetitionScheduleAttributes
+			if strings.TrimSpace(repeat) != "" {
+				if strings.TrimSpace(due) == "" {
+					return output.ErrUsageHint("--repeat needs --due, the date the repeating starts from",
+						"Add --due <date>")
+				}
+				parsedDue, err := parseDueDate(due)
+				if err != nil {
+					return err
+				}
+				if repetition, err = todoRepetition(repeat, repeatUntil, parsedDue, nil); err != nil {
+					return err
+				}
+			} else if strings.TrimSpace(repeatUntil) != "" {
+				return output.ErrUsageHint("--repeat-until needs --repeat", `Add --repeat "<how often>", such as --repeat "every week"`)
 			}
 
 			content, err := resolveContentArg(cmd, args, 0)
@@ -1384,11 +1339,13 @@ Use - as the content argument to read the todo title from stdin:
 			// Build SDK request
 			// Content is plain text (todo title) - do not wrap in HTML
 			req := &basecamp.CreateTodoRequest{
-				Content: content,
-				Notify:  notify,
+				Content:                      content,
+				Notify:                       notify,
+				RepetitionScheduleAttributes: repetition,
 			}
 
-			// Process description with Markdown + attachments
+			// Process description with Markdown + mentions + attachments
+			var mentionNotice string
 			if description != "" || len(attachFiles) > 0 {
 				descHTML := richTextToHTML(cmd, description)
 
@@ -1397,6 +1354,13 @@ Use - as the content argument to read the todo title from stdin:
 				if descErr != nil {
 					return descErr
 				}
+
+				mentionResult, mentionErr := resolveMentions(cmd.Context(), app.Names, mentionScope(app, project), descHTML)
+				if mentionErr != nil {
+					return mentionErr
+				}
+				descHTML = mentionResult.HTML
+				mentionNotice = unresolvedMentionWarning(mentionResult.Unresolved)
 
 				// Upload explicit --attach files and embed
 				if len(attachFiles) > 0 {
@@ -1463,8 +1427,11 @@ Use - as the content argument to read the todo title from stdin:
 			if err := checkAssigneesSaved(assigneeTodo, todo.ID, req.AssigneeIDs, todo.Assignees); err != nil {
 				return err
 			}
+			if repetition != nil && todo.RepetitionSchedule == nil {
+				return errRepeatNotSaved(todo.ID)
+			}
 
-			return app.OK(todo,
+			respOpts := []output.ResponseOption{
 				output.WithEntity("todo"),
 				output.WithSummary(fmt.Sprintf("Created todo #%d", todo.ID)),
 				output.WithBreadcrumbs(
@@ -1480,11 +1447,15 @@ Use - as the content argument to read the todo title from stdin:
 					},
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         fmt.Sprintf("basecamp todos --in %s", project),
+						Cmd:         fmt.Sprintf("basecamp todos list --in %s", project),
 						Description: "List todos",
 					},
 				),
-			)
+			}
+			if mentionNotice != "" {
+				respOpts = append(respOpts, output.WithDiagnostic(mentionNotice))
+			}
+			return app.OK(todo, respOpts...)
 		},
 	}
 
@@ -1495,6 +1466,8 @@ Use - as the content argument to read the todo title from stdin:
 	cmd.Flags().StringVar(&assignee, "assignee", "", "Assignee ID")
 	cmd.Flags().StringVar(&assignee, "to", "", "Assignee ID (alias for --assignee)")
 	cmd.Flags().StringVarP(&due, "due", "d", "", "Due date (YYYY-MM-DD)")
+	cmd.Flags().StringVar(&repeat, "repeat", "", repeatFlagUsage)
+	cmd.Flags().StringVar(&repeatUntil, "repeat-until", "", "Last date it can repeat on (natural language or YYYY-MM-DD)")
 	cmd.Flags().StringVar(&description, "description", "", "Extended description (Markdown); use - to read from stdin")
 	cmd.Flags().StringArrayVar(&attachFiles, "attach", nil, "Attach file (repeatable)")
 	cmd.Flags().StringVar(&notifyOnCompletion, "notify-on-completion", "", "People to notify when done (names or IDs, comma-separated)")
@@ -1529,6 +1502,8 @@ func newTodosUpdateCmd() *cobra.Command {
 	var noDescription bool
 	var notifyOnCompletion string
 	var noNotifyOnCompletion bool
+	var repeat, repeatUntil string
+	var noRepeat bool
 
 	cmd := &cobra.Command{
 		Use:   "update <id|url> [title]",
@@ -1539,7 +1514,7 @@ You can pass either a todo ID or a Basecamp URL:
   basecamp todos update 789 "New title"
   basecamp todos update 789 --title "New title"
   basecamp todos update 789 --due "next friday"
-  basecamp todos update https://3.basecamp.com/123/buckets/456/todos/789 --description "Details"
+  basecamp todos update https://3.basecamp.com/0000123/buckets/456/todos/789 --description "Details"
 
 Clear a field by passing its --no- flag or an empty value:
   basecamp todos update 789 --no-due
@@ -1548,7 +1523,17 @@ Clear a field by passing its --no- flag or an empty value:
 
 Set or clear the people notified when the todo is completed:
   basecamp todos update 789 --notify-on-completion "Jane Smith,Bob"
-  basecamp todos update 789 --no-notify-on-completion`,
+  basecamp todos update 789 --no-notify-on-completion
+
+Make the todo repeat from its start date, or its due date without one. A todo
+that repeats keeps doing so unless you change it here or clear its dates:
+  basecamp todos update 789 --repeat "every week"
+  basecamp todos update 789 --repeat-until 2027-06-30
+  basecamp todos update 789 --repeat-until ""   # repeat with no end
+  basecamp todos update 789 --no-repeat
+
+@mentions work in --description (@Name, @First Last, @First.Last,
+[@Name](mention:SGID) or [@Name](person:ID)), not in the title.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>")
@@ -1567,11 +1552,23 @@ Set or clear the people notified when the todo is completed:
 			if noNotifyOnCompletion && strings.TrimSpace(notifyOnCompletion) != "" {
 				return output.ErrUsage("--no-notify-on-completion and --notify-on-completion cannot be used together")
 			}
+			if noRepeat && strings.TrimSpace(repeat) != "" {
+				return output.ErrUsage("--no-repeat and --repeat cannot be used together")
+			}
 			// Detect clear intent: explicit --no-X flag or empty value via --X ""
 			clearDue := noDue || (cmd.Flags().Changed("due") && strings.TrimSpace(due) == "")
 			clearStarts := noStartsOn || (cmd.Flags().Changed("starts-on") && strings.TrimSpace(startsOn) == "")
 			clearDescription := noDescription || (cmd.Flags().Changed("description") && strings.TrimSpace(description) == "")
 			clearSubscribers := noNotifyOnCompletion || (cmd.Flags().Changed("notify-on-completion") && strings.TrimSpace(notifyOnCompletion) == "")
+
+			stopRepeat := noRepeat || (cmd.Flags().Changed("repeat") && strings.TrimSpace(repeat) == "")
+			repeatChanged := !stopRepeat && (strings.TrimSpace(repeat) != "" || cmd.Flags().Changed("repeat-until"))
+			if stopRepeat && strings.TrimSpace(repeatUntil) != "" {
+				return output.ErrUsage("--repeat-until cannot be used while stopping the repeat (--no-repeat or an empty --repeat)")
+			}
+			if clearDue && repeatChanged {
+				return output.ErrUsage("cannot clear the due date and set how the todo repeats together (it repeats from its dates)")
+			}
 
 			// Clearing due while setting starts is contradictory (Basecamp enforces starts <= due)
 			if clearDue && strings.TrimSpace(startsOn) != "" {
@@ -1595,12 +1592,13 @@ Set or clear the people notified when the todo is completed:
 				strings.TrimSpace(due) == "" && strings.TrimSpace(startsOn) == "" &&
 				!assigneeChanged && !subscribersChanged &&
 				(!cmd.Flags().Changed("notify") || !notify) &&
-				!clearDue && !clearStarts && !clearDescription && !clearSubscribers {
+				!clearDue && !clearStarts && !clearDescription && !clearSubscribers &&
+				!stopRepeat && !repeatChanged {
 				return noChanges(cmd)
 			}
 
 			// Extract ID from URL if provided
-			todoIDStr, err := extractID(args[0])
+			todoIDStr, urlProjectID, err := extractWithProject(args[0])
 			if err != nil {
 				return err
 			}
@@ -1626,6 +1624,17 @@ Set or clear the people notified when the todo is completed:
 				}
 			}
 
+			if repeatChanged && strings.TrimSpace(repeat) != "" {
+				if _, err := parseRepeat(repeat); err != nil {
+					return err
+				}
+			}
+			if repeatChanged && strings.TrimSpace(repeatUntil) != "" {
+				if _, err := parseRepeatUntil(repeatUntil); err != nil {
+					return err
+				}
+			}
+
 			// Syntactic checks first, then "-", then account and network: a
 			// malformed ID or date is answered without waiting on the producer,
 			// and a blank pipe cannot mask it. Only an exact "-" reads stdin;
@@ -1647,9 +1656,15 @@ Set or clear the people notified when the todo is completed:
 			// Pre-Edit validation and resolution — no todo HTTP happens here.
 			// Image uploads are deferred into the Edit closure so a missing
 			// todo can't orphan uploaded attachments.
-			var descHTML string
+			var descHTML, mentionNotice string
 			if !clearDescription && description != "" {
-				descHTML = richTextToHTML(cmd, description)
+				mentionResult, mentionErr := resolveMentions(cmd.Context(), app.Names,
+					mentionScope(app, urlProjectID, projectFlagValue(cmd), app.Flags.Project), richTextToHTML(cmd, description))
+				if mentionErr != nil {
+					return mentionErr
+				}
+				descHTML = mentionResult.HTML
+				mentionNotice = unresolvedMentionWarning(mentionResult.Unresolved)
 			}
 
 			var assigneeIDs []int64
@@ -1665,23 +1680,51 @@ Set or clear the people notified when the todo is completed:
 				}
 			}
 
-			todo, err := app.Account().Todos().Edit(cmd.Context(), todoID, func(f *basecamp.TodoFields) error {
-				// Fail closed on unverifiable preserved subscriber state
-				// (#538): field presence is the server/SDK contract, but the
-				// CLI still refuses to write back subscriber IDs it can't
-				// trust.
-				if !subscribersChanged && !clearSubscribers {
-					for _, id := range f.CompletionSubscriberIDs {
-						if id <= 0 {
-							return fmt.Errorf("cannot verify current completion subscribers for todo %d: subscriber with missing or invalid id", todoID)
-						}
+			// How it repeats depends on the dates and schedule it has, which
+			// Edit's own read doesn't offer.
+			var repetition *basecamp.TodoRepetitionScheduleAttributes
+			wasRepeating := false
+			datesChanged := clearDue || clearStarts || parsedDue != "" || parsedStarts != ""
+			if repeatChanged || (datesChanged && !stopRepeat) {
+				current, err := app.Account().Todos().Get(cmd.Context(), todoID)
+				if err != nil {
+					return convertSDKError(err)
+				}
+				wasRepeating = current.RepetitionSchedule != nil
+
+				if repeatChanged {
+					// Basecamp drops a start date that a new due date
+					// alone leaves behind it.
+					start := cmp.Or(parsedStarts, current.StartsOn)
+					if clearStarts || (parsedStarts == "" && parsedDue != "" && parsedDue < start) {
+						start = ""
+					}
+					start = cmp.Or(start, parsedDue, current.DueOn)
+					if start == "" {
+						return output.ErrUsageHint("This todo has no date to repeat from", "Add --due <date>")
+					}
+					keep := current.RepetitionSchedule
+					if keep != nil && cmd.Flags().Changed("repeat-until") {
+						keep.EndDate = ""
+					}
+					if repetition, err = todoRepetition(repeat, repeatUntil, start, keep); err != nil {
+						return err
 					}
 				}
+			}
+			if stopRepeat {
+				repetition = &basecamp.TodoRepetitionScheduleAttributes{}
+			}
+
+			todo, err := app.Account().Todos().Edit(cmd.Context(), todoID, func(f *basecamp.TodoFields) error {
+				// Edit sends only what this callback sets, so the subscribers
+				// it doesn't set are never written back: the read is here to
+				// confirm the todo exists before any upload.
 				if effectiveTitle != "" {
-					f.Content = effectiveTitle
+					f.SetContent(effectiveTitle)
 				}
 				if clearDescription {
-					f.Description = ""
+					f.SetDescription("")
 				} else if descHTML != "" {
 					// Uploads happen here, after Edit's GET confirmed the
 					// todo exists.
@@ -1689,31 +1732,33 @@ Set or clear the people notified when the todo is completed:
 					if err != nil {
 						return err
 					}
-					f.Description = resolved
+					f.SetDescription(resolved)
 				}
 				// Clearing due also clears starts (Basecamp enforces
 				// starts <= due).
 				if clearDue {
-					f.DueOn, f.StartsOn = "", ""
+					f.SetDueOn("")
+					f.SetStartsOn("")
 				} else if parsedDue != "" {
-					f.DueOn = parsedDue
+					f.SetDueOn(parsedDue)
 				}
 				if clearStarts {
-					f.StartsOn = ""
+					f.SetStartsOn("")
 				} else if !clearDue && parsedStarts != "" {
-					f.StartsOn = parsedStarts
+					f.SetStartsOn(parsedStarts)
 				}
 				if assigneeChanged {
-					f.AssigneeIDs = assigneeIDs
+					f.SetAssigneeIDs(assigneeIDs)
 				}
 				if subscribersChanged {
-					f.CompletionSubscriberIDs = subscriberIDs
+					f.SetCompletionSubscriberIDs(subscriberIDs)
 				} else if clearSubscribers {
-					f.CompletionSubscriberIDs = []int64{}
+					f.SetCompletionSubscriberIDs([]int64{})
 				}
 				if cmd.Flags().Changed("notify") && notify {
 					f.Notify = true
 				}
+				f.RepetitionScheduleAttributes = repetition
 				return nil
 			})
 			if err != nil {
@@ -1722,8 +1767,17 @@ Set or clear the people notified when the todo is completed:
 			if err := checkAssigneesSaved(assigneeTodo, todo.ID, assigneeIDs, todo.Assignees); err != nil {
 				return err
 			}
+			repeatNotice := ""
+			if todo.RepetitionSchedule == nil {
+				if repeatChanged {
+					return errRepeatNotSaved(todo.ID)
+				}
+				if wasRepeating {
+					repeatNotice = "This todo no longer repeats: its new dates leave nothing to repeat"
+				}
+			}
 
-			return app.OK(todo,
+			respOpts := []output.ResponseOption{
 				output.WithEntity("todo"),
 				output.WithSummary(fmt.Sprintf("Updated todo #%s", todoIDStr)),
 				output.WithBreadcrumbs(
@@ -1738,7 +1792,11 @@ Set or clear the people notified when the todo is completed:
 						Description: "Complete todo",
 					},
 				),
-			)
+			}
+			if notice := joinShowNotices(mentionNotice, repeatNotice); notice != "" {
+				respOpts = append(respOpts, output.WithDiagnostic(notice))
+			}
+			return app.OK(todo, respOpts...)
 		},
 	}
 
@@ -1748,6 +1806,9 @@ Set or clear the people notified when the todo is completed:
 	cmd.Flags().StringVar(&assignee, "to", "", "Assignees (alias for --assignee)")
 	cmd.Flags().StringVarP(&due, "due", "d", "", "Due date (natural language or YYYY-MM-DD)")
 	cmd.Flags().StringVar(&startsOn, "starts-on", "", "Start date (natural language or YYYY-MM-DD)")
+	cmd.Flags().StringVar(&repeat, "repeat", "", repeatFlagUsage)
+	cmd.Flags().StringVar(&repeatUntil, "repeat-until", "", "Last date it can repeat on (natural language or YYYY-MM-DD)")
+	cmd.Flags().BoolVar(&noRepeat, "no-repeat", false, "Stop repeating")
 	cmd.Flags().BoolVar(&notify, "notify", false, "Notify the people newly assigned with --assignee")
 	cmd.Flags().BoolVar(&noDue, "no-due", false, "Clear the due date")
 	cmd.Flags().BoolVar(&noStartsOn, "no-starts-on", false, "Clear the start date")
@@ -1767,6 +1828,83 @@ Set or clear the people notified when the todo is completed:
 	return cmd
 }
 
+// todoRepetition is how a todo repeats from start: as repeat says, or as it
+// already does when that is empty, until repeatUntil or the end it has.
+func todoRepetition(repeat, repeatUntil, start string, current *basecamp.RecurrenceSchedule) (*basecamp.TodoRepetitionScheduleAttributes, error) {
+	startDate, err := time.Parse(time.DateOnly, start)
+	if err != nil {
+		return nil, output.ErrUsage(fmt.Sprintf("Invalid date to repeat from: %q", start))
+	}
+
+	var repetition basecamp.TodoRepetitionScheduleAttributes
+	switch {
+	case strings.TrimSpace(repeat) != "":
+		rule, err := parseRepeat(repeat)
+		if err != nil {
+			return nil, err
+		}
+		if repetition.Schedule, err = rule.startingOn(startDate); err != nil {
+			return nil, err
+		}
+	case current != nil:
+		repetition.Schedule = patternOf(current)
+	default:
+		return nil, output.ErrUsageHint("This todo doesn't repeat, so it has no end to set", `Add --repeat "<how often>", such as --repeat "every week"`)
+	}
+
+	if current != nil {
+		repetition.RepeatsUntil = current.EndDate
+	}
+	if strings.TrimSpace(repeatUntil) != "" {
+		if repetition.RepeatsUntil, err = parseRepeatUntil(repeatUntil); err != nil {
+			return nil, err
+		}
+	}
+	if repetition.RepeatsUntil != "" {
+		until, err := time.Parse(time.DateOnly, repetition.RepeatsUntil)
+		if err != nil {
+			return nil, output.ErrUsage(fmt.Sprintf("Invalid --repeat-until date: %q", repetition.RepeatsUntil))
+		}
+		if err := checkRepeatUntil(repetition.Schedule, startDate, until); err != nil {
+			return nil, err
+		}
+	}
+	return &repetition, nil
+}
+
+// patternOf is a todo's schedule as Basecamp reports it, as it is written back to keep it.
+// The days are sent only where Basecamp doesn't take them from the date.
+func patternOf(schedule *basecamp.RecurrenceSchedule) basecamp.TodoRepetitionPattern {
+	pattern := basecamp.TodoRepetitionPattern{
+		Frequency:     schedule.Frequency,
+		WeekInstance:  schedule.WeekInstance,
+		WeekInterval:  schedule.WeekInterval,
+		MonthInterval: schedule.MonthInterval,
+	}
+	if schedule.Frequency == basecamp.RecurrenceFrequencyEveryDay ||
+		(schedule.Frequency == basecamp.RecurrenceFrequencyCustomMonth && schedule.WeekInstance == nil) {
+		pattern.Days = schedule.Days
+	}
+	return pattern
+}
+
+func parseRepeatUntil(input string) (string, error) {
+	parsed := dateparse.Parse(input)
+	if _, err := time.Parse(time.DateOnly, parsed); err != nil {
+		return "", output.ErrUsage(fmt.Sprintf("Invalid --repeat-until date: %q", input))
+	}
+	return parsed, nil
+}
+
+// errRepeatNotSaved reports a todo that Basecamp saved without the schedule it
+// was sent, which it does for one it can't repeat on. The todo exists by then,
+// so the hint fixes it rather than inviting a second create.
+func errRepeatNotSaved(id int64) error {
+	return output.ErrUsageHint(
+		fmt.Sprintf("Todo #%d was saved, but Basecamp did not make it repeat", id),
+		fmt.Sprintf("Set it with basecamp todos update %d --repeat <how-often>", id))
+}
+
 // resolveCompletionSubscriberIDs resolves --notify-on-completion values
 // (comma-separated names or IDs) with completion-subscriber wording in errors.
 func resolveCompletionSubscriberIDs(ctx context.Context, app *appctx.App, input string) ([]int64, error) {
@@ -1783,7 +1921,7 @@ You can pass todo IDs, Basecamp URLs, or comma-separated IDs:
   basecamp todos complete 789
   basecamp todos complete 789 012 345
   basecamp todos complete 789,012,345
-  basecamp todos complete https://3.basecamp.com/123/buckets/456/todos/789`,
+  basecamp todos complete https://3.basecamp.com/0000123/buckets/456/todos/789`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>...")
@@ -1899,7 +2037,7 @@ You can pass todo IDs, Basecamp URLs, or comma-separated IDs:
   basecamp todos uncomplete 789
   basecamp todos uncomplete 789 012 345
   basecamp todos uncomplete 789,012,345
-  basecamp todos uncomplete https://3.basecamp.com/123/buckets/456/todos/789`,
+  basecamp todos uncomplete https://3.basecamp.com/0000123/buckets/456/todos/789`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>...")
@@ -2098,7 +2236,7 @@ Examples:
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "list",
-						Cmd:         fmt.Sprintf("basecamp todos --in %s", project),
+						Cmd:         fmt.Sprintf("basecamp todos list --in %s", project),
 						Description: "List todos",
 					},
 				),
@@ -2320,7 +2458,7 @@ Move to another project with --to-project and --to-list. Each to-do gets a
 new ID there; the command waits for Basecamp and prints the moved to-dos:
   basecamp todos move 789 --to-project "Marketing" --to-list "Launch"
   basecamp todos move 789 790 791 --to-project "Marketing" --to-list "Launch"
-  basecamp todos move 789 --to-list https://3.basecamp.com/123/buckets/456/todolists/321
+  basecamp todos move 789 --to-list https://3.basecamp.com/0000123/buckets/456/todolists/321
 
 Reorder within its list, or move to another list in the same project and keep
 its ID, with --to (1 = top) and --list:
@@ -2392,7 +2530,7 @@ its ID, with --to (1 = top) and --list:
 				// todo, project, or collection URL that would silently extract
 				// the wrong ID.
 				if parsed := urlarg.Parse(list); parsed != nil {
-					if parsed.RecordingID == "" || parsed.Type != "todolists" || parsed.IsCollection {
+					if parsed.RecordingID == "" || parsed.Type != "todolists" {
 						return output.ErrUsage("Expected a todolist URL (.../todolists/<id>), " +
 							"or pass a todolist ID or name.")
 					}
@@ -2498,7 +2636,7 @@ With no destination, each copy goes into the list its to-do is in:
   basecamp todos copy 789
   basecamp todos copy 789 --to-project "Marketing" --to-list "Launch"
   basecamp todos copy 789 790 791 --to-list 1069479999 --include-comments
-  basecamp todos copy 789 --to-list https://3.basecamp.com/123/buckets/456/todolists/321
+  basecamp todos copy 789 --to-list https://3.basecamp.com/0000123/buckets/456/todolists/321
 
 Basecamp makes each copy in the background; the command waits for it and
 shows the new to-dos.`,
@@ -2659,7 +2797,7 @@ func todoFiling(app *appctx.App, kind basecamp.FilingType, todo *basecamp.Todo, 
 		includeComments: includeComments,
 		destination:     fmt.Sprintf("to-do list %d (%s)", list.ID, list.Name),
 		showCmd:         "basecamp todos show",
-		lookFor:         copyLookFor(filingSource{id: todo.ID, typ: "Todo", status: todo.Status, title: todo.Title}, filingTarget{id: list.ID, title: list.Name, appURL: list.AppURL, projectID: todolistProjectID(list)}),
+		lookFor:         copyLookFor(filingSource{id: todo.ID, typ: "Todo", status: string(todo.Status), title: todo.Title}, filingTarget{id: list.ID, title: list.Name, appURL: list.AppURL, projectID: todolistProjectID(list)}),
 		read: func(ctx context.Context, id int64) (filedRecording, error) {
 			filed, err := app.Account().Todos().Get(ctx, id)
 			if err != nil {

@@ -417,8 +417,8 @@ func TestThreadFetchesParentViaTypeEndpointNotURL(t *testing.T) {
 func TestThreadThreeTriggerFormsResolveSameComment(t *testing.T) {
 	forms := []string{
 		"456",
-		"https://3.basecamp.com/99999/buckets/1/todos/123#__recording_456",
-		"https://3.basecamp.com/99999/buckets/1/comments/456",
+		"https://3.basecamp.com/0099999/buckets/1/todos/123#__recording_456",
+		"https://3.basecamp.com/0099999/buckets/1/comments/456",
 	}
 	for _, form := range forms {
 		t.Run(form, func(t *testing.T) {
@@ -493,7 +493,7 @@ func TestThreadRejectsURLAccountMismatchNoAPICall(t *testing.T) {
 	transport := &showTrackingTransport{responderWithHeaders: fx.responder()}
 
 	// Configured account is 99999 (showTestApp); the URL names 88888.
-	url := "https://3.basecamp.com/88888/buckets/1/todos/123#__recording_456"
+	url := "https://3.basecamp.com/0088888/buckets/1/todos/123#__recording_456"
 	_, _, err := runThreadCmd(t, transport, output.FormatJSON, url)
 	require.Error(t, err)
 	var outErr *output.Error
@@ -869,7 +869,7 @@ func TestThreadParentNullBodyHardErrors(t *testing.T) {
 
 func TestThreadResolverRejectsBeforeAnyRequest(t *testing.T) {
 	cases := []struct{ name, arg string }{
-		{"plain recording URL", "https://3.basecamp.com/99999/buckets/1/todos/123"},
+		{"plain recording URL", "https://3.basecamp.com/0099999/buckets/1/todos/123"},
 		{"non-positive id", "0"},
 	}
 	for _, c := range cases {
@@ -949,7 +949,7 @@ func TestThreadAdoptsURLAccountWhenUnconfigured(t *testing.T) {
 	// not an interactively-selected one.
 	fx := defaultThreadFixture()
 	transport := &showTrackingTransport{responderWithHeaders: fx.responder()}
-	url := "https://3.basecamp.com/77777/buckets/1/comments/456"
+	url := "https://3.basecamp.com/0077777/buckets/1/comments/456"
 	stdout, err := runThreadCmdAccount(t, transport, "", url)
 	require.NoError(t, err)
 
@@ -957,8 +957,8 @@ func TestThreadAdoptsURLAccountWhenUnconfigured(t *testing.T) {
 	require.NotEmpty(t, reqs)
 	targetedURLAccount := false
 	for _, p := range reqs {
-		assert.Contains(t, p, "/77777/", "every request must target the URL's account")
-		if strings.Contains(p, "/77777/") {
+		assert.Contains(t, p, "/0077777/", "every request must target the URL's account")
+		if strings.Contains(p, "/0077777/") {
 			targetedURLAccount = true
 		}
 	}
@@ -970,14 +970,14 @@ func TestThreadAdoptsURLAccountWhenUnconfigured(t *testing.T) {
 	// The reply contract stays runnable in a fresh process: reply_target names
 	// the adopted account, and the reply breadcrumb spells out --account.
 	replyTarget := env.Data["reply_target"].(map[string]any)
-	assert.Equal(t, "77777", replyTarget["account_id"])
+	assert.Equal(t, "0077777", replyTarget["account_id"])
 	var replyCmd string
 	for _, b := range env.Breadcrumbs {
 		if b.Action == "reply" {
 			replyCmd = b.Cmd
 		}
 	}
-	assert.Contains(t, replyCmd, "--account 77777")
+	assert.Contains(t, replyCmd, "--account 0077777")
 }
 
 func TestThreadRejectsZeroFocusComment(t *testing.T) {

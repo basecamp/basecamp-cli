@@ -293,8 +293,10 @@ func New(opts Options) (*Intake, error) {
 	if opts.Logger == nil {
 		opts.Logger = slog.New(slog.DiscardHandler)
 	}
-	// The queue reports a callback that panicked, and a queue built by a
-	// caller who did not think about that would report it nowhere. It is
+	// The queue reports its backlog edges - the warning, the pause of the
+	// feed read, the resume and the recovery - and a callback that panicked,
+	// and a queue built by a caller who did not think about that would report
+	// them nowhere. It is
 	// adopted under the queue's own lock, because the queue may already be
 	// in use — admission takes from it — and a logger the caller did set is
 	// kept.
@@ -1046,8 +1048,8 @@ const blockedRetryBatch = 100
 // This is the whole of the blocked-record recovery schedule that
 // admission.NextBlockedRetry describes: without it that function computes a
 // time nothing acts on, and a read that failed during an outage, a throttle,
-// or an unreadable connect.json waits for somebody to notice and run
-// `basecamp connect redispatch <id>` on each one.
+// or an unreadable connect.json is never run again: no command re-runs a
+// blocked record.
 //
 // The scope is the run's --project buckets, passed down rather than assumed.
 // A connector restricted to project A that offered a blocked record from

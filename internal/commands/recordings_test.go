@@ -100,7 +100,7 @@ func TestRecordingsAssigneeWithProjectRedirects(t *testing.T) {
 	var e *output.Error
 	require.True(t, errors.As(err, &e), "expected *output.Error, got %T: %v", err, err)
 	assert.Contains(t, e.Message, "does not support --assignee")
-	assert.Contains(t, e.Hint, `basecamp todos --assignee "me" --in "myproject" --json`)
+	assert.Contains(t, e.Hint, `basecamp todos list --assignee "me" --in "myproject" --json`)
 }
 
 // TestRecordingsAssigneeNonMeRedirects tests that --assignee with a specific person preserves the name.
@@ -169,7 +169,7 @@ func TestRecordingsListAssigneeWithProjectRedirects(t *testing.T) {
 	var e *output.Error
 	require.True(t, errors.As(err, &e), "expected *output.Error, got %T: %v", err, err)
 	assert.Contains(t, e.Message, "does not support --assignee")
-	assert.Contains(t, e.Hint, `basecamp todos --assignee "me" --in "myproject" --json`)
+	assert.Contains(t, e.Hint, `basecamp todos list --assignee "me" --in "myproject" --json`)
 }
 
 // TestRecordingsWithoutAssigneeStillWorks tests that recordings works normally without --assignee.
@@ -215,7 +215,7 @@ func TestRecordingsListAssigneeFlagIsHidden(t *testing.T) {
 // comment, never the item it sits on and every other comment there; the parent's
 // own link given to recordings must still reach the parent.
 func TestRecordingsStatusCommentLinkTargetsTheComment(t *testing.T) {
-	const card = "https://app.basecamp.com/99999/buckets/123/card_tables/cards/456"
+	const card = "https://app.basecamp.com/0099999/buckets/123/card_tables/cards/456"
 
 	cases := []struct {
 		group, name, link, id string
@@ -246,7 +246,7 @@ func TestRecordingsStatusCommentLinkTargetsTheComment(t *testing.T) {
 // A typed noun names the item: cards trash on a comment link trashes the card,
 // the same recording cards show reads from that link, not the comment.
 func TestRecordableStatusCommentLinkActsOnTheItem(t *testing.T) {
-	const bucket = "https://app.basecamp.com/99999/buckets/123/"
+	const bucket = "https://app.basecamp.com/0099999/buckets/123/"
 
 	groups := []struct {
 		name string
@@ -298,7 +298,7 @@ func TestRecordingsStatusProjectURLIsRefused(t *testing.T) {
 		t.Run(g.name, func(t *testing.T) {
 			app, transport := setupRecordingTestApp(t)
 
-			err := executeRecordingCommand(g.cmd(), app, "trash", "https://app.basecamp.com/99999/projects/123")
+			err := executeRecordingCommand(g.cmd(), app, "trash", "https://app.basecamp.com/0099999/projects/123")
 
 			require.Error(t, err)
 			var e *output.Error

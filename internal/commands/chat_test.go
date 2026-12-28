@@ -102,6 +102,8 @@ func (t *mockChatDeleteTransport) RoundTrip(req *http.Request) (*http.Response, 
 			body = `[{"id": 123, "name": "Test Project"}]`
 		} else if strings.Contains(req.URL.Path, "/projects/") {
 			body = `{"id": 123, "dock": [{"name": "chat", "id": 789, "enabled": true}]}`
+		} else if strings.HasSuffix(req.URL.Path, "/recordings/111.json") {
+			body = `{"id": 111, "type": "Chat::Lines::Text", "parent": {"id": 789, "type": "Chat::Transcript"}, "bucket": {"id": 123, "type": "Project"}}`
 		} else {
 			body = `{}`
 		}
@@ -343,13 +345,13 @@ func (t *mockMultiChatTransport) RoundTrip(req *http.Request) (*http.Response, e
 			`{"name": "chat", "id": 1001, "title": "General", "enabled": true},` +
 			`{"name": "chat", "id": 1002, "title": "Engineering", "enabled": true}` +
 			`]}`
-	case strings.HasSuffix(req.URL.Path, "/chats/1001"):
+	case strings.HasSuffix(req.URL.Path, "/chats/1001.json"):
 		body = `{"id": 1001, "title": "General", "type": "Chat::Transcript", "status": "active",` +
 			`"visible_to_clients": false, "inherits_status": true,` +
 			`"url": "https://example.com", "app_url": "https://example.com",` +
 			`"created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z",` +
 			`"bucket": {"id": 123, "name": "Test"}, "creator": {"id": 1, "name": "Test"}}`
-	case strings.HasSuffix(req.URL.Path, "/chats/1002"):
+	case strings.HasSuffix(req.URL.Path, "/chats/1002.json"):
 		body = `{"id": 1002, "title": "Engineering", "type": "Chat::Transcript", "status": "active",` +
 			`"visible_to_clients": false, "inherits_status": true,` +
 			`"url": "https://example.com", "app_url": "https://example.com",` +
@@ -568,7 +570,7 @@ func (t *mockSingleChatTransport) RoundTrip(req *http.Request) (*http.Response, 
 		body = `[{"id": 123, "name": "Test Project"}]`
 	case strings.Contains(req.URL.Path, "/projects/123"):
 		body = `{"id": 123, "dock": [{"name": "chat", "id": 501, "title": "Team Chat", "enabled": true}]}`
-	case strings.HasSuffix(req.URL.Path, "/chats/501"):
+	case strings.HasSuffix(req.URL.Path, "/chats/501.json"):
 		body = `{"id": 501, "title": "Team Chat", "type": "Chat::Transcript", "status": "active",` +
 			`"visible_to_clients": false, "inherits_status": true,` +
 			`"url": "https://example.com", "app_url": "https://example.com",` +
@@ -919,6 +921,23 @@ func TestChatPostMentionPromotesToHTML(t *testing.T) {
 		"content should contain bc-attachment mention tag")
 }
 
+// TestChatPostMentionTakesAFullNameWithASpace verifies that "@Jane Smith" is one
+// mention, with no last name left behind as text.
+func TestChatPostMentionTakesAFullNameWithASpace(t *testing.T) {
+	t.Setenv("BASECAMP_NO_KEYRING", "1")
+
+	transport := &mockChatMentionTransport{}
+	app, _ := newTestAppWithTransport(t, transport)
+
+	require.NoError(t, executeChatCommand(NewChatCmd(), app, "post", "Hey @Jane Smith, just testing"))
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(transport.capturedBody, &body))
+	content, _ := body["content"].(string)
+	assert.Contains(t, content, ">@Jane Smith</bc-attachment>, just testing")
+	assert.Equal(t, 1, strings.Count(content, "Smith"))
+}
+
 // TestChatPostPlainTextOptOut verifies that --content-type text/plain
 // bypasses mention resolution and sends content as-is.
 func TestChatPostPlainTextOptOut(t *testing.T) {
@@ -1101,10 +1120,28 @@ func TestChatPostAgentModeWarningOnStderr(t *testing.T) {
 	assert.Contains(t, stderr.String(), "notice: Unresolved mentions left as text: @Bobby")
 }
 
+// TestChatPostUnknownHyphenatedNameIsReported verifies that an @mention with a
+// hyphen is named whole in the notice, and never mentions whoever has the part
+// before the hyphen.
+func TestChatPostUnknownHyphenatedNameIsReported(t *testing.T) {
+	t.Setenv("BASECAMP_NO_KEYRING", "1")
+
+	transport := &mockChatMultiMentionTransport{}
+	app, out := newTestAppWithTransport(t, transport)
+
+	require.NoError(t, executeChatCommand(NewChatCmd(), app, "post", "Hey @Jane-Roe, check this"))
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(transport.capturedBody, &body))
+	assert.Contains(t, body["content"], "Hey @Jane-Roe, check this")
+	assert.NotContains(t, body["content"], "bc-attachment")
+	assert.Contains(t, out.String(), "Unresolved mentions left as text: @Jane-Roe")
+}
+
 // TestChatDeleteReturnsDeletedPayload verifies that delete returns {"deleted": true, "id": "..."}.
-// mockChatUpdateTransport handles resolver GETs, the PUT update, and the
-// follow-up GET that UpdateLine performs to re-fetch the line. It also serves
-// pingable people for mention-resolution tests.
+// mockChatUpdateTransport handles resolver GETs, a line read (chat line and
+// delete use it), and the PUT update, which answers with the line. It also
+// serves pingable people for mention-resolution tests.
 type mockChatUpdateTransport struct {
 	capturedMethod string
 	capturedPath   string
@@ -1139,7 +1176,7 @@ func (t *mockChatUpdateTransport) RoundTrip(req *http.Request) (*http.Response, 
 			t.capturedBody, _ = io.ReadAll(req.Body)
 			req.Body.Close()
 		}
-		return &http.Response{StatusCode: 204, Body: io.NopCloser(strings.NewReader("")), Header: header}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id": 111, "content": "Edited!", "type": "Chat::Lines::Text", "creator": {"id": 1, "name": "Tester"}}`)), Header: header}, nil
 	}
 
 	return nil, errors.New("unexpected request")
@@ -1302,7 +1339,7 @@ func TestChatUpdateExtractsChatIDFromURL(t *testing.T) {
 	cmd := NewChatCmd()
 	err := executeChatCommand(cmd, app,
 		"update",
-		"https://3.basecamp.com/99999/buckets/123/chats/456@111",
+		"https://3.basecamp.com/0099999/buckets/123/chats/456@111",
 		"Edited via URL")
 	require.NoError(t, err)
 
@@ -1324,7 +1361,7 @@ func TestChatUpdateRejectsAccountMismatch(t *testing.T) {
 	cmd := NewChatCmd()
 	err := executeChatCommand(cmd, app,
 		"update",
-		"https://3.basecamp.com/88888/buckets/123/chats/456@111",
+		"https://3.basecamp.com/0088888/buckets/123/chats/456@111",
 		"Edited via URL")
 	require.Error(t, err)
 
@@ -1335,9 +1372,7 @@ func TestChatUpdateRejectsAccountMismatch(t *testing.T) {
 }
 
 // TestChatUpdateRejectsCollectionURL verifies a room's line-collection URL
-// (/chats/{c}/lines, no line ID) is refused rather than misread as line {c} —
-// it parses as Type "lines" with IsCollection set and the campfire ID in
-// RecordingID.
+// (/chats/{c}/lines, no line ID) is refused rather than misread as line {c}.
 func TestChatUpdateRejectsCollectionURL(t *testing.T) {
 	t.Setenv("BASECAMP_NO_KEYRING", "1")
 
@@ -1347,7 +1382,7 @@ func TestChatUpdateRejectsCollectionURL(t *testing.T) {
 	cmd := NewChatCmd()
 	err := executeChatCommand(cmd, app,
 		"update",
-		"https://3.basecamp.com/99999/buckets/123/chats/789/lines",
+		"https://3.basecamp.com/0099999/buckets/123/chats/789/lines",
 		"Edited via URL")
 	require.Error(t, err)
 
@@ -1429,7 +1464,7 @@ func (t *mockChatUpdateProjectFailTransport) RoundTrip(req *http.Request) (*http
 			return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader(`{"error":"boom"}`)), Header: header}, nil
 		}
 		if strings.Contains(req.URL.Path, "/lines/") {
-			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id": 111, "content": "Edited!", "type": "Chat::Lines::Text", "creator": {"id": 1, "name": "Tester"}}`)), Header: header}, nil
+			return nil, errors.New("unexpected read of the line: the update answers with it")
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`)), Header: header}, nil
 	}
@@ -1440,7 +1475,7 @@ func (t *mockChatUpdateProjectFailTransport) RoundTrip(req *http.Request) (*http
 			io.ReadAll(req.Body)
 			req.Body.Close()
 		}
-		return &http.Response{StatusCode: 204, Body: io.NopCloser(strings.NewReader("")), Header: header}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id": 111, "content": "Edited!", "type": "Chat::Lines::Text", "creator": {"id": 1, "name": "Tester"}}`)), Header: header}, nil
 	}
 	return nil, errors.New("unexpected request")
 }
@@ -1562,6 +1597,110 @@ func TestChatDeleteForceSkipsPrompt(t *testing.T) {
 	assert.Contains(t, transport.capturedPath, "/lines/")
 }
 
+// TestChatDeleteFindsTheChatFromTheLineID verifies that a line ID is enough on
+// its own: with no project named, the line's chat comes from its recording, and
+// a configured default project neither redirects nor blocks the delete.
+func TestChatDeleteFindsTheChatFromTheLineID(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		defaultProject string
+		bucketType     string
+	}{
+		{"no default project", "", "Project"},
+		{"default project elsewhere", "123", "Project"},
+		{"line in a Ping", "", "Circle"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, transport := setupRecordingTestApp(t,
+				stubRoute{method: http.MethodGet, path: "/99999/recordings/111.json", status: http.StatusOK,
+					body: `{"id":111,"type":"Chat::Lines::RichText","parent":{"id":222,"type":"Chat::Transcript"},"bucket":{"id":333,"type":"` + tc.bucketType + `"}}`},
+				stubRoute{method: http.MethodDelete, path: "/99999/chats/222/lines/111.json", status: http.StatusNoContent},
+			)
+			app.Config.ProjectID = tc.defaultProject
+			app.Flags.Hints = true
+			buf := &bytes.Buffer{}
+			app.Output = output.New(output.Options{Format: output.FormatJSON, Writer: buf})
+
+			require.NoError(t, executeChatCommand(NewChatCmd(), app, "delete", "111", "--force"))
+
+			calls := transport.recorded()
+			require.Len(t, calls, 2)
+			assert.Equal(t, http.MethodDelete, calls[1].Method)
+			assert.Contains(t, buf.String(), "basecamp chat messages --room 222 --in 333")
+		})
+	}
+}
+
+// TestChatDeleteWithRoomNeedsNoProject verifies that --room, which with the line
+// ID is all the delete takes, is used as given, without a lookup. The follow-up
+// needs a project, so it is left out unless a default will supply one.
+func TestChatDeleteWithRoomNeedsNoProject(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		defaultProject string
+		wantFollowUp   bool
+	}{
+		{"no default project", "", false},
+		{"default project", "123", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, transport := setupRecordingTestApp(t,
+				stubRoute{method: http.MethodDelete, path: "/99999/chats/222/lines/111.json", status: http.StatusNoContent},
+			)
+			app.Config.ProjectID = tc.defaultProject
+			app.Flags.Hints = true
+			buf := &bytes.Buffer{}
+			app.Output = output.New(output.Options{Format: output.FormatJSON, Writer: buf})
+
+			require.NoError(t, executeChatCommand(NewChatCmd(), app, "delete", "111", "--room", "222", "--force"))
+
+			assert.Len(t, transport.recorded(), 1)
+			assert.Equal(t, tc.wantFollowUp, strings.Contains(buf.String(), `"basecamp chat messages --room 222"`))
+		})
+	}
+}
+
+// TestChatDeleteKeepsToANamedProject verifies that --in still means that
+// project's chat, rather than wherever the line turns out to be.
+func TestChatDeleteKeepsToANamedProject(t *testing.T) {
+	transport := &mockTwoRoomChatTransport{}
+	t.Setenv("BASECAMP_NO_KEYRING", "1")
+	app, _ := newChatDeleteTestApp(transport)
+
+	err := executeChatCommand(NewChatCmd(), app, "delete", "111", "--in", "123", "--force")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Multiple chat rooms found")
+	assert.Empty(t, transport.linePaths)
+}
+
+// TestChatDeleteRefusesAnIDItCannotPlace verifies that nothing is deleted when
+// the ID is not a chat line's, is not found, or comes back without its chat.
+func TestChatDeleteRefusesAnIDItCannotPlace(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		code   string
+	}{
+		{"a to-do", http.StatusOK, `{"id":111,"type":"Todo","parent":{"id":222,"type":"Todolist"},"bucket":{"id":333,"type":"Project"}}`, output.CodeUsage},
+		{"a line without its chat", http.StatusOK, `{"id":111,"type":"Chat::Lines::Text","bucket":{"id":333,"type":"Project"}}`, output.CodeUsage},
+		{"not found", http.StatusNotFound, `{}`, output.CodeNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, transport := setupRecordingTestApp(t,
+				stubRoute{method: http.MethodGet, path: "/99999/recordings/111.json", status: tc.status, body: tc.body},
+			)
+
+			err := executeChatCommand(NewChatCmd(), app, "delete", "111", "--force")
+			require.Error(t, err)
+			assert.Equal(t, tc.code, output.AsError(err).Code)
+			for _, call := range transport.recorded() {
+				assert.Equal(t, http.MethodGet, call.Method)
+			}
+		})
+	}
+}
+
 // mockTwoRoomChatTransport serves a project with two chat rooms, so the
 // project has no default room, and records the line requests it is sent.
 type mockTwoRoomChatTransport struct {
@@ -1606,28 +1745,28 @@ func TestChatLineURLTargetsItsRoom(t *testing.T) {
 	}{
 		{
 			name: "line with a slash URL",
-			args: []string{"line", "https://3.basecamp.com/99999/buckets/123/chats/789/lines/111"},
-			want: "GET /99999/chats/789/lines/111",
+			args: []string{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines/111"},
+			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "line with an @ URL",
-			args: []string{"line", "https://3.basecamp.com/99999/buckets/123/chats/789@111"},
-			want: "GET /99999/chats/789/lines/111",
+			args: []string{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789@111"},
+			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "line URL wins over --room",
-			args: []string{"line", "https://3.basecamp.com/99999/buckets/123/chats/789/lines/111", "--room", "456"},
-			want: "GET /99999/chats/789/lines/111",
+			args: []string{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines/111", "--room", "456"},
+			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "line with a URL from app.basecamp.com",
-			args: []string{"line", "https://app.basecamp.com/99999/buckets/123/chats/789/lines/111"},
-			want: "GET /99999/chats/789/lines/111",
+			args: []string{"line", "https://app.basecamp.com/0099999/buckets/123/chats/789/lines/111"},
+			want: "GET /99999/chats/789/lines/111.json",
 		},
 		{
 			name: "delete with a URL",
-			args: []string{"delete", "https://3.basecamp.com/99999/buckets/123/chats/789/lines/111", "--force"},
-			want: "DELETE /99999/chats/789/lines/111",
+			args: []string{"delete", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines/111", "--force"},
+			want: "DELETE /99999/chats/789/lines/111.json",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1648,8 +1787,8 @@ func TestChatLineURLTargetsItsRoom(t *testing.T) {
 // any request rather than read as line {c} (Copilot on #807).
 func TestChatLineRefusesARoomsLinesURL(t *testing.T) {
 	for _, args := range [][]string{
-		{"line", "https://3.basecamp.com/99999/buckets/123/chats/789/lines"},
-		{"delete", "https://3.basecamp.com/99999/buckets/123/chats/789/lines", "--force"},
+		{"line", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines"},
+		{"delete", "https://3.basecamp.com/0099999/buckets/123/chats/789/lines", "--force"},
 	} {
 		t.Run(args[0], func(t *testing.T) {
 			t.Setenv("BASECAMP_NO_KEYRING", "1")
@@ -1676,8 +1815,8 @@ func TestChatLineHoldsAURLToChatUpdatesChecks(t *testing.T) {
 	}{
 		{"line from an untrusted host", []string{"line", "https://evil.example.com/99999/buckets/123/chats/789/lines/111"}, "untrusted host"},
 		{"delete from an untrusted host", []string{"delete", "https://evil.example.com/99999/buckets/123/chats/789/lines/111", "--force"}, "untrusted host"},
-		{"line from another account", []string{"line", "https://3.basecamp.com/88888/buckets/123/chats/789/lines/111"}, "does not match the configured account 99999"},
-		{"delete from another account", []string{"delete", "https://3.basecamp.com/88888/buckets/123/chats/789/lines/111", "--force"}, "does not match the configured account 99999"},
+		{"line from another account", []string{"line", "https://3.basecamp.com/0088888/buckets/123/chats/789/lines/111"}, "does not match the configured account 99999"},
+		{"delete from another account", []string{"delete", "https://3.basecamp.com/0088888/buckets/123/chats/789/lines/111", "--force"}, "does not match the configured account 99999"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("BASECAMP_NO_KEYRING", "1")
@@ -1827,6 +1966,29 @@ func TestChatLinesDisplayData_ReplacesContent(t *testing.T) {
 	require.True(t, ok, "expected []map[string]any, got %T", result)
 	require.Len(t, items, 1)
 	assert.Contains(t, items[0]["content"], "📎 file.pdf (5.0kb)")
+}
+
+func TestChatDownloadBreadcrumbs(t *testing.T) {
+	upload := func(id int64) basecamp.CampfireLine {
+		return basecamp.CampfireLine{ID: id, Type: "Chat::Lines::Upload", Attachments: []basecamp.CampfireLineAttachment{
+			{Filename: "a.png", DownloadURL: "https://3.basecampapi.com/1/blobs/a/download/a.png"},
+		}}
+	}
+	text := basecamp.CampfireLine{ID: 1, Type: "Chat::Lines::Text", Content: "hi"}
+	richText := basecamp.CampfireLine{ID: 4, Type: "Chat::Lines::RichText",
+		Content: `<div><bc-attachment filename="b.pdf" href="https://3.basecampapi.com/1/blobs/b/download/b.pdf"></bc-attachment></div>`}
+
+	assert.Empty(t, chatDownloadBreadcrumbs(text))
+
+	for _, line := range []basecamp.CampfireLine{upload(2), richText} {
+		one := chatDownloadBreadcrumbs(text, line)
+		require.Len(t, one, 1)
+		assert.Equal(t, fmt.Sprintf("basecamp attachments download %d", line.ID), one[0].Cmd)
+	}
+
+	several := chatDownloadBreadcrumbs(upload(2), text, upload(3))
+	require.Len(t, several, 1)
+	assert.Equal(t, "basecamp attachments download <id>", several[0].Cmd)
 }
 
 // =============================================================================
@@ -2369,6 +2531,7 @@ func TestDeleteConfirmableFollowsTheAudienceNotTheDevice(t *testing.T) {
 // text a literal one ("<p> pairs with </p>") would lose them. With a content
 // type, or as prose that only names a tag, it posts exactly as written.
 func TestChatPostRefusesHTMLWithoutAContentType(t *testing.T) {
+	const mentionTagInProse = `Hey <bc-attachment sgid="sgid-jane" content-type="application/vnd.basecamp.mention"></bc-attachment>, build is green`
 	tests := []struct {
 		name            string
 		args            []string
@@ -2379,6 +2542,21 @@ func TestChatPostRefusesHTMLWithoutAContentType(t *testing.T) {
 		{name: "HTML from end to end", args: []string{"<p>Build is green</p><ul><li>#913</li></ul>"}, refused: true},
 		{name: "HTML through --content", args: []string{"--content", "<p>Build is green</p>"}, refused: true},
 		{name: "tags meant literally", args: []string{"<p> pairs with </p>"}, refused: true},
+		{name: "a mention tag inside prose", args: []string{mentionTagInProse}, refused: true},
+		{name: "a mention tag through --content", args: []string{"--content", mentionTagInProse}, refused: true},
+		{
+			name:            "a mention tag sent as rich text",
+			args:            []string{mentionTagInProse, "--content-type", "text/html"},
+			wantContentType: "text/html",
+			wantContent:     mentionTagInProse,
+		},
+		{
+			name:            "a mention tag sent as typed",
+			args:            []string{mentionTagInProse, "--content-type", "text/plain"},
+			wantContentType: "text/plain",
+			wantContent:     mentionTagInProse,
+		},
+		{name: "a mention tag in a code span", args: []string{"write `<bc-attachment sgid=\"x\">` yourself"}, wantContent: "write `<bc-attachment sgid=\"x\">` yourself"},
 		{
 			name:            "HTML sent as rich text",
 			args:            []string{"<p>Build is green</p><ul><li>#913</li></ul>", "--content-type", "text/html"},
@@ -2478,7 +2656,7 @@ func TestChatLineKeepsTheCreatorsClientFlag(t *testing.T) {
 			t.Setenv("BASECAMP_NO_KEYRING", "1")
 
 			app, buf := newChatDeleteTestApp(&mockChatCreatorTransport{creatorJSON: tc.creator})
-			err := executeChatCommand(NewChatCmd(), app, "line", "https://3.basecamp.com/99999/buckets/123/chats/456/lines/111")
+			err := executeChatCommand(NewChatCmd(), app, "line", "https://3.basecamp.com/0099999/buckets/123/chats/456/lines/111")
 			require.NoError(t, err)
 
 			var out struct {
@@ -2497,6 +2675,198 @@ func TestChatLineKeepsTheCreatorsClientFlag(t *testing.T) {
 				return
 			}
 			assert.Equal(t, tc.want, string(got))
+		})
+	}
+}
+
+const chatReplyPost = "POST /99999/chats/700/lines.json"
+
+const chatReplyJSON = `{"id":112,"content":"On it","created_at":"2026-10-19T15:15:25.688Z","original_id":111,` +
+	`"original":{"id":111,"title":"Ship it?","creator":{"id":1001,"name":"Jason Fried"}}}`
+
+// A line ID is enough to reply: the chat is looked up from it, and --in only
+// has to agree with where the line is.
+func TestChatReplyFindsTheChatFromTheLineID(t *testing.T) {
+	for _, args := range [][]string{
+		{"reply", "111", "On it"},
+		{"reply", "111", "--content", "On it"},
+		{"reply", "111", "On it", "--in", "333"},
+		{"reply", "111", "On it", "--room", "700"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			f := newPingsFakeWithPeople()
+			f.on("GET", "/99999/projects.json", 200, `[{"id":333,"name":"Launch"}]`)
+			f.on("GET", "/99999/recordings/111.json", 200, `{"id":111,"type":"Chat::Lines::Text","parent":{"id":700},"bucket":{"id":333,"type":"Project"}}`)
+			f.on("POST", "/99999/chats/700/lines.json", 201, chatReplyJSON)
+
+			env, err := runPings(t, f, NewChatCmd, args...)
+			require.NoError(t, err)
+
+			require.True(t, f.asked(chatReplyPost), f.requests)
+			assert.Equal(t, map[string]any{"content": "On it", "original_id": float64(111)}, f.body(chatReplyPost))
+			assert.Equal(t, "Posted reply #112 to #111", env.Summary)
+			assert.Contains(t, env.crumbs(), "basecamp chat messages --room 700 --in 333")
+			assert.EqualValues(t, 111, dataMap(t, env)["original_id"])
+		})
+	}
+}
+
+// A chat line URL names the chat, so nothing is looked up, and it wins over
+// --in and --room as it does for the other line commands.
+func TestChatReplyUsesTheURLsChat(t *testing.T) {
+	f := newPingsFakeWithPeople()
+	f.on("POST", "/99999/chats/700/lines.json", 201, chatReplyJSON)
+
+	_, err := runPings(t, f, NewChatCmd, "reply", "https://3.basecamp.com/0099999/buckets/333/chats/700@111", "On it", "--room", "456", "--in", "444")
+	require.NoError(t, err)
+
+	assert.EqualValues(t, 111, f.body(chatReplyPost)["original_id"])
+	assert.False(t, f.askedAbout("/recordings/"), f.requests)
+}
+
+// In a Ping, by line ID or URL, only the Ping's people can be mentioned and the
+// follow-ups are the Ping's.
+func TestChatReplyInAPing(t *testing.T) {
+	for _, args := range [][]string{
+		{"111"},
+		{"111", "--room", "700"},
+		{"https://app.basecamp.com/0099999/circles/500@111"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			f := newPingsFakeWithPeople()
+			f.on("GET", "/99999/recordings/111.json", 200, `{"id":111,"type":"Chat::Lines::Text","parent":{"id":700},"bucket":{"id":500,"type":"Circle"}}`)
+			f.on("GET", "/99999/circles/500.json", 200, pingJSON(500, 700, "Jason Fried", false, pingPersonJSON(1001, "Jason Fried", "jason@example.com")))
+			f.on("POST", "/99999/chats/700/lines.json", 201, chatReplyJSON)
+
+			env, err := runPings(t, f, NewChatCmd, append([]string{"reply", "--content", "thanks @Jason and @Jane.Smith"}, args...)...)
+			require.NoError(t, err)
+
+			body := f.body(chatReplyPost)
+			assert.EqualValues(t, 111, body["original_id"])
+			assert.Equal(t, "text/html", body["content_type"])
+			assert.Contains(t, body["content"], "sgid-1001")
+			assert.Contains(t, env.Notice, "@Jane.Smith")
+			assert.Contains(t, env.Notice, "only people in this ping")
+			assert.Contains(t, env.crumbs(), "basecamp pings messages 500")
+		})
+	}
+}
+
+func TestChatReplyRefusesALineItCannotPlace(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{"not an ID", []string{"reply", "abc", "On it"}, "Invalid chat line ID"},
+		{"a to-do", []string{"reply", "222", "On it"}, "#222 is not a chat line"},
+		{"another project", []string{"reply", "111", "On it", "--in", "444"}, "Chat line #111 is not in project 444"},
+		{"another project, right room", []string{"reply", "111", "On it", "--in", "444", "--room", "700"}, "Chat line #111 is not in project 444"},
+		{"another room", []string{"reply", "111", "On it", "--room", "456"}, "Chat line #111 is not in chat room 456"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPingsFakeWithPeople()
+			f.on("GET", "/99999/projects.json", 200, `[{"id":444,"name":"Elsewhere"}]`)
+			f.on("GET", "/99999/recordings/111.json", 200, `{"id":111,"type":"Chat::Lines::Text","parent":{"id":700},"bucket":{"id":333,"type":"Project"}}`)
+			f.on("GET", "/99999/recordings/222.json", 200, `{"id":222,"type":"Todo","parent":{"id":700},"bucket":{"id":333,"type":"Project"}}`)
+
+			_, err := runPings(t, f, NewChatCmd, tc.args...)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.wantErr)
+			assert.False(t, f.askedAbout("POST"), f.requests)
+		})
+	}
+}
+
+// Basecamp refuses a reply to a line that isn't in the chat, or is gone, without
+// saying why.
+func TestChatReplyRefusalSaysWhatToCheck(t *testing.T) {
+	f := newPingsFakeWithPeople()
+	f.on("POST", "/99999/chats/456/lines.json", 422, `{}`)
+
+	_, err := runPings(t, f, NewChatCmd, "reply", "https://3.basecamp.com/0099999/buckets/333/chats/456@111", "On it")
+	require.Error(t, err)
+	assert.Contains(t, pingsErrorHint(t, err), "line #111 is in this chat")
+}
+
+func TestChatLineReplyTo(t *testing.T) {
+	jason := &basecamp.Person{Name: "Jason Fried"}
+	for _, tc := range []struct {
+		name string
+		line basecamp.CampfireLine
+		want string
+	}{
+		{"not a reply", basecamp.CampfireLine{ID: 1}, ""},
+		{"quotes the title", basecamp.CampfireLine{OriginalID: 111, Original: &basecamp.CampfireLineOriginal{ID: 111, Title: "Ship it?", Creator: jason}}, "#111 Jason Fried: Ship it?"},
+		{"prefers the excerpt", basecamp.CampfireLine{OriginalID: 111, Original: &basecamp.CampfireLineOriginal{ID: 111, Title: "Ship it?", Excerpt: "Ship\nit", Creator: jason}}, "#111 Jason Fried: Ship it"},
+		{"cuts a long excerpt", basecamp.CampfireLine{OriginalID: 111, Original: &basecamp.CampfireLineOriginal{ID: 111, Excerpt: strings.Repeat("é", 101)}}, "#111: " + strings.Repeat("é", 100) + "…"},
+		{"keeps a name on one line", basecamp.CampfireLine{OriginalID: 111, Original: &basecamp.CampfireLineOriginal{ID: 111, Title: "Hi", Creator: &basecamp.Person{Name: "Eve\n- **Id:** 5"}}}, "#111 Eve - **Id:** 5: Hi"},
+		{"quoted line deleted", basecamp.CampfireLine{OriginalID: 111}, "#111, since deleted"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, chatLineReplyTo(&tc.line))
+		})
+	}
+}
+
+// People reading a chat see which line a reply answers; JSON readers get the
+// API's own fields, with nothing added to content.
+func TestChatReadsShowTheLineAReplyAnswers(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"messages", []string{"messages", "--room", "700", "--in", "333"}, "On it (reply to #111 Jason Fried: Ship it?)"},
+		{"line", []string{"line", "112", "--room", "700", "--in", "333"}, "**Reply To:** #111 Jason Fried: Ship it?"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, format := range []output.Format{output.FormatMarkdown, output.FormatJSON} {
+				f := newPingsFakeWithPeople()
+				f.on("GET", "/99999/projects.json", 200, `[{"id":333,"name":"Launch"}]`)
+				f.on("GET", "/99999/chats/700/lines.json", 200, "["+chatReplyJSON+"]")
+				f.on("GET", "/99999/chats/700/lines/112.json", 200, chatReplyJSON)
+				f.on("GET", "/99999/recordings/112/comments.json", 200, `[]`)
+				app, _ := newTestAppWithTransport(t, f)
+				buf := &bytes.Buffer{}
+				app.Output = output.New(output.Options{Format: format, Writer: buf})
+
+				require.NoError(t, executeChatCommand(NewChatCmd(), app, tc.args...))
+				if format == output.FormatMarkdown {
+					assert.Contains(t, buf.String(), tc.want)
+				} else {
+					assert.Contains(t, buf.String(), `"content": "On it"`)
+					assert.Contains(t, buf.String(), `"original_id": 111`)
+					assert.NotContains(t, buf.String(), "reply_to")
+				}
+			}
+		})
+	}
+}
+
+// A quote is plain text, so tags in it are words, and they don't get the
+// reply's own text read as HTML either.
+func TestChatReadsKeepTagsInAQuote(t *testing.T) {
+	const line = `{"id":112,"content":"<p>On it</p>","created_at":"2026-10-19T15:15:25.688Z","original_id":111,` +
+		`"original":{"id":111,"title":"Use <span> here","creator":{"id":1001,"name":"Jason Fried"}}}`
+	for _, args := range [][]string{
+		{"messages", "--room", "700", "--in", "333"},
+		{"line", "112", "--room", "700", "--in", "333"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			for _, format := range []output.Format{output.FormatMarkdown, output.FormatStyled} {
+				f := newPingsFakeWithPeople()
+				f.on("GET", "/99999/projects.json", 200, `[{"id":333,"name":"Launch"}]`)
+				f.on("GET", "/99999/chats/700/lines.json", 200, "["+line+"]")
+				f.on("GET", "/99999/chats/700/lines/112.json", 200, line)
+				f.on("GET", "/99999/recordings/112/comments.json", 200, `[]`)
+				app, _ := newTestAppWithTransport(t, f)
+				buf := &bytes.Buffer{}
+				app.Output = output.New(output.Options{Format: format, Writer: buf})
+
+				require.NoError(t, executeChatCommand(NewChatCmd(), app, args...))
+				assert.Contains(t, buf.String(), "#111 Jason Fried: Use <span> here")
+			}
 		})
 	}
 }

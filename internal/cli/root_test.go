@@ -149,18 +149,24 @@ func TestResolvePreferences(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := &cobra.Command{}
+			// The flags belong to the root, and the command that runs is
+			// usually a leaf below it.
+			root := &cobra.Command{Use: "root"}
+			cmd := &cobra.Command{Use: "leaf"}
+			root.AddCommand(cmd)
 			var stats, noStats, hints, noHints bool
 			var verbose int
-			cmd.PersistentFlags().BoolVar(&stats, "stats", false, "")
-			cmd.PersistentFlags().BoolVar(&noStats, "no-stats", false, "")
-			cmd.PersistentFlags().BoolVar(&hints, "hints", false, "")
-			cmd.PersistentFlags().BoolVar(&noHints, "no-hints", false, "")
-			cmd.PersistentFlags().IntVar(&verbose, "verbose", 0, "")
+			root.PersistentFlags().BoolVar(&stats, "stats", false, "")
+			root.PersistentFlags().BoolVar(&noStats, "no-stats", false, "")
+			root.PersistentFlags().BoolVar(&hints, "hints", false, "")
+			root.PersistentFlags().BoolVar(&noHints, "no-hints", false, "")
+			root.PersistentFlags().IntVar(&verbose, "verbose", 0, "")
 
+			args := make([]string, 0, len(tt.setFlags))
 			for f, v := range tt.setFlags {
-				_ = cmd.PersistentFlags().Set(f, v)
+				args = append(args, "--"+f+"="+v)
 			}
+			require.NoError(t, cmd.ParseFlags(args))
 
 			flags := &tt.flags
 
@@ -171,6 +177,22 @@ func TestResolvePreferences(t *testing.T) {
 			assert.Equal(t, tt.wantVerbose, flags.Verbose, "Verbose")
 		})
 	}
+}
+
+// doctor has a --verbose of its own, which says nothing about the root's.
+func TestResolvePreferencesIgnoresASubcommandsFlagOfTheSameName(t *testing.T) {
+	flags := &appctx.GlobalFlags{}
+	root := &cobra.Command{Use: "root"}
+	root.PersistentFlags().CountVarP(&flags.Verbose, "verbose", "v", "")
+	cmd := &cobra.Command{Use: "leaf"}
+	cmd.Flags().Bool("verbose", false, "")
+	root.AddCommand(cmd)
+	require.NoError(t, cmd.ParseFlags([]string{"--verbose"}))
+
+	verbose := 2
+	resolvePreferences(cmd, &config.Config{Verbose: &verbose}, flags)
+
+	assert.Equal(t, 2, flags.Verbose)
 }
 
 // isolateRootTest sets env vars for hermetic root tests.

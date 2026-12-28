@@ -221,7 +221,6 @@ func staleIntake(t *testing.T, read time.Time, opts Options) (*Intake, *Ledger) 
 }
 
 func TestOnlyAPositionOlderThanTheCatchUpIsLeft(t *testing.T) {
-	ctx := context.Background()
 	for name, tc := range map[string]struct {
 		read    time.Time
 		replays bool
@@ -236,7 +235,7 @@ func TestOnlyAPositionOlderThanTheCatchUpIsLeft(t *testing.T) {
 			intake, _ := staleIntake(t, tc.read, Options{})
 			feed := history(5_000, 10*24*time.Hour, 17099838000, 11)
 			intake.opts.PollsFor = func() eventfeed.PollSource { return feed }
-			entry, err := intake.skipStale(ctx, 17099838000, tc.replays)
+			entry, err := intake.skipStale(context.Background(), 17099838000, tc.replays)
 			require.NoError(t, err)
 			if !tc.skips {
 				assert.Zero(t, entry)

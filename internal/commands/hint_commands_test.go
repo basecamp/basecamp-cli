@@ -94,6 +94,126 @@ func TestHintCommandsResolve(t *testing.T) {
 	}
 }
 
+// A group such as `basecamp todos` does nothing without a subcommand, so a
+// suggestion to run `basecamp todos --in 1` leads nowhere: it prints help, or
+// fails once a flag is given. TestHintCommandsResolve accepts it, because the
+// group itself exists.
+//
+// So a suggestion must reach a command that runs. That covers every
+// breadcrumb's Cmd, every group followed by a flag in any string, and every
+// example line in help text.
+func TestSuggestedCommandsNameASubcommand(t *testing.T) {
+	root := buildRootWithAllCommands()
+	fset := token.NewFileSet()
+	breadcrumbs := 0
+
+	for _, dir := range []string{".", "../cli"} {
+		files, _ := parsePackage(t, fset, dir)
+		for _, file := range files {
+			cmds := map[token.Pos]bool{}
+			ast.Inspect(file, func(n ast.Node) bool {
+				if kv, ok := n.(*ast.KeyValueExpr); ok {
+					if key, ok := kv.Key.(*ast.Ident); ok && key.Name == "Cmd" {
+						ast.Inspect(kv.Value, func(n ast.Node) bool {
+							if lit, ok := n.(*ast.BasicLit); ok {
+								cmds[lit.Pos()] = true
+							}
+							return true
+						})
+					}
+				}
+				return true
+			})
+			breadcrumbs += len(cmds)
+
+			ast.Inspect(file, func(n ast.Node) bool {
+				lit, ok := n.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					return true
+				}
+				text, err := strconv.Unquote(lit.Value)
+				require.NoError(t, err)
+				for _, suggestion := range bareGroupSuggestions(root, text, cmds[lit.Pos()]) {
+					assert.Failf(t, "suggestion names a group without a subcommand", "%s: %q", fset.Position(lit.Pos()), suggestion)
+				}
+				// todos list refuses --list with no project in scope.
+				if cmds[lit.Pos()] && listWithoutProject.MatchString(text) {
+					assert.Failf(t, "suggestion needs --in", "%s: %q", fset.Position(lit.Pos()), text)
+				}
+				return true
+			})
+		}
+	}
+	assert.Greater(t, breadcrumbs, 100, "no longer sees breadcrumbs")
+}
+
+func TestBareGroupSuggestions(t *testing.T) {
+	root := buildRootWithAllCommands()
+	for _, tt := range []struct {
+		text       string
+		breadcrumb bool
+		want       int
+	}{
+		{"basecamp todos --in %s", true, 1},
+		{"basecamp lineup", true, 1},
+		{"basecamp subscriptions %s", true, 1},
+		{"basecamp subscriptions %s --in %s", true, 1},
+		{"basecamp cards column --in %s", true, 1},
+		{"Use: basecamp todos --assignee %q", false, 1},
+		{"Examples:\n  basecamp projects\n  basecamp me", false, 1},
+		{"$ basecamp todos", false, 1},
+
+		{"basecamp todos list --in %s", true, 0},
+		{"basecamp notifications", true, 0},
+		{"basecamp projects %s %d", true, 0},
+		{"basecamp templates %s list%s", true, 0},
+		{"basecamp todos --help", false, 0},
+		{"clients go through basecamp people clients", false, 0},
+	} {
+		assert.Lenf(t, bareGroupSuggestions(root, tt.text, tt.breadcrumb), tt.want, "%q", tt.text)
+	}
+}
+
+// listWithoutProject matches a whole suggestion to list one to-do list's
+// to-dos that has no --in, nor a trailing %s that could supply it.
+var listWithoutProject = regexp.MustCompile(`^basecamp todos list --list \S*[^s\s]$|^basecamp todos list --list %s$`)
+
+// suggestedCommand splits a suggestion into what a line has before it, its
+// command words, the token after them and the rest of the line.
+var suggestedCommand = regexp.MustCompile(`(?m)(^\$ |^ +)?basecamp((?: [a-z][-a-z0-9]*)+)(?: +(\S+)([^\n]*)| *$)?`)
+
+// bareGroupSuggestions returns the suggestions in text that stop at a group
+// which does nothing by itself.
+func bareGroupSuggestions(root *cobra.Command, text string, breadcrumb bool) []string {
+	var bare []string
+	for _, m := range suggestedCommand.FindAllStringSubmatch(text, -1) {
+		cmd := root
+		words := strings.Fields(m[2])
+		for len(words) > 0 {
+			sub := childNamed(cmd, words[0])
+			if sub == nil {
+				break
+			}
+			cmd, words = sub, words[1:]
+		}
+		if len(words) > 0 || cmd == root || cmd.Runnable() || !cmd.HasSubCommands() {
+			continue
+		}
+		next := m[3]
+		after := strings.TrimSpace(m[4])
+		switch {
+		case strings.HasPrefix(next, "--help"):
+			// Help is what a group does have.
+		case strings.HasPrefix(next, "%") && after != "" && !strings.HasPrefix(after, "-"):
+			// The placeholder is the subcommand: "projects %s %d" is star or
+			// unstar. One with no argument after it is an id.
+		case strings.HasPrefix(next, "-"), breadcrumb, m[1] != "" && next == "":
+			bare = append(bare, strings.TrimSpace(m[0]))
+		}
+	}
+	return bare
+}
+
 // parsePackage parses every non-test file in dir, and indexes the functions
 // they declare by name so a hint built by a helper can be followed into it.
 func parsePackage(t *testing.T, fset *token.FileSet, dir string) (map[string]*ast.File, map[string]*ast.FuncDecl) {
