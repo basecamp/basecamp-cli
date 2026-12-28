@@ -163,7 +163,7 @@ func runNotificationsListUnread(cmd *cobra.Command) error {
 	}
 	if withoutDetails > 0 {
 		opts = append(opts, output.WithNotice(fmt.Sprintf(
-			"%d of these have no ID or title, which Basecamp sends for the newest %d only; mark one read by its readable_sgid, or see it with 'basecamp show <recording_id>'",
+			"%d of these have no ID or title, which Basecamp sends for the newest %d only; see one with 'basecamp show <recording_id>', or mark it read by the readable_sgid that 'basecamp notifications list --unread --json' gives",
 			withoutDetails, maxNotificationUnreads)))
 	}
 	return app.OK(rows, opts...)

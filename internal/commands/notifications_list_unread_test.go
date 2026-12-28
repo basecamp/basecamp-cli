@@ -65,6 +65,8 @@ func TestNotificationsListUnreadReachesPastTheCap(t *testing.T) {
 
 	assert.Equal(t, "150 unread notification(s)", summary)
 	assert.Contains(t, notice, "50 of these have no ID or title")
+	// Tables have no room for an sgid, so the notice says where to get one.
+	assert.Contains(t, notice, "list --unread --json")
 	require.Len(t, rows, 150)
 
 	assert.Equal(t, float64(1), rows[0]["id"])
