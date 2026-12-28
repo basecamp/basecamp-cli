@@ -192,7 +192,7 @@ func newCheckinsQuestionsCmd(project, questionnaireID *string) *cobra.Command {
 			// Get questionnaire ID
 			resolvedQuestionnaireID := *questionnaireID
 			if resolvedQuestionnaireID == "" {
-				resolvedQuestionnaireID, err = getQuestionnaireID(cmd, app, resolvedProjectID)
+				resolvedQuestionnaireID, err = getQuestionnaireID(cmd, app, &resolvedProjectID)
 				if err != nil {
 					return err
 				}
@@ -665,7 +665,7 @@ falls in.
 			// Get questionnaire ID
 			resolvedQuestionnaireID := questionnaireID
 			if resolvedQuestionnaireID == "" {
-				resolvedQuestionnaireID, err = getQuestionnaireID(cmd, app, resolvedProjectID)
+				resolvedQuestionnaireID, err = getQuestionnaireID(cmd, app, &resolvedProjectID)
 				if err != nil {
 					return err
 				}
@@ -1605,8 +1605,8 @@ as it is:
 }
 
 // getQuestionnaireID retrieves the questionnaire ID from a project's dock, handling multi-dock projects.
-func getQuestionnaireID(cmd *cobra.Command, app *appctx.App, projectID string) (string, error) {
-	return getDockToolID(cmd.Context(), app, projectID, "questionnaire", "", "questionnaire", "questionnaire")
+func getQuestionnaireID(cmd *cobra.Command, app *appctx.App, projectID *string) (string, error) {
+	return getProjectToolID(cmd, app, projectID, "questionnaire", "", "questionnaire", "questionnaire")
 }
 
 // completeQuestionSchedule fills the parts of an update's schedule that no flag

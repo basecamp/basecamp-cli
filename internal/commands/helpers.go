@@ -21,6 +21,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
 	"github.com/basecamp/basecamp-cli/internal/stdinarg"
+	"github.com/basecamp/basecamp-cli/internal/tui/resolve"
 	"github.com/basecamp/basecamp-cli/internal/urlarg"
 )
 
@@ -324,6 +325,17 @@ func getDockToolID(ctx context.Context, app *appctx.App, projectID, dockName, ex
 	}
 }
 
+// getProjectToolID is getDockToolID for the project a command works in, which
+// may be a saved one that is gone: see withSavedProjectFallback.
+func getProjectToolID(cmd *cobra.Command, app *appctx.App, projectID *string, dockName, explicitID, friendlyName, flagName string) (string, error) {
+	var toolID string
+	err := withSavedProjectFallback(cmd, app, projectID, func(projectID string) (err error) {
+		toolID, err = getDockToolID(cmd.Context(), app, projectID, dockName, explicitID, friendlyName, flagName)
+		return err
+	})
+	return toolID, err
+}
+
 // isNumeric checks if a string contains only digits (for ID detection).
 func isNumeric(s string) bool {
 	if s == "" {
@@ -423,11 +435,91 @@ func ensureProject(cmd *cobra.Command, app *appctx.App) error {
 	return nil
 }
 
+// withSavedProjectFallback runs read, which looks something up in *projectID.
+// When that is the project saved in the config or environment and Basecamp says
+// it isn't there, it asks for another one, as if none were saved, puts it in
+// *projectID and runs read again. So read must only read, and the caller must
+// name the project by *projectID from then on.
+//
+// A project named on the command line is never swapped, and neither is one in a
+// run that can't show a picker, so scripts and agents get the not-found error.
+func withSavedProjectFallback(cmd *cobra.Command, app *appctx.App, projectID *string, read func(projectID string) error) error {
+	err := read(*projectID)
+	if !isNotFound(err) || !isSavedProject(cmd, app, *projectID) || !canPickProject(app) || !projectMissing(cmd, app, *projectID) {
+		return err
+	}
+
+	picked, pickErr := pickProjectReplacing(cmd, app, *projectID)
+	if pickErr != nil {
+		return pickErr
+	}
+	hint := savedProjectHint(app)
+	*projectID = picked.Value
+	app.Config.ProjectID = picked.Value
+	delete(app.Config.Sources, "project_id")
+	// A saved to-do list belongs to the project that is gone.
+	app.Config.TodolistID = ""
+	fmt.Fprintf(cmd.ErrOrStderr(), "Using %s for this command. %s\n", richtext.SanitizeSingleLine(picked.Label), hint)
+	return read(picked.Value)
+}
+
+// savedProjectHint says how to replace the saved project where it is set. A
+// profile's or the environment's project wins over the one config project saves.
+func savedProjectHint(app *appctx.App) string {
+	switch app.Config.Sources["project_id"] {
+	case string(config.SourceEnv):
+		return "To stop being asked, change or unset BASECAMP_PROJECT_ID."
+	case "profile":
+		return fmt.Sprintf("To stop being asked, change project_id in the %q profile.", app.Config.ActiveProfile)
+	default:
+		return "To stop being asked, save another project: basecamp config project"
+	}
+}
+
+// Swapped in tests, which have no terminal to pick in.
+var (
+	canPickProject = func(app *appctx.App) bool {
+		return !app.IsMachineOutput() && app.Resolve().IsInteractive()
+	}
+	pickProjectReplacing = func(cmd *cobra.Command, app *appctx.App, missingID string) (*resolve.ResolvedValue, error) {
+		return app.Resolve().ProjectReplacing(cmd.Context(), missingID)
+	}
+)
+
+// isSavedProject reports whether projectID came from the config or environment
+// rather than from the command line or a picker.
+func isSavedProject(cmd *cobra.Command, app *appctx.App, projectID string) bool {
+	source := app.Config.Sources["project_id"]
+	if source == "" || source == string(config.SourceFlag) || app.Flags.Project != "" || projectFlagChanged(cmd) {
+		return false
+	}
+	saved, err := strconv.ParseInt(app.Config.ProjectID, 10, 64)
+	return err == nil && strconv.FormatInt(saved, 10) == projectID
+}
+
+// isNotFound reports whether err says something wasn't found, whether the SDK's
+// own error or one a command built.
+func isNotFound(err error) bool {
+	var e *output.Error
+	return isSDKNotFound(err) || errors.As(err, &e) && e.Code == output.CodeNotFound
+}
+
+// projectMissing asks Basecamp whether the project is there. A lookup in it can
+// also fail as not found over a tool or a list, and that is no reason to leave it.
+func projectMissing(cmd *cobra.Command, app *appctx.App, projectID string) bool {
+	_, err := getProjectDock(cmd.Context(), app, projectID)
+	return isSDKNotFound(err)
+}
+
 // ensureTodoset resolves the todoset ID from a project, with interactive fallback.
 // If explicitTodosetID is provided (e.g. from --todoset flag), it is used directly.
 // Otherwise, auto-selects when one todoset exists, or prompts when multiple exist.
-func ensureTodoset(cmd *cobra.Command, app *appctx.App, projectID, explicitTodosetID string) (string, error) {
-	resolved, err := app.Resolve().Todoset(cmd.Context(), projectID, explicitTodosetID)
+func ensureTodoset(cmd *cobra.Command, app *appctx.App, projectID *string, explicitTodosetID string) (string, error) {
+	var resolved *resolve.DockToolResult
+	err := withSavedProjectFallback(cmd, app, projectID, func(projectID string) (err error) {
+		resolved, err = app.Resolve().Todoset(cmd.Context(), projectID, explicitTodosetID)
+		return err
+	})
 	if err != nil {
 		return "", err
 	}
@@ -437,7 +529,7 @@ func ensureTodoset(cmd *cobra.Command, app *appctx.App, projectID, explicitTodos
 // ensureTodolist resolves the todolist ID if not already configured.
 // This enables interactive prompts when --list flag and config are both missing.
 // The project must be resolved first (call ensureProject before this).
-func ensureTodolist(cmd *cobra.Command, app *appctx.App, projectID, explicitTodosetID string) (string, error) {
+func ensureTodolist(cmd *cobra.Command, app *appctx.App, projectID *string, explicitTodosetID string) (string, error) {
 	// Check if todolist is already set via flag or config
 	if app.Flags.Todolist != "" {
 		return app.Flags.Todolist, nil
@@ -447,11 +539,29 @@ func ensureTodolist(cmd *cobra.Command, app *appctx.App, projectID, explicitTodo
 	}
 
 	// Try interactive resolution
-	resolved, err := app.Resolve().Todolist(cmd.Context(), projectID, explicitTodosetID)
+	var resolved *resolve.ResolvedValue
+	err := withSavedProjectFallback(cmd, app, projectID, func(projectID string) (err error) {
+		resolved, err = app.Resolve().Todolist(cmd.Context(), projectID, explicitTodosetID)
+		return err
+	})
 	if err != nil {
 		return "", err
 	}
 	return resolved.Value, nil
+}
+
+// savedTodolist returns the to-do list saved in the config, or "" when there is
+// none. A saved list is gone along with its saved project, so when the person
+// picks another project the list is forgotten and none is returned.
+func savedTodolist(cmd *cobra.Command, app *appctx.App, projectID *string) (string, error) {
+	err := withSavedProjectFallback(cmd, app, projectID, func(projectID string) error {
+		if app.Config.TodolistID == "" {
+			return nil
+		}
+		_, _, err := app.Names.ResolveTodolist(cmd.Context(), app.Config.TodolistID, projectID)
+		return err
+	})
+	return app.Config.TodolistID, err
 }
 
 // resolveTodolistInTodoset resolves a todolist name or ID, scoped to a specific todoset
@@ -459,10 +569,14 @@ func ensureTodolist(cmd *cobra.Command, app *appctx.App, projectID, explicitTodo
 // which todolists are visible for name resolution.
 //
 // When explicitTodosetID is empty, falls back to the project-wide name resolver.
-func resolveTodolistInTodoset(cmd *cobra.Command, app *appctx.App, todolist, projectID, explicitTodosetID string) (string, error) {
+func resolveTodolistInTodoset(cmd *cobra.Command, app *appctx.App, todolist string, projectID *string, explicitTodosetID string) (string, error) {
 	// No todoset constraint — use the standard project-wide resolver
 	if explicitTodosetID == "" {
-		resolved, _, err := app.Names.ResolveTodolist(cmd.Context(), todolist, projectID)
+		var resolved string
+		err := withSavedProjectFallback(cmd, app, projectID, func(projectID string) (err error) {
+			resolved, _, err = app.Names.ResolveTodolist(cmd.Context(), todolist, projectID)
+			return err
+		})
 		return resolved, err
 	}
 
@@ -544,9 +658,9 @@ func resolveTodolistInTodoset(cmd *cobra.Command, app *appctx.App, todolist, pro
 	}
 
 	hint := fmt.Sprintf("Not found in todoset %s.", explicitTodosetID)
-	if projectID != "" {
+	if *projectID != "" {
 		hint += fmt.Sprintf(" Use 'basecamp todolists list --in %s --todoset %s' to see available lists",
-			projectID, explicitTodosetID)
+			*projectID, explicitTodosetID)
 	}
 	return "", output.ErrNotFoundHint("Todolist", todolist, hint)
 }

@@ -149,7 +149,11 @@ func runChatList(cmd *cobra.Command, app *appctx.App, project, chatID string, al
 	}
 
 	// Get all enabled chats from project dock
-	enabled, allTools, err := getDockTools(cmd.Context(), app, resolvedProjectID, "chat")
+	var enabled, allTools []DockTool
+	err = withSavedProjectFallback(cmd, app, &resolvedProjectID, func(projectID string) (err error) {
+		enabled, allTools, err = getDockTools(cmd.Context(), app, projectID, "chat")
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -253,7 +257,7 @@ func runChatMessages(cmd *cobra.Command, app *appctx.App, chatID, project string
 
 	// Get chat ID from project if not specified
 	if chatID == "" {
-		chatID, err = getChatID(cmd, app, resolvedProjectID)
+		chatID, err = getChatID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return err
 		}
@@ -489,7 +493,7 @@ func runChatPost(cmd *cobra.Command, app *appctx.App, chatID, project, content, 
 			return err
 		}
 
-		chatID, err = getChatID(cmd, app, resolvedProjectID)
+		chatID, err = getChatID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return err
 		}
@@ -814,7 +818,7 @@ func runChatUpload(cmd *cobra.Command, app *appctx.App, chatID, project, filePat
 			return err
 		}
 
-		chatID, err = getChatID(cmd, app, resolvedProjectID)
+		chatID, err = getChatID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return err
 		}
@@ -929,7 +933,7 @@ You can pass either a line ID or a Basecamp line URL:
 				effectiveChatID = *chatID
 			}
 			if effectiveChatID == "" {
-				effectiveChatID, err = getChatID(cmd, app, resolvedProjectID)
+				effectiveChatID, err = getChatID(cmd, app, &resolvedProjectID)
 				if err != nil {
 					return err
 				}
@@ -1215,7 +1219,7 @@ edit to rich text.`,
 				if err != nil {
 					return err
 				}
-				effectiveChatID, err = getChatID(cmd, app, resolvedProjectID)
+				effectiveChatID, err = getChatID(cmd, app, &resolvedProjectID)
 				if err != nil {
 					return err
 				}
@@ -1398,7 +1402,7 @@ its own: the chat it is in is looked up, whatever your default project.
 				// The project's default room is the last resort, and fails
 				// when the project has more than one.
 				if effectiveChatID == "" {
-					effectiveChatID, err = getChatID(cmd, app, resolvedProjectID)
+					effectiveChatID, err = getChatID(cmd, app, &resolvedProjectID)
 					if err != nil {
 						return err
 					}
@@ -1544,12 +1548,16 @@ func pingURLCampfire(ctx context.Context, app *appctx.App, pingID string) (*base
 }
 
 // getChatID retrieves the chat ID from a project's dock, handling multi-dock projects.
-func getChatID(cmd *cobra.Command, app *appctx.App, projectID string) (string, error) {
-	id, err := getDockToolID(cmd.Context(), app, projectID, "chat", "", "chat room", "room")
-	if err != nil {
-		return pingCampfireID(cmd.Context(), app, projectID, err)
-	}
-	return id, nil
+func getChatID(cmd *cobra.Command, app *appctx.App, projectID *string) (string, error) {
+	var chatID string
+	err := withSavedProjectFallback(cmd, app, projectID, func(projectID string) (err error) {
+		chatID, err = getDockToolID(cmd.Context(), app, projectID, "chat", "", "chat room", "room")
+		if err != nil {
+			chatID, err = pingCampfireID(cmd.Context(), app, projectID, err)
+		}
+		return err
+	})
+	return chatID, err
 }
 
 // pingCampfireID finds the Campfire of a Ping named where a project was

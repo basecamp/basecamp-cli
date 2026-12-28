@@ -46,8 +46,8 @@ that can receive forwarded emails.`,
 }
 
 // getInboxID gets the inbox ID from the project dock, handling multi-dock projects.
-func getInboxID(cmd *cobra.Command, app *appctx.App, projectID, inboxID string) (string, error) {
-	return getDockToolID(cmd.Context(), app, projectID, "inbox", inboxID, "inbox", "inbox")
+func getInboxID(cmd *cobra.Command, app *appctx.App, projectID *string, inboxID string) (string, error) {
+	return getProjectToolID(cmd, app, projectID, "inbox", inboxID, "inbox", "inbox")
 }
 
 func newForwardsListCmd(project, inboxID *string) *cobra.Command {
@@ -127,7 +127,7 @@ func runForwardsList(cmd *cobra.Command, project, inboxID string, limit, page in
 	}
 
 	// Get inbox ID
-	resolvedInboxID, err := getInboxID(cmd, app, resolvedProjectID, inboxID)
+	resolvedInboxID, err := getInboxID(cmd, app, &resolvedProjectID, inboxID)
 	if err != nil {
 		return err
 	}
@@ -383,7 +383,7 @@ func newForwardsInboxCmd(project, inboxID *string) *cobra.Command {
 			}
 
 			// Get inbox ID
-			resolvedInboxID, err := getInboxID(cmd, app, resolvedProjectID, *inboxID)
+			resolvedInboxID, err := getInboxID(cmd, app, &resolvedProjectID, *inboxID)
 			if err != nil {
 				return err
 			}

@@ -136,7 +136,7 @@ func runHillchartsUpdate(cmd *cobra.Command, project, todosetID string, dotArgs 
 
 	seen := make(map[int64]string, len(parsed))
 	for _, d := range parsed {
-		resolved, err := resolveTodolistInTodoset(cmd, app, d.todolist, resolvedProjectID, resolvedTodosetID)
+		resolved, err := resolveTodolistInTodoset(cmd, app, d.todolist, &resolvedProjectID, resolvedTodosetID)
 		if err != nil {
 			return err
 		}

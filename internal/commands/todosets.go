@@ -6,6 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
+
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/output"
 )
@@ -84,7 +86,11 @@ func runTodosetList(cmd *cobra.Command, project string) error {
 	}
 
 	// Fetch project to get dock
-	dock, err := getProjectDock(cmd.Context(), app, resolvedProjectID)
+	var dock []basecamp.DockItem
+	err = withSavedProjectFallback(cmd, app, &resolvedProjectID, func(projectID string) (err error) {
+		dock, err = getProjectDock(cmd.Context(), app, projectID)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -179,7 +185,7 @@ func runTodosetShow(cmd *cobra.Command, project, todosetID string) error {
 	}
 
 	// Get todoset ID - use provided ID or resolve from project dock
-	resolvedTodosetID, err := ensureTodoset(cmd, app, resolvedProjectID, todosetID)
+	resolvedTodosetID, err := ensureTodoset(cmd, app, &resolvedProjectID, todosetID)
 	if err != nil {
 		return err
 	}

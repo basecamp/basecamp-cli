@@ -253,7 +253,7 @@ func runFilesList(cmd *cobra.Command, project, vaultID string, allProjects bool,
 	// Get vault ID
 	resolvedVaultID := vaultID
 	if resolvedVaultID == "" {
-		resolvedVaultID, err = getVaultID(cmd, app, resolvedProjectID)
+		resolvedVaultID, err = getVaultID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return err
 		}
@@ -627,7 +627,7 @@ func runFoldersList(cmd *cobra.Command, project, vaultID string, limit, page int
 	// Get vault ID
 	resolvedVaultID := vaultID
 	if resolvedVaultID == "" {
-		resolvedVaultID, err = getVaultID(cmd, app, resolvedProjectID)
+		resolvedVaultID, err = getVaultID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return err
 		}
@@ -714,7 +714,7 @@ func newFoldersCreateCmd(project, vaultID *string) *cobra.Command {
 			// Get vault ID
 			resolvedVaultID := *vaultID
 			if resolvedVaultID == "" {
-				resolvedVaultID, err = getVaultID(cmd, app, resolvedProjectID)
+				resolvedVaultID, err = getVaultID(cmd, app, &resolvedProjectID)
 				if err != nil {
 					return err
 				}
@@ -839,7 +839,7 @@ func runUploadsList(cmd *cobra.Command, project, vaultID string, limit, page int
 	// Get vault ID
 	resolvedVaultID := vaultID
 	if resolvedVaultID == "" {
-		resolvedVaultID, err = getVaultID(cmd, app, resolvedProjectID)
+		resolvedVaultID, err = getVaultID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return err
 		}
@@ -1043,7 +1043,7 @@ func runUploadFile(cmd *cobra.Command, project, vaultID, filePath, description s
 	// Get vault ID
 	resolvedVaultID := vaultID
 	if resolvedVaultID == "" {
-		resolvedVaultID, err = getVaultID(cmd, app, resolvedProjectID)
+		resolvedVaultID, err = getVaultID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return err
 		}
@@ -1321,7 +1321,7 @@ func runDocsList(cmd *cobra.Command, project, vaultID string, limit, page int, a
 	// Get vault ID
 	resolvedVaultID := vaultID
 	if resolvedVaultID == "" {
-		resolvedVaultID, err = getVaultID(cmd, app, resolvedProjectID)
+		resolvedVaultID, err = getVaultID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return err
 		}
@@ -1454,7 +1454,7 @@ Use - as the content argument to read the document body from stdin:
 			// Get vault ID
 			resolvedVaultID := *vaultID
 			if resolvedVaultID == "" {
-				resolvedVaultID, err = getVaultID(cmd, app, resolvedProjectID)
+				resolvedVaultID, err = getVaultID(cmd, app, &resolvedProjectID)
 				if err != nil {
 					return err
 				}
@@ -3034,8 +3034,8 @@ func humanSize(bytes int64) string {
 }
 
 // getVaultID retrieves the root vault ID from a project's dock, handling multi-dock projects.
-func getVaultID(cmd *cobra.Command, app *appctx.App, projectID string) (string, error) {
-	return getDockToolID(cmd.Context(), app, projectID, "vault", "", "vault", "vault")
+func getVaultID(cmd *cobra.Command, app *appctx.App, projectID *string) (string, error) {
+	return getProjectToolID(cmd, app, projectID, "vault", "", "vault", "vault")
 }
 
 var filesCopyHelp = filingHelp{

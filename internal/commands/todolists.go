@@ -123,7 +123,7 @@ func runTodolistsList(cmd *cobra.Command, project, todosetFlag string, limit, pa
 	}
 
 	// Get todoset from project dock (with interactive fallback for multi-todoset projects)
-	todosetIDStr, err := ensureTodoset(cmd, app, resolvedProjectID, todosetFlag)
+	todosetIDStr, err := ensureTodoset(cmd, app, &resolvedProjectID, todosetFlag)
 	if err != nil {
 		return err
 	}
@@ -313,7 +313,7 @@ func newTodolistsCreateCmd(project, todosetID *string) *cobra.Command {
 			}
 
 			// Get todoset from project dock (with interactive fallback for multi-todoset projects)
-			todosetIDStr, err := ensureTodoset(cmd, app, resolvedProjectID, *todosetID)
+			todosetIDStr, err := ensureTodoset(cmd, app, &resolvedProjectID, *todosetID)
 			if err != nil {
 				return err
 			}

@@ -95,7 +95,7 @@ func runTodolistgroupsList(cmd *cobra.Command, project, todolist string) error {
 		return output.ErrUsage("--list is required")
 	}
 
-	resolvedTodolistID, _, err := app.Names.ResolveTodolist(cmd.Context(), todolist, resolvedProjectID)
+	resolvedTodolistID, err := resolveTodolistInTodoset(cmd, app, todolist, &resolvedProjectID, "")
 	if err != nil {
 		return err
 	}
@@ -248,7 +248,7 @@ func newTodolistgroupsCreateCmd(project, todolist *string) *cobra.Command {
 				return err
 			}
 
-			resolvedTodolistID, _, err := app.Names.ResolveTodolist(cmd.Context(), todolistIDStr, resolvedProjectID)
+			resolvedTodolistID, err := resolveTodolistInTodoset(cmd, app, todolistIDStr, &resolvedProjectID, "")
 			if err != nil {
 				return err
 			}

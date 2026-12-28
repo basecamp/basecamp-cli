@@ -179,7 +179,7 @@ func runHillchartsUpdateSettings(cmd *cobra.Command, project, todosetID, listsAr
 		if idStr == "" {
 			continue
 		}
-		resolved, err := resolveTodolistInTodoset(cmd, app, idStr, resolvedProjectID, resolvedTodosetID)
+		resolved, err := resolveTodolistInTodoset(cmd, app, idStr, &resolvedProjectID, resolvedTodosetID)
 		if err != nil {
 			return err
 		}
@@ -252,7 +252,7 @@ func resolveHillchartTodoset(cmd *cobra.Command, app *appctx.App, project, todos
 		}
 	}
 
-	resolvedTodosetID, err := ensureTodoset(cmd, app, resolvedProjectID, todosetID)
+	resolvedTodosetID, err := ensureTodoset(cmd, app, &resolvedProjectID, todosetID)
 	if err != nil {
 		return "", "", 0, err
 	}

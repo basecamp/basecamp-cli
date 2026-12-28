@@ -231,7 +231,9 @@ func runTodosList(cmd *cobra.Command, flags todosListFlags) error {
 		todolist = app.Flags.Todolist
 	}
 	if todolist == "" {
-		todolist = app.Config.TodolistID
+		if todolist, err = savedTodolist(cmd, app, &project); err != nil {
+			return err
+		}
 	}
 
 	// If todolist is specified, list todos in that list
@@ -773,7 +775,7 @@ func fetchTodosIncludingGroups(ctx context.Context, app *appctx.App, todolistID 
 }
 
 func listTodosInList(cmd *cobra.Command, app *appctx.App, project, todolist string, assignees []string, sdkStatus string, sdkCompleted bool, limit int, all bool, sortField string, reverse bool) error {
-	resolvedTodolist, _, err := app.Names.ResolveTodolist(cmd.Context(), todolist, project)
+	resolvedTodolist, err := resolveTodolistInTodoset(cmd, app, todolist, &project, "")
 	if err != nil {
 		return err
 	}
@@ -912,7 +914,7 @@ func listAllTodos(cmd *cobra.Command, app *appctx.App, project, todosetFlag stri
 	}
 
 	// Get todoset ID from project dock (with interactive fallback for multi-todoset projects)
-	todosetIDStr, err := ensureTodoset(cmd, app, project, todosetFlag)
+	todosetIDStr, err := ensureTodoset(cmd, app, &project, todosetFlag)
 	if err != nil {
 		return err
 	}
@@ -1304,7 +1306,7 @@ Use - as the content argument to read the todo title from stdin:
 						"Drop --list to create on the to-do set, or drop --loose to create in that list")
 				}
 
-				resolvedTodoset, err = ensureTodoset(cmd, app, project, todoset)
+				resolvedTodoset, err = ensureTodoset(cmd, app, &project, todoset)
 				if err != nil {
 					return err
 				}
@@ -1313,12 +1315,16 @@ Use - as the content argument to read the todo title from stdin:
 				if todolist == "" {
 					todolist = app.Flags.Todolist
 				}
-				if todolist == "" {
+				if todolist == "" && todoset == "" {
+					if todolist, err = savedTodolist(cmd, app, &project); err != nil {
+						return err
+					}
+				} else if todolist == "" {
 					todolist = app.Config.TodolistID
 				}
 				// If still no todolist, try interactive selection (todoset-scoped)
 				if todolist == "" {
-					selectedTodolist, err := ensureTodolist(cmd, app, project, todoset)
+					selectedTodolist, err := ensureTodolist(cmd, app, &project, todoset)
 					if err != nil {
 						return err
 					}
@@ -1330,7 +1336,7 @@ Use - as the content argument to read the todo title from stdin:
 				}
 
 				// Resolve todolist name to ID, scoped to --todoset when provided
-				resolvedTodolist, err = resolveTodolistInTodoset(cmd, app, todolist, project, todoset)
+				resolvedTodolist, err = resolveTodolistInTodoset(cmd, app, todolist, &project, todoset)
 				if err != nil {
 					return err
 				}
@@ -2283,11 +2289,13 @@ func getTodosForSweep(cmd *cobra.Command, app *appctx.App, project, todosetFlag,
 	}
 
 	// Get todoset ID from project dock (with interactive fallback for multi-todoset projects)
-	todosetIDStr, err := ensureTodoset(cmd, app, project, todosetFlag)
+	// The picker for a missing saved project is skipped here, as sweep skips the
+	// one for no project at all: it acts on everything it finds.
+	resolvedTodoset, err := app.Resolve().Todoset(cmd.Context(), project, todosetFlag)
 	if err != nil {
 		return nil, err
 	}
-	todosetID, err := strconv.ParseInt(todosetIDStr, 10, 64)
+	todosetID, err := strconv.ParseInt(resolvedTodoset.ToolID, 10, 64)
 	if err != nil {
 		return nil, output.ErrUsage("Invalid todoset ID")
 	}
@@ -2569,7 +2577,7 @@ its ID, with --to (1 = top) and --list:
 					if resolvedProject == "" {
 						return output.ErrUsage("--in is required to resolve todolist names")
 					}
-					resolved, resolveErr := resolveTodolistInTodoset(cmd, app, listIDStr, resolvedProject, "")
+					resolved, resolveErr := resolveTodolistInTodoset(cmd, app, listIDStr, &resolvedProject, "")
 					if resolveErr != nil {
 						return resolveErr
 					}

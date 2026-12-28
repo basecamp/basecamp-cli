@@ -210,7 +210,7 @@ when --confirm-adding-people is explicitly provided.`,
 					return err
 				}
 			}
-			resolvedTodosetID, err := ensureTodoset(cmd, app, resolvedProjectID, todoset)
+			resolvedTodosetID, err := ensureTodoset(cmd, app, &resolvedProjectID, todoset)
 			if err != nil {
 				return err
 			}
