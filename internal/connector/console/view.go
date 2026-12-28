@@ -1045,6 +1045,8 @@ func (m model) healthLines(width int) []string {
 		m.check(&lines, toneGood, "Basecamp", "Listening for requests since "+ago(c.LastChange.ChangedAt, now), "", width)
 	case c.LastChange != nil && c.LastChange.State == connector.ConnectionDisconnected && c.LastChange.PID == c.PID:
 		m.check(&lines, toneBad, "Basecamp", "Disconnected "+ago(c.LastChange.ChangedAt, now)+": "+plain(c.LastChange.Detail), "", width)
+	case c.LastChange != nil && c.LastChange.State == connector.ConnectionSignedOut && c.LastChange.PID == c.PID:
+		m.check(&lines, toneBad, "Basecamp", "Signed out "+ago(c.LastChange.ChangedAt, now)+": "+plain(c.LastChange.Detail), "", width)
 	default:
 		m.check(&lines, toneBusy, "Basecamp", "Starting: it checks the agent's sign-in and ends anything a crash left running before it listens.", "", width)
 	}
@@ -1136,6 +1138,8 @@ func lastChangeWords(c *connector.ConnectionStatus) string {
 		return "stopped"
 	case connector.ConnectionDisconnected:
 		return "was disconnected"
+	case connector.ConnectionSignedOut:
+		return "was signed out"
 	case connector.ConnectionRunning:
 		return "ended without saying so, having started"
 	}
