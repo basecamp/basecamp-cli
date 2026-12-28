@@ -111,7 +111,7 @@ func TestAnOldRequestIsLoggedOnlyAfterDiscardSucceeds(t *testing.T) {
 			if failSave {
 				require.NoError(t, ledger.Close())
 			}
-			err := handOff(t.Context(), opts, record)
+			err := handOff(t.Context(), opts, opts.Policy, record)
 			if failSave {
 				require.Error(t, err)
 				assert.NotContains(t, logs.String(), "is not handed off")

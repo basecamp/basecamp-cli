@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/eventfeed"
 )
@@ -118,6 +119,22 @@ func (l *Ledger) LineageHasPosition(ctx context.Context, key eventfeed.Checkpoin
 		return false, fmt.Errorf("connector: read lineage positions: %w", err)
 	}
 	return n > 0, nil
+}
+
+// PositionUpdatedAt is when this consumer last read the feed: under key when
+// it ever did, otherwise under any filter set. Zero when it never has.
+func (l *Ledger) PositionUpdatedAt(ctx context.Context, key eventfeed.CheckpointKey) (time.Time, error) {
+	var at sql.NullString
+	err := l.db.QueryRowContext(ctx, `
+SELECT COALESCE((SELECT updated_at FROM checkpoints WHERE flat_key = ?),
+                (SELECT MAX(updated_at) FROM checkpoints WHERE lineage = ?))`, key.FlatKey(), lineageOf(key)).Scan(&at)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("connector: read when the feed was last read: %w", err)
+	}
+	if !at.Valid {
+		return time.Time{}, nil
+	}
+	return parseStamp(at.String)
 }
 
 // lineageOf is the checkpoint identity without its filter digest.

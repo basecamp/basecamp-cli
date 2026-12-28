@@ -51,6 +51,11 @@ basecamp chat line '<recording.url>' --json -P '<profile>'
 basecamp chat messages --project <bucket_id> --room <reply_to.recording_id> --json -P '<profile>'
 ```
 
+**A request can reach you late.** The connector picks up what was asked while
+it was down. When `asked_at` is more than a few minutes ago, read what was
+said and done since, there and on what it asks about. If somebody already did
+it, or took it back, don't do it again: reply with what you found.
+
 For a Ping (`ping` true), a private chat in no project, read its recent
 conversation with `basecamp pings messages <bucket_id> --json -P '<profile>'`.
 A Ping has no project and no AGENTS.md: skip the AGENTS.md paragraph below, and work in
@@ -272,8 +277,9 @@ detail, load the `basecamp` skill.
   Declare only a post that asks the operator for a go and names exactly what
   it approves, one ask per post. The declaration is what makes the
   operator's boost on it a go; nothing reads the post's words to decide. A
-  boost given more than a minute before the connector started is never
-  handed off, and still uses the ask up: if the operator boosted and nothing
+  boost given longer before the connector started than it catches up on
+  (4 hours, unless setup says otherwise) is never handed off, and still uses
+  the ask up: if the operator boosted and nothing
   came, ask for the go by mention.
 - **Only an operator's word approves**: an operator's @mention of the agent
   that says go, a `campfire` request from an operator saying go in an opted-in

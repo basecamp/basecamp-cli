@@ -91,7 +91,7 @@ Without this conversation in front of you, see *After a compaction* first.
  "reply_to":{"kind":"comment","recording_id":700},
  "requester_id":1001,"requester_name":"Jorge Manrubia","role":"operator","owner":true,"ping":false,"acknowledge":false,
  "go":false,"ask":{"title":"","content":""},"ack":{"boost_id":555,"content":"👀"},
- "content":"<p>fix the date picker</p>","content_updated_at":"..."}
+ "content":"<p>fix the date picker</p>","content_updated_at":"...","asked_at":"..."}
 ```
 
 - **`trigger`**: why it reached you.
@@ -478,6 +478,7 @@ Each becomes a flag on setup (*First-time setup*, step 4):
 | "let Zach's agent ping mine" | `--allow-agent <that agent's person id>` (repeatable; `--disallow-agent <id>` removes one). It wakes this agent only by @mentioning it, as a participant, never by assignment. Mentions are capped per 24 hours: `--agent-thread-cap` (default 3 per thread) and `--agent-daily-cap` (default 20 per agent). Restart the connector after changing it |
 | "acknowledge with 👍 instead" | `--ack-boost '👍'` (at most 16 characters; the default is 👀). Restart the connector after changing it |
 | "don't boost my requests automatically" | `--no-ack-boost`: the connector no longer boosts, and this session acknowledges each request itself (*Acknowledge*). Restart the connector after changing it |
+| "pick up what I asked overnight" | `--catch-up 24h` (default `4h`, at most `168h`; `0` turns it off): how far back a start picks up requests made while the connector was down. Restart the connector after changing it |
 | "also work in project X" | `--serve <id of X>` |
 | "stop working in X" | `--unserve <id of X>` |
 
@@ -811,7 +812,10 @@ don't go on as if it ran:
   '<profile>'`. If doctor passes and you didn't stop it yourself, start it
   again once, as below; if it stops again, tell the person and leave it.
 
-Requests that arrive while it's stopped are not picked up later. Requests it
+Requests that arrive while it's stopped are picked up when it starts again,
+if they were made at most 4 hours before (`--catch-up` in setup changes that;
+the start line's `catch_up` says what's in force). Older ones are not: tell the
+person to ask again if it was down longer. Requests it
 kept stay kept. Start it again the way this session started it, as
 *Invocation* says after a setup change: with the queue, recheck the ids you
 hold before you arm the waiter.
@@ -826,9 +830,10 @@ hold before you arm the waiter.
   another (`pings=false` in its start line, or doctor's Pings check). A
   `"type":"event"` line with `reason` `pings_not_heard` is a Ping it left to
   the connector that answers them.
-- **"Did that mention reach it?"**: the connector starts from the present, so
-  anything asked more than a minute before it started is not picked up; check
-  that first. Then search the connector's output file for the
+- **"Did that mention reach it?"**: a connector that starts picks up what was
+  asked up to 4 hours before (`catch_up` in its start line), and nothing
+  older; a first start, only what's asked from then on. Check that first. Then
+  search the connector's output file for the
   recording id. A `"type":"queued"` line means it was kept for you:
   `basecamp connect pending -P '<profile>' <event_id>` says where it stands.
   With a monitor, a `"type":"request"` line means it was handed to you. A
@@ -847,8 +852,12 @@ and the connector task you started (TaskStop, or send that task's own
 process SIGINT; never a pattern such as `pkill -f`, which reaches other
 sessions' connectors). There's nothing else to
 clean up: no webhooks, nothing public. Subagents already running finish their
-requests and reply. Say that new mentions won't be picked up until it's
-started again.
+requests and reply. Say that new mentions wait until it's started again, and
+that any older than 4 hours by then (`--catch-up`) won't be picked up.
+
+A request to stop or restart it that was asked before this connector started
+(its `asked_at`) may have been settled since: ask the owner before acting on
+it.
 
 ## Without this session
 

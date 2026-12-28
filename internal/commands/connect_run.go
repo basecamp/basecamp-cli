@@ -331,11 +331,8 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 		return connectStartFailure(ctx, who, err)
 	}
 	who.Name = me.Name
-	if _, err := checkConnectIdentity(ctx, app, client, kind, creds.OAuthType, me, file.Agent.IdentityID); err != nil {
+	if err := checkConnectAgent(ctx, app, client, kind, creds.OAuthType, me, name, file); err != nil {
 		return err
-	}
-	if err := file.VerifyAgent(kind, me.ID, file.Agent.IdentityID); err != nil {
-		return output.ErrAuth(err.Error())
 	}
 	agentID := me.ID
 	stateDir, adopted, err := prepareConnectStateDir(name, file, f.shadow)
@@ -450,6 +447,10 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 	intakeOpts.ConsumerNamespace = connectConsumerNamespace(agentID, f.shadow)
 	intakeOpts.Filters = eventfeed.Filters{Buckets: buckets, ExcludePerformers: []int64{agentID}, ActorTypes: connectActorTypes(policy)}
 	intakeOpts.SinceEventID = since
+	// Taken before anything is read or judged, so nothing this run admits is
+	// taken for an earlier run's.
+	started, catchUp := time.Now(), time.Duration(file.CatchingUp())
+	intakeOpts.CatchUpSince = started.Add(-max(catchUp, connector.HandoffGrace))
 	intakeOpts.Ledger = ledger
 	intakeOpts.Queue = queue
 	intakeOpts.Lines = lines
@@ -553,6 +554,9 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 	if f.sessionQueue {
 		attrs = append(attrs, "session_queue", true)
 	}
+	if !f.shadow {
+		attrs = append(attrs, "catch_up", file.CatchingUp().String())
+	}
 	logger.Info("connector: running", attrs...)
 
 	var (
@@ -593,11 +597,10 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 		// stdout for the session that started the connector, and the
 		// connector is done with it. A shadow runs no handoff, so it posts
 		// nothing; a hold hands nothing off, so it boosts nothing.
-		started := time.Now()
 		runPart("handoff", func(ctx context.Context) error {
 			return connector.RunHandoff(ctx, connector.HandoffOptions{
 				Ledger: ledger, Served: served.Current, Buckets: buckets, Pings: policy.HearsPings, AgentID: agentID,
-				Lines: lines, Logger: logger, Started: started,
+				Lines: lines, Logger: logger, Started: started, CatchUp: catchUp, Policy: policy,
 				AckContent: file.Ack().Content, Booster: connector.SDKBooster{Client: accountClient},
 				Deliver: deliver, Session: session,
 			})

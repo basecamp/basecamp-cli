@@ -699,15 +699,12 @@ func verifiedConnectAgent(ctx context.Context, p connectProfile) (connectAgent, 
 			return connectAgent{}, output.ErrAuth(fmt.Sprintf("The profile's credential read back no person id (%d); it cannot be the agent", me.ID))
 		}
 	case p.broken():
-		if _, err := checkConnectIdentity(ctx, app, client, kind, creds.OAuthType, me, 0); err != nil {
+		if _, err := checkConnectIdentity(ctx, app, client, kind, creds.OAuthType, me, 0, ""); err != nil {
 			return connectAgent{}, err
 		}
 	default:
-		if _, err := checkConnectIdentity(ctx, app, client, kind, creds.OAuthType, me, p.file.Agent.IdentityID); err != nil {
+		if err := checkConnectAgent(ctx, app, client, kind, creds.OAuthType, me, p.name, p.file); err != nil {
 			return connectAgent{}, err
-		}
-		if err := p.file.VerifyAgent(kind, me.ID, p.file.Agent.IdentityID); err != nil {
-			return connectAgent{}, output.ErrAuth(err.Error())
 		}
 	}
 	return connectAgent{account: account, personID: me.ID, tokens: tokens, client: client, reader: reader, kind: kind}, nil
@@ -894,8 +891,9 @@ func newConnectReleaseCmd() *cobra.Command {
 		Short: "Clear the hold: requests are handed off again",
 		Long: `Clear this profile's durable hold that basecamp connect --hold or shadow promote set.
 Eligible requests from this run are handed off; held records stay held until
-each is discarded. Restarting does not replay older requests: the existing
-handoff age guard closes them with reason before_this_run.`,
+each is discarded. If the connector was restarted while it was held, requests
+from longer before that start than it catches up on (connect setup --catch-up,
+4 hours by default) are closed with reason before_this_run.`,
 		Example: `  basecamp connect release -P agent`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
