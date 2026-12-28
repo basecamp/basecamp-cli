@@ -576,6 +576,9 @@ func refreshFailure(err error) error {
 	failure := wrapOAuthError("token refresh failed", err)
 	var e *output.Error
 	if errors.As(failure, &e) && e.HTTPStatus >= http.StatusInternalServerError {
+		if e.Code == output.CodeAuth {
+			e.Hint = "" // the sign-in remedy
+		}
 		e.Code, e.Retryable = output.CodeAPI, true
 	}
 	return failure
