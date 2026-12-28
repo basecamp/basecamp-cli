@@ -62,6 +62,9 @@ type API interface {
 	Forwards() *basecamp.ForwardsService
 	Todolists() *basecamp.TodolistsService
 	Todos() *basecamp.TodosService
+
+	// Embeds for the URLs in rich text (see richtext.go).
+	Embeds() *basecamp.EmbedsService
 }
 
 // The CLI hands its account-scoped client straight to New.
@@ -93,6 +96,12 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 	if composite, ok := compositeHandlers[dom.Name()+"."+op.Action]; ok {
 		return composite(ctx, d.api, full, params)
 	}
+	// Rich text becomes HTML before mentions are folded into it: the mention
+	// markup goes inside the first block, which Markdown doesn't have yet.
+	notes, err := convertRichText(ctx, d.api, full, params)
+	if err != nil {
+		return gateway.ErrorResult("%v", err), nil
+	}
 	// A model operation may still carry a composite parameter, consumed
 	// here rather than sent: mentions on messages.create_comment.
 	if err := expandMentions(ctx, d.api, dom.Name(), op.Action, params); err != nil {
@@ -105,6 +114,15 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 		return d.dispatchFeed(ctx, full, params), nil
 	}
 
+	result, err := d.request(ctx, full, params)
+	if err != nil {
+		return nil, err
+	}
+	return withNotes(result, notes), nil
+}
+
+// request sends a model operation and renders Basecamp's answer.
+func (d dispatcher) request(ctx context.Context, full *catalog.Operation, params map[string]any) (*mcp.CallToolResult, error) {
 	path, body, err := buildRequest(full, params)
 	if err != nil {
 		return gateway.ErrorResult("%v", err), nil

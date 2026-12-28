@@ -299,7 +299,8 @@ type FocusMsg struct{}
 // BlurMsg indicates a view lost focus.
 type BlurMsg struct{}
 
-// TerminalFocusMsg is sent when the terminal window gains OS focus.
+// TerminalFocusMsg is sent when the terminal window gains OS focus, and when
+// input arrives after the TUI has been idle.
 // Polling views should reschedule their poll timer at the new (faster) interval.
 type TerminalFocusMsg struct{}
 

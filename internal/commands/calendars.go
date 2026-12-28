@@ -187,8 +187,13 @@ func calendarSummary(calendar *basecamp.Calendar) string {
 	if calendar == nil {
 		return "Calendar"
 	}
-	if calendar.Name == "" {
-		return fmt.Sprintf("Calendar %d (%s)", calendar.ID, calendar.Color)
+	summary := calendar.Name
+	if summary == "" {
+		summary = fmt.Sprintf("Calendar %d", calendar.ID)
 	}
-	return fmt.Sprintf("%s (%s)", calendar.Name, calendar.Color)
+	// Basecamp sends a null color until someone picks one.
+	if calendar.Color != nil && *calendar.Color != "" {
+		summary += fmt.Sprintf(" (%s)", *calendar.Color)
+	}
+	return summary
 }

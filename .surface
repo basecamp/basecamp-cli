@@ -45,6 +45,8 @@ ARG basecamp calendars update 01 <color>
 ARG basecamp campfire delete 00 <id|url>
 ARG basecamp campfire line 00 <id|url>
 ARG basecamp campfire post 00 <message>
+ARG basecamp campfire reply 00 <id|url>
+ARG basecamp campfire reply 01 <message>
 ARG basecamp campfire show 00 <id|url>
 ARG basecamp campfire update 00 <id|url>
 ARG basecamp campfire update 01 [content]
@@ -84,6 +86,8 @@ ARG basecamp cards wormholes update 00 <id>
 ARG basecamp chat delete 00 <id|url>
 ARG basecamp chat line 00 <id|url>
 ARG basecamp chat post 00 <message>
+ARG basecamp chat reply 00 <id|url>
+ARG basecamp chat reply 01 <message>
 ARG basecamp chat show 00 <id|url>
 ARG basecamp chat update 00 <id|url>
 ARG basecamp chat update 01 [content]
@@ -93,7 +97,7 @@ ARG basecamp checkin answer create 00 <question-id>
 ARG basecamp checkin answer create 01 <content>
 ARG basecamp checkin answer show 00 <id|url>
 ARG basecamp checkin answer update 00 <id|url>
-ARG basecamp checkin answer update 01 <content>
+ARG basecamp checkin answer update 01 [content]
 ARG basecamp checkin answers 00 [question_id|url]
 ARG basecamp checkin question 00 <id|url>
 ARG basecamp checkin question answerers 00 <id|url>
@@ -111,7 +115,7 @@ ARG basecamp checkins answer create 00 <question-id>
 ARG basecamp checkins answer create 01 <content>
 ARG basecamp checkins answer show 00 <id|url>
 ARG basecamp checkins answer update 00 <id|url>
-ARG basecamp checkins answer update 01 <content>
+ARG basecamp checkins answer update 01 [content]
 ARG basecamp checkins answers 00 [question_id|url]
 ARG basecamp checkins question 00 <id|url>
 ARG basecamp checkins question answerers 00 <id|url>
@@ -140,6 +144,7 @@ ARG basecamp config set 01 <value>
 ARG basecamp config trust 00 [path]
 ARG basecamp config unset 00 <key>
 ARG basecamp config untrust 00 [path]
+ARG basecamp copy 00 <id|url>
 ARG basecamp docs archive 00 <id|url>
 ARG basecamp docs cloud-files create 00 [title]
 ARG basecamp docs cloud-files update 00 <id|url>
@@ -363,6 +368,7 @@ ARG basecamp messagetypes create 00 <name>
 ARG basecamp messagetypes delete 00 <id>
 ARG basecamp messagetypes show 00 <id>
 ARG basecamp messagetypes update 00 <id>
+ARG basecamp move 00 <id|url>
 ARG basecamp msgs archive 00 <id|url>
 ARG basecamp msgs copy 00 <id|url>
 ARG basecamp msgs create 00 <title>
@@ -447,6 +453,11 @@ ARG basecamp search 00 <query>
 ARG basecamp show 00 [type]
 ARG basecamp show 01 <id|url>
 ARG basecamp spotlight 00 <id|url>
+ARG basecamp stacks create 00 <name>
+ARG basecamp stacks delete 00 <id|url>
+ARG basecamp stacks show 00 <id|url>
+ARG basecamp stacks update 00 <id|url>
+ARG basecamp stacks update 01 <name>
 ARG basecamp subscriptions add 00 <id|url>
 ARG basecamp subscriptions add 01 [person_ids]
 ARG basecamp subscriptions remove 00 <id|url>
@@ -733,6 +744,7 @@ CMD basecamp campfire line
 CMD basecamp campfire list
 CMD basecamp campfire messages
 CMD basecamp campfire post
+CMD basecamp campfire reply
 CMD basecamp campfire show
 CMD basecamp campfire update
 CMD basecamp campfire upload
@@ -781,6 +793,7 @@ CMD basecamp chat line
 CMD basecamp chat list
 CMD basecamp chat messages
 CMD basecamp chat post
+CMD basecamp chat reply
 CMD basecamp chat show
 CMD basecamp chat update
 CMD basecamp chat upload
@@ -846,6 +859,7 @@ CMD basecamp config show
 CMD basecamp config trust
 CMD basecamp config unset
 CMD basecamp config untrust
+CMD basecamp copy
 CMD basecamp docs
 CMD basecamp docs archive
 CMD basecamp docs cloud-files
@@ -1188,6 +1202,7 @@ CMD basecamp messagetypes list
 CMD basecamp messagetypes show
 CMD basecamp messagetypes update
 CMD basecamp migrate
+CMD basecamp move
 CMD basecamp msgs
 CMD basecamp msgs archive
 CMD basecamp msgs copy
@@ -1321,6 +1336,12 @@ CMD basecamp show
 CMD basecamp skill
 CMD basecamp skill install
 CMD basecamp spotlight
+CMD basecamp stacks
+CMD basecamp stacks create
+CMD basecamp stacks delete
+CMD basecamp stacks list
+CMD basecamp stacks show
+CMD basecamp stacks update
 CMD basecamp subscriptions
 CMD basecamp subscriptions add
 CMD basecamp subscriptions remove
@@ -3280,6 +3301,30 @@ FLAG basecamp campfire post --stats type=bool
 FLAG basecamp campfire post --styled type=bool
 FLAG basecamp campfire post --todolist type=string
 FLAG basecamp campfire post --verbose type=count
+FLAG basecamp campfire reply --account type=string
+FLAG basecamp campfire reply --agent type=bool
+FLAG basecamp campfire reply --cache-dir type=string
+FLAG basecamp campfire reply --content type=string
+FLAG basecamp campfire reply --content-type type=string
+FLAG basecamp campfire reply --count type=bool
+FLAG basecamp campfire reply --help type=bool
+FLAG basecamp campfire reply --hints type=bool
+FLAG basecamp campfire reply --ids-only type=bool
+FLAG basecamp campfire reply --in type=string
+FLAG basecamp campfire reply --jq type=string
+FLAG basecamp campfire reply --json type=bool
+FLAG basecamp campfire reply --markdown type=bool
+FLAG basecamp campfire reply --md type=bool
+FLAG basecamp campfire reply --no-hints type=bool
+FLAG basecamp campfire reply --no-stats type=bool
+FLAG basecamp campfire reply --profile type=string
+FLAG basecamp campfire reply --project type=string
+FLAG basecamp campfire reply --quiet type=bool
+FLAG basecamp campfire reply --room type=string
+FLAG basecamp campfire reply --stats type=bool
+FLAG basecamp campfire reply --styled type=bool
+FLAG basecamp campfire reply --todolist type=string
+FLAG basecamp campfire reply --verbose type=count
 FLAG basecamp campfire show --account type=string
 FLAG basecamp campfire show --agent type=bool
 FLAG basecamp campfire show --all-comments type=bool
@@ -4421,6 +4466,30 @@ FLAG basecamp chat post --stats type=bool
 FLAG basecamp chat post --styled type=bool
 FLAG basecamp chat post --todolist type=string
 FLAG basecamp chat post --verbose type=count
+FLAG basecamp chat reply --account type=string
+FLAG basecamp chat reply --agent type=bool
+FLAG basecamp chat reply --cache-dir type=string
+FLAG basecamp chat reply --content type=string
+FLAG basecamp chat reply --content-type type=string
+FLAG basecamp chat reply --count type=bool
+FLAG basecamp chat reply --help type=bool
+FLAG basecamp chat reply --hints type=bool
+FLAG basecamp chat reply --ids-only type=bool
+FLAG basecamp chat reply --in type=string
+FLAG basecamp chat reply --jq type=string
+FLAG basecamp chat reply --json type=bool
+FLAG basecamp chat reply --markdown type=bool
+FLAG basecamp chat reply --md type=bool
+FLAG basecamp chat reply --no-hints type=bool
+FLAG basecamp chat reply --no-stats type=bool
+FLAG basecamp chat reply --profile type=string
+FLAG basecamp chat reply --project type=string
+FLAG basecamp chat reply --quiet type=bool
+FLAG basecamp chat reply --room type=string
+FLAG basecamp chat reply --stats type=bool
+FLAG basecamp chat reply --styled type=bool
+FLAG basecamp chat reply --todolist type=string
+FLAG basecamp chat reply --verbose type=count
 FLAG basecamp chat show --account type=string
 FLAG basecamp chat show --agent type=bool
 FLAG basecamp chat show --all-comments type=bool
@@ -4593,6 +4662,7 @@ FLAG basecamp checkin answer update --account type=string
 FLAG basecamp checkin answer update --agent type=bool
 FLAG basecamp checkin answer update --cache-dir type=string
 FLAG basecamp checkin answer update --count type=bool
+FLAG basecamp checkin answer update --date type=string
 FLAG basecamp checkin answer update --format type=string
 FLAG basecamp checkin answer update --help type=bool
 FLAG basecamp checkin answer update --hints type=bool
@@ -4732,12 +4802,14 @@ FLAG basecamp checkin question create --profile type=string
 FLAG basecamp checkin question create --project type=string
 FLAG basecamp checkin question create --questionnaire type=string
 FLAG basecamp checkin question create --quiet type=bool
+FLAG basecamp checkin question create --start-date type=string
 FLAG basecamp checkin question create --stats type=bool
 FLAG basecamp checkin question create --styled type=bool
 FLAG basecamp checkin question create --time type=string
 FLAG basecamp checkin question create --todolist type=string
 FLAG basecamp checkin question create --verbose type=count
 FLAG basecamp checkin question create --visible-to-clients type=bool
+FLAG basecamp checkin question create --week-of-month type=string
 FLAG basecamp checkin question move --account type=string
 FLAG basecamp checkin question move --agent type=bool
 FLAG basecamp checkin question move --cache-dir type=string
@@ -4877,11 +4949,13 @@ FLAG basecamp checkin question update --profile type=string
 FLAG basecamp checkin question update --project type=string
 FLAG basecamp checkin question update --questionnaire type=string
 FLAG basecamp checkin question update --quiet type=bool
+FLAG basecamp checkin question update --start-date type=string
 FLAG basecamp checkin question update --stats type=bool
 FLAG basecamp checkin question update --styled type=bool
 FLAG basecamp checkin question update --time type=string
 FLAG basecamp checkin question update --todolist type=string
 FLAG basecamp checkin question update --verbose type=count
+FLAG basecamp checkin question update --week-of-month type=string
 FLAG basecamp checkin questions --account type=string
 FLAG basecamp checkin questions --agent type=bool
 FLAG basecamp checkin questions --all type=bool
@@ -5031,6 +5105,7 @@ FLAG basecamp checkins answer update --account type=string
 FLAG basecamp checkins answer update --agent type=bool
 FLAG basecamp checkins answer update --cache-dir type=string
 FLAG basecamp checkins answer update --count type=bool
+FLAG basecamp checkins answer update --date type=string
 FLAG basecamp checkins answer update --format type=string
 FLAG basecamp checkins answer update --help type=bool
 FLAG basecamp checkins answer update --hints type=bool
@@ -5170,12 +5245,14 @@ FLAG basecamp checkins question create --profile type=string
 FLAG basecamp checkins question create --project type=string
 FLAG basecamp checkins question create --questionnaire type=string
 FLAG basecamp checkins question create --quiet type=bool
+FLAG basecamp checkins question create --start-date type=string
 FLAG basecamp checkins question create --stats type=bool
 FLAG basecamp checkins question create --styled type=bool
 FLAG basecamp checkins question create --time type=string
 FLAG basecamp checkins question create --todolist type=string
 FLAG basecamp checkins question create --verbose type=count
 FLAG basecamp checkins question create --visible-to-clients type=bool
+FLAG basecamp checkins question create --week-of-month type=string
 FLAG basecamp checkins question move --account type=string
 FLAG basecamp checkins question move --agent type=bool
 FLAG basecamp checkins question move --cache-dir type=string
@@ -5315,11 +5392,13 @@ FLAG basecamp checkins question update --profile type=string
 FLAG basecamp checkins question update --project type=string
 FLAG basecamp checkins question update --questionnaire type=string
 FLAG basecamp checkins question update --quiet type=bool
+FLAG basecamp checkins question update --start-date type=string
 FLAG basecamp checkins question update --stats type=bool
 FLAG basecamp checkins question update --styled type=bool
 FLAG basecamp checkins question update --time type=string
 FLAG basecamp checkins question update --todolist type=string
 FLAG basecamp checkins question update --verbose type=count
+FLAG basecamp checkins question update --week-of-month type=string
 FLAG basecamp checkins questions --account type=string
 FLAG basecamp checkins questions --agent type=bool
 FLAG basecamp checkins questions --all type=bool
@@ -5929,6 +6008,37 @@ FLAG basecamp config untrust --stats type=bool
 FLAG basecamp config untrust --styled type=bool
 FLAG basecamp config untrust --todolist type=string
 FLAG basecamp config untrust --verbose type=count
+FLAG basecamp copy --account type=string
+FLAG basecamp copy --agent type=bool
+FLAG basecamp copy --cache-dir type=string
+FLAG basecamp copy --count type=bool
+FLAG basecamp copy --help type=bool
+FLAG basecamp copy --hints type=bool
+FLAG basecamp copy --ids-only type=bool
+FLAG basecamp copy --in type=string
+FLAG basecamp copy --include-comments type=bool
+FLAG basecamp copy --jq type=string
+FLAG basecamp copy --json type=bool
+FLAG basecamp copy --markdown type=bool
+FLAG basecamp copy --md type=bool
+FLAG basecamp copy --no-hints type=bool
+FLAG basecamp copy --no-stats type=bool
+FLAG basecamp copy --profile type=string
+FLAG basecamp copy --project type=string
+FLAG basecamp copy --quiet type=bool
+FLAG basecamp copy --stats type=bool
+FLAG basecamp copy --styled type=bool
+FLAG basecamp copy --to-board type=string
+FLAG basecamp copy --to-card-table type=string
+FLAG basecamp copy --to-folder type=string
+FLAG basecamp copy --to-inbox type=string
+FLAG basecamp copy --to-list type=string
+FLAG basecamp copy --to-project type=string
+FLAG basecamp copy --to-questionnaire type=string
+FLAG basecamp copy --to-schedule type=string
+FLAG basecamp copy --to-todoset type=string
+FLAG basecamp copy --todolist type=string
+FLAG basecamp copy --verbose type=count
 FLAG basecamp docs --account type=string
 FLAG basecamp docs --agent type=bool
 FLAG basecamp docs --cache-dir type=string
@@ -14655,6 +14765,36 @@ FLAG basecamp migrate --stats type=bool
 FLAG basecamp migrate --styled type=bool
 FLAG basecamp migrate --todolist type=string
 FLAG basecamp migrate --verbose type=count
+FLAG basecamp move --account type=string
+FLAG basecamp move --agent type=bool
+FLAG basecamp move --cache-dir type=string
+FLAG basecamp move --count type=bool
+FLAG basecamp move --help type=bool
+FLAG basecamp move --hints type=bool
+FLAG basecamp move --ids-only type=bool
+FLAG basecamp move --in type=string
+FLAG basecamp move --jq type=string
+FLAG basecamp move --json type=bool
+FLAG basecamp move --markdown type=bool
+FLAG basecamp move --md type=bool
+FLAG basecamp move --no-hints type=bool
+FLAG basecamp move --no-stats type=bool
+FLAG basecamp move --profile type=string
+FLAG basecamp move --project type=string
+FLAG basecamp move --quiet type=bool
+FLAG basecamp move --stats type=bool
+FLAG basecamp move --styled type=bool
+FLAG basecamp move --to-board type=string
+FLAG basecamp move --to-card-table type=string
+FLAG basecamp move --to-folder type=string
+FLAG basecamp move --to-inbox type=string
+FLAG basecamp move --to-list type=string
+FLAG basecamp move --to-project type=string
+FLAG basecamp move --to-questionnaire type=string
+FLAG basecamp move --to-schedule type=string
+FLAG basecamp move --to-todoset type=string
+FLAG basecamp move --todolist type=string
+FLAG basecamp move --verbose type=count
 FLAG basecamp msgs --account type=string
 FLAG basecamp msgs --agent type=bool
 FLAG basecamp msgs --cache-dir type=string
@@ -17237,6 +17377,8 @@ FLAG basecamp schedule create --people type=string
 FLAG basecamp schedule create --profile type=string
 FLAG basecamp schedule create --project type=string
 FLAG basecamp schedule create --quiet type=bool
+FLAG basecamp schedule create --repeat type=string
+FLAG basecamp schedule create --repeat-until type=string
 FLAG basecamp schedule create --schedule type=string
 FLAG basecamp schedule create --start type=string
 FLAG basecamp schedule create --starts-at type=string
@@ -17244,6 +17386,7 @@ FLAG basecamp schedule create --stats type=bool
 FLAG basecamp schedule create --styled type=bool
 FLAG basecamp schedule create --subscribe type=string
 FLAG basecamp schedule create --summary type=string
+FLAG basecamp schedule create --time-zone type=string
 FLAG basecamp schedule create --title type=string
 FLAG basecamp schedule create --todolist type=string
 FLAG basecamp schedule create --verbose type=count
@@ -17678,6 +17821,134 @@ FLAG basecamp spotlight --stats type=bool
 FLAG basecamp spotlight --styled type=bool
 FLAG basecamp spotlight --todolist type=string
 FLAG basecamp spotlight --verbose type=count
+FLAG basecamp stacks --account type=string
+FLAG basecamp stacks --agent type=bool
+FLAG basecamp stacks --cache-dir type=string
+FLAG basecamp stacks --count type=bool
+FLAG basecamp stacks --help type=bool
+FLAG basecamp stacks --hints type=bool
+FLAG basecamp stacks --ids-only type=bool
+FLAG basecamp stacks --in type=string
+FLAG basecamp stacks --jq type=string
+FLAG basecamp stacks --json type=bool
+FLAG basecamp stacks --markdown type=bool
+FLAG basecamp stacks --md type=bool
+FLAG basecamp stacks --no-hints type=bool
+FLAG basecamp stacks --no-stats type=bool
+FLAG basecamp stacks --profile type=string
+FLAG basecamp stacks --project type=string
+FLAG basecamp stacks --quiet type=bool
+FLAG basecamp stacks --stats type=bool
+FLAG basecamp stacks --styled type=bool
+FLAG basecamp stacks --todolist type=string
+FLAG basecamp stacks --verbose type=count
+FLAG basecamp stacks create --account type=string
+FLAG basecamp stacks create --agent type=bool
+FLAG basecamp stacks create --cache-dir type=string
+FLAG basecamp stacks create --count type=bool
+FLAG basecamp stacks create --help type=bool
+FLAG basecamp stacks create --hints type=bool
+FLAG basecamp stacks create --ids-only type=bool
+FLAG basecamp stacks create --in type=string
+FLAG basecamp stacks create --jq type=string
+FLAG basecamp stacks create --json type=bool
+FLAG basecamp stacks create --markdown type=bool
+FLAG basecamp stacks create --md type=bool
+FLAG basecamp stacks create --no-hints type=bool
+FLAG basecamp stacks create --no-stats type=bool
+FLAG basecamp stacks create --profile type=string
+FLAG basecamp stacks create --project type=string
+FLAG basecamp stacks create --projects type=stringArray
+FLAG basecamp stacks create --quiet type=bool
+FLAG basecamp stacks create --stats type=bool
+FLAG basecamp stacks create --styled type=bool
+FLAG basecamp stacks create --todolist type=string
+FLAG basecamp stacks create --verbose type=count
+FLAG basecamp stacks delete --account type=string
+FLAG basecamp stacks delete --agent type=bool
+FLAG basecamp stacks delete --cache-dir type=string
+FLAG basecamp stacks delete --count type=bool
+FLAG basecamp stacks delete --force type=bool
+FLAG basecamp stacks delete --help type=bool
+FLAG basecamp stacks delete --hints type=bool
+FLAG basecamp stacks delete --ids-only type=bool
+FLAG basecamp stacks delete --in type=string
+FLAG basecamp stacks delete --jq type=string
+FLAG basecamp stacks delete --json type=bool
+FLAG basecamp stacks delete --markdown type=bool
+FLAG basecamp stacks delete --md type=bool
+FLAG basecamp stacks delete --no-hints type=bool
+FLAG basecamp stacks delete --no-stats type=bool
+FLAG basecamp stacks delete --profile type=string
+FLAG basecamp stacks delete --project type=string
+FLAG basecamp stacks delete --quiet type=bool
+FLAG basecamp stacks delete --stats type=bool
+FLAG basecamp stacks delete --styled type=bool
+FLAG basecamp stacks delete --todolist type=string
+FLAG basecamp stacks delete --verbose type=count
+FLAG basecamp stacks list --account type=string
+FLAG basecamp stacks list --agent type=bool
+FLAG basecamp stacks list --cache-dir type=string
+FLAG basecamp stacks list --count type=bool
+FLAG basecamp stacks list --help type=bool
+FLAG basecamp stacks list --hints type=bool
+FLAG basecamp stacks list --ids-only type=bool
+FLAG basecamp stacks list --in type=string
+FLAG basecamp stacks list --jq type=string
+FLAG basecamp stacks list --json type=bool
+FLAG basecamp stacks list --markdown type=bool
+FLAG basecamp stacks list --md type=bool
+FLAG basecamp stacks list --no-hints type=bool
+FLAG basecamp stacks list --no-stats type=bool
+FLAG basecamp stacks list --profile type=string
+FLAG basecamp stacks list --project type=string
+FLAG basecamp stacks list --quiet type=bool
+FLAG basecamp stacks list --stats type=bool
+FLAG basecamp stacks list --styled type=bool
+FLAG basecamp stacks list --todolist type=string
+FLAG basecamp stacks list --verbose type=count
+FLAG basecamp stacks show --account type=string
+FLAG basecamp stacks show --agent type=bool
+FLAG basecamp stacks show --cache-dir type=string
+FLAG basecamp stacks show --count type=bool
+FLAG basecamp stacks show --help type=bool
+FLAG basecamp stacks show --hints type=bool
+FLAG basecamp stacks show --ids-only type=bool
+FLAG basecamp stacks show --in type=string
+FLAG basecamp stacks show --jq type=string
+FLAG basecamp stacks show --json type=bool
+FLAG basecamp stacks show --markdown type=bool
+FLAG basecamp stacks show --md type=bool
+FLAG basecamp stacks show --no-hints type=bool
+FLAG basecamp stacks show --no-stats type=bool
+FLAG basecamp stacks show --profile type=string
+FLAG basecamp stacks show --project type=string
+FLAG basecamp stacks show --quiet type=bool
+FLAG basecamp stacks show --stats type=bool
+FLAG basecamp stacks show --styled type=bool
+FLAG basecamp stacks show --todolist type=string
+FLAG basecamp stacks show --verbose type=count
+FLAG basecamp stacks update --account type=string
+FLAG basecamp stacks update --agent type=bool
+FLAG basecamp stacks update --cache-dir type=string
+FLAG basecamp stacks update --count type=bool
+FLAG basecamp stacks update --help type=bool
+FLAG basecamp stacks update --hints type=bool
+FLAG basecamp stacks update --ids-only type=bool
+FLAG basecamp stacks update --in type=string
+FLAG basecamp stacks update --jq type=string
+FLAG basecamp stacks update --json type=bool
+FLAG basecamp stacks update --markdown type=bool
+FLAG basecamp stacks update --md type=bool
+FLAG basecamp stacks update --no-hints type=bool
+FLAG basecamp stacks update --no-stats type=bool
+FLAG basecamp stacks update --profile type=string
+FLAG basecamp stacks update --project type=string
+FLAG basecamp stacks update --quiet type=bool
+FLAG basecamp stacks update --stats type=bool
+FLAG basecamp stacks update --styled type=bool
+FLAG basecamp stacks update --todolist type=string
+FLAG basecamp stacks update --verbose type=count
 FLAG basecamp subscriptions --account type=string
 FLAG basecamp subscriptions --agent type=bool
 FLAG basecamp subscriptions --cache-dir type=string
@@ -18270,9 +18541,11 @@ FLAG basecamp timeline --md type=bool
 FLAG basecamp timeline --no-hints type=bool
 FLAG basecamp timeline --no-stats type=bool
 FLAG basecamp timeline --page type=int
+FLAG basecamp timeline --people type=stringSlice
 FLAG basecamp timeline --person type=string
 FLAG basecamp timeline --profile type=string
 FLAG basecamp timeline --project type=string
+FLAG basecamp timeline --projects type=stringSlice
 FLAG basecamp timeline --quiet type=bool
 FLAG basecamp timeline --since type=string
 FLAG basecamp timeline --stats type=bool
@@ -20172,6 +20445,8 @@ FLAG basecamp todos create --notify-on-completion type=string
 FLAG basecamp todos create --profile type=string
 FLAG basecamp todos create --project type=string
 FLAG basecamp todos create --quiet type=bool
+FLAG basecamp todos create --repeat type=string
+FLAG basecamp todos create --repeat-until type=string
 FLAG basecamp todos create --stats type=bool
 FLAG basecamp todos create --styled type=bool
 FLAG basecamp todos create --to type=string
@@ -20450,6 +20725,7 @@ FLAG basecamp todos update --no-description type=bool
 FLAG basecamp todos update --no-due type=bool
 FLAG basecamp todos update --no-hints type=bool
 FLAG basecamp todos update --no-notify-on-completion type=bool
+FLAG basecamp todos update --no-repeat type=bool
 FLAG basecamp todos update --no-starts-on type=bool
 FLAG basecamp todos update --no-stats type=bool
 FLAG basecamp todos update --notify type=bool
@@ -20457,6 +20733,8 @@ FLAG basecamp todos update --notify-on-completion type=string
 FLAG basecamp todos update --profile type=string
 FLAG basecamp todos update --project type=string
 FLAG basecamp todos update --quiet type=bool
+FLAG basecamp todos update --repeat type=string
+FLAG basecamp todos update --repeat-until type=string
 FLAG basecamp todos update --starts-on type=string
 FLAG basecamp todos update --stats type=bool
 FLAG basecamp todos update --styled type=bool
@@ -24176,6 +24454,7 @@ SUB basecamp campfire line
 SUB basecamp campfire list
 SUB basecamp campfire messages
 SUB basecamp campfire post
+SUB basecamp campfire reply
 SUB basecamp campfire show
 SUB basecamp campfire update
 SUB basecamp campfire upload
@@ -24224,6 +24503,7 @@ SUB basecamp chat line
 SUB basecamp chat list
 SUB basecamp chat messages
 SUB basecamp chat post
+SUB basecamp chat reply
 SUB basecamp chat show
 SUB basecamp chat update
 SUB basecamp chat upload
@@ -24289,6 +24569,7 @@ SUB basecamp config show
 SUB basecamp config trust
 SUB basecamp config unset
 SUB basecamp config untrust
+SUB basecamp copy
 SUB basecamp docs
 SUB basecamp docs archive
 SUB basecamp docs cloud-files
@@ -24631,6 +24912,7 @@ SUB basecamp messagetypes list
 SUB basecamp messagetypes show
 SUB basecamp messagetypes update
 SUB basecamp migrate
+SUB basecamp move
 SUB basecamp msgs
 SUB basecamp msgs archive
 SUB basecamp msgs copy
@@ -24764,6 +25046,12 @@ SUB basecamp show
 SUB basecamp skill
 SUB basecamp skill install
 SUB basecamp spotlight
+SUB basecamp stacks
+SUB basecamp stacks create
+SUB basecamp stacks delete
+SUB basecamp stacks list
+SUB basecamp stacks show
+SUB basecamp stacks update
 SUB basecamp subscriptions
 SUB basecamp subscriptions add
 SUB basecamp subscriptions remove

@@ -622,3 +622,137 @@ func TestCheckinsQuestionUpdateRefusesAScheduleItCannotComplete(t *testing.T) {
 	assert.Contains(t, err.Error(), "--frequency")
 	assert.Nil(t, transport.recordedBody, "an incomplete schedule must not be sent")
 }
+
+func TestCheckinsQuestionCreateSendsWeekOfMonthAndStartDate(t *testing.T) {
+	transport := runCheckinsQuestionCreate(t, "How are you?", "--frequency", "every_month", "--days", "5", "--week-of-month", "last", "--start-date", "2027-02-01")
+	assert.Equal(t, map[string]any{"frequency": "every_month", "days": []any{5.0}, "time_of_day": "17:00", "week_instance": -1.0, "start_date": "2027-02-01"},
+		transport.recordedBody["schedule"])
+
+	transport = runCheckinsQuestionCreate(t, "How are you?")
+	assert.NotContains(t, transport.recordedBody["schedule"], "week_instance")
+	assert.NotContains(t, transport.recordedBody["schedule"], "start_date")
+}
+
+func TestCheckinsQuestionUpdateChangesOnlyTheNamedPartOfTheSchedule(t *testing.T) {
+	const monthly = `{"id":789,"title":"How are you?","type":"Question","schedule":{"frequency":"every_month","days":[5],"hour":9,"minute":30,"week_instance":2,"start_date":"2026-09-28"}}`
+	for _, tc := range []struct {
+		args []string
+		week float64
+		from string
+	}{
+		{[]string{"789", "--week-of-month", "last"}, -1, "2026-09-28"},
+		{[]string{"789", "--start-date", "2027-01-04"}, 2, "2027-01-04"},
+	} {
+		transport := &mockCheckinsQuestionUpdateTransport{question: monthly}
+		app, _ := newTestAppWithTransport(t, transport)
+		app.Config.ProjectID = "123"
+
+		project := ""
+		require.NoError(t, executeCommand(newCheckinsQuestionUpdateCmd(&project), app, tc.args...))
+		assert.Equal(t, map[string]any{"frequency": "every_month", "days": []any{5.0}, "time_of_day": "09:30", "week_instance": tc.week, "start_date": tc.from},
+			transport.recordedBody["schedule"], "args %v", tc.args)
+	}
+}
+
+// BC3 accepts a week of the month it won't honor: on another frequency it drops
+// it, and a monthly question is asked on its first day only.
+func TestCheckinsQuestionRefusesAScheduleBasecampWouldNotHonor(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--week-of-month", "last"}, "needs an every_month question"},
+		{[]string{"--week-of-month", "last", "--frequency", "every_month", "--days", "1,2"}, "needs one day"},
+		{[]string{"--week-of-month", "fifth"}, "Invalid --week-of-month"},
+		{[]string{"--week-of-month", ""}, "Invalid --week-of-month"},
+		{[]string{"--start-date", "2027-13-45"}, "Invalid --start-date"},
+		{[]string{"--start-date", ""}, "Invalid --start-date"},
+	} {
+		project := ""
+
+		create := &mockCheckinsQuestionCreateTransport{}
+		app, _ := newTestAppWithTransport(t, create)
+		app.Config.ProjectID = "123"
+		err := executeCommand(newCheckinsQuestionCreateCmd(&project), app, append([]string{"How are you?"}, tc.args...)...)
+		require.ErrorContains(t, err, tc.want, "create %v", tc.args)
+		assert.Nil(t, create.recordedBody)
+
+		update := &mockCheckinsQuestionUpdateTransport{}
+		app, _ = newTestAppWithTransport(t, update)
+		app.Config.ProjectID = "123"
+		err = executeCommand(newCheckinsQuestionUpdateCmd(&project), app, append([]string{"789"}, tc.args...)...)
+		require.ErrorContains(t, err, tc.want, "update %v", tc.args)
+		assert.Nil(t, update.recordedBody)
+	}
+}
+
+func TestQuestionWeekInstance(t *testing.T) {
+	for in, want := range map[string]int{"first": 1, "2": 2, "Third": 3, " fourth ": 4, "last": -1, "-1": -1} {
+		got, err := questionWeekInstance(in)
+		require.NoError(t, err, in)
+		assert.Equal(t, want, got, in)
+	}
+}
+
+// mockCheckinsAnswerUpdateTransport serves answer 789, dated 2026-03-25 and
+// holding a mention expanded as Basecamp returns it, and records the PUT.
+type mockCheckinsAnswerUpdateTransport struct {
+	recordedBody map[string]any
+}
+
+func (m *mockCheckinsAnswerUpdateTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	const answer = `{"id":789,"type":"Question::Answer","group_on":"2026-03-25","content":"<p>Hi <bc-attachment sgid=\"abc\"><figure>Ann</figure></bc-attachment></p>"}`
+
+	status, body := 200, answer
+	switch {
+	case strings.Contains(req.URL.Path, "/projects.json"):
+		body = `[{"id":123,"name":"Test Project"}]`
+	case !strings.Contains(req.URL.Path, "/question_answers/789"):
+		status, body = 404, `{"error":"Not Found"}`
+	case req.Method == "PUT":
+		defer req.Body.Close()
+		if err := json.NewDecoder(req.Body).Decode(&m.recordedBody); err != nil {
+			return nil, err
+		}
+	}
+	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{"Content-Type": {"application/json"}}}, nil
+}
+
+func runCheckinsAnswerUpdate(t *testing.T, args ...string) (*mockCheckinsAnswerUpdateTransport, error) {
+	t.Helper()
+	originalNow := checkinsNow
+	checkinsNow = func() time.Time { return time.Date(2026, 3, 27, 9, 30, 0, 0, time.Local) }
+	t.Cleanup(func() { checkinsNow = originalNow })
+
+	transport := &mockCheckinsAnswerUpdateTransport{}
+	app, _ := newTestAppWithTransport(t, transport)
+	app.Config.ProjectID = "123"
+
+	project := ""
+	return transport, executeCommand(newCheckinsAnswerUpdateCmd(&project), app, args...)
+}
+
+func TestCheckinsAnswerUpdateDate(t *testing.T) {
+	for _, tc := range []struct {
+		args          []string
+		content, date string
+	}{
+		{[]string{"789", "new text"}, "<p>new text</p>", "2026-03-25"},
+		{[]string{"789", "new text", "--date", "2026-03-20"}, "<p>new text</p>", "2026-03-20"},
+		// A date on its own keeps the text, with the mention collapsed: sent
+		// back expanded, Basecamp stores its figure as content of its own.
+		{[]string{"789", "--date", "yesterday"}, `<p>Hi <bc-attachment sgid="abc"></bc-attachment></p>`, "2026-03-26"},
+	} {
+		transport, err := runCheckinsAnswerUpdate(t, tc.args...)
+		require.NoError(t, err, "args %v", tc.args)
+		assert.Equal(t, map[string]any{"content": tc.content, "group_on": tc.date}, transport.recordedBody, "args %v", tc.args)
+	}
+}
+
+func TestCheckinsAnswerUpdateRefusesBadDates(t *testing.T) {
+	for _, args := range [][]string{{"789", "--date", "someday"}, {"789", "text", "--date", ""}} {
+		transport, err := runCheckinsAnswerUpdate(t, args...)
+		require.Error(t, err, "args %v", args)
+		assert.Nil(t, transport.recordedBody, "args %v", args)
+	}
+}

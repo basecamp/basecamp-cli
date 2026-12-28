@@ -334,6 +334,38 @@ func TestHubSetTerminalFocused(t *testing.T) {
 	assert.Equal(t, 10*time.Second, pool.PollInterval())
 }
 
+func TestHubSetIdle(t *testing.T) {
+	h := NewHub(NewMultiStore(nil), "")
+	h.EnsureAccount("aaa")
+
+	globalPool := NewPool[int]("g-poll", PoolConfig{PollBase: 5 * time.Second}, nil)
+	acctPool := NewPool[int]("a-poll", PoolConfig{PollBase: 10 * time.Second}, nil)
+	h.Global().Register("g-poll", globalPool)
+	h.Account().Register("a-poll", acctPool)
+
+	h.SetIdle(true)
+	assert.Equal(t, IdlePollInterval, globalPool.PollInterval())
+	assert.Equal(t, IdlePollInterval, acctPool.PollInterval())
+
+	// Realms and pools created while idle inherit it.
+	h.EnsureProject(42)
+	projPool := NewPool[int]("p-poll", PoolConfig{PollBase: 20 * time.Second}, nil)
+	h.Project().Register("p-poll", projPool)
+	keyed := RealmPool(h.Project(), "keyed", func() *KeyedPool[int, int] {
+		return NewKeyedPool(func(int) *Pool[int] {
+			return NewPool[int]("k", PoolConfig{PollBase: 5 * time.Second}, nil)
+		})
+	})
+	assert.Equal(t, IdlePollInterval, projPool.PollInterval())
+	assert.Equal(t, IdlePollInterval, keyed.Get(1).PollInterval())
+
+	h.SetIdle(false)
+	assert.Equal(t, 5*time.Second, globalPool.PollInterval())
+	assert.Equal(t, 10*time.Second, acctPool.PollInterval())
+	assert.Equal(t, 20*time.Second, projPool.PollInterval())
+	assert.Equal(t, 5*time.Second, keyed.Get(1).PollInterval())
+}
+
 func TestHubSetTerminalFocusedNilRealms(t *testing.T) {
 	h := NewHub(NewMultiStore(nil), "")
 	// No account or project realm — should not panic.

@@ -123,6 +123,8 @@ basecamp todos list --in 12345                    # Todos in a project
 basecamp todos create "Fix bug" --in 12345        # Create todo
 basecamp todos complete 67890                     # Complete todo
 basecamp cards done 67890 --in 12345              # Complete card (move to Done)
+basecamp move 67890 --to-project "Marketing"      # Move any item to another project
+basecamp copy 67890 --to-project "Marketing"      # Copy any item
 basecamp search "authentication"                  # Search across projects
 basecamp files list --in 12345                    # List docs & files
 basecamp cards list --in 12345                    # List cards (Kanban)
@@ -506,6 +508,12 @@ another container, in its project or another one, as the web's Move… and
 Copy… dialogs do: they wait for Basecamp to finish and return the new
 recording, and a failure says whether trying again is safe.
 
+Rich text, such as a message's content or a to-do's description, is read as
+Markdown and converted the way the commands convert it. An action that takes
+rich text also takes `format`: pass `html` to send HTML as it is, for example
+when writing back what Basecamp returned. Chat lines are posted as plain text
+unless `content_type` is `text/html`.
+
 ```bash
 basecamp mcp --read-only                 # serve only read-only actions
 basecamp mcp --domains projects,todos    # narrow the served surface (fails closed on unknown keys)
@@ -523,6 +531,7 @@ basecamp mcp --domains projects,todos    # narrow the served surface (fails clos
 
 ~/.cache/basecamp/            # Ephemeral tool data
 ├── completion.json           #   Tab completion cache
+├── responses/                #   Cached API responses, deleted after 7 days unused
 └── resilience/               #   Circuit breaker state
 
 .basecamp/                    # Per-repo (committed to git)

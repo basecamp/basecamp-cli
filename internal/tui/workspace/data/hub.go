@@ -31,6 +31,7 @@ type Hub struct {
 	accountID       string // tracks which account the realm belongs to
 	projectID       int64  // tracks which project the realm belongs to
 	terminalFocused bool   // persisted so new realms/pools inherit the state
+	idle            bool   // persisted so new realms/pools inherit the state
 	multi           *MultiStore
 	metrics         *PoolMetrics
 	roomStore       *RoomStore                     // optional; filters BonfireRooms when non-nil
@@ -155,10 +156,7 @@ func (h *Hub) EnsureProject(projectID int64) *Realm {
 	if h.account != nil {
 		parent = h.account.Context()
 	}
-	h.project = NewRealm(fmt.Sprintf("project:%d", projectID), parent)
-	if !h.terminalFocused {
-		h.project.SetTerminalFocused(false)
-	}
+	h.project = h.inheritState(NewRealm(fmt.Sprintf("project:%d", projectID), parent))
 	return h.project
 }
 
@@ -173,12 +171,20 @@ func (h *Hub) LeaveProject() {
 	}
 }
 
-// newRealm creates a realm parented to global, inheriting terminal focus state.
-// Must be called with h.mu held.
+// newRealm creates a realm parented to global, inheriting terminal focus
+// and idle state. Must be called with h.mu held.
 func (h *Hub) newRealm(name string) *Realm {
-	r := NewRealm(name, h.global.Context())
+	return h.inheritState(NewRealm(name, h.global.Context()))
+}
+
+// inheritState passes the hub's terminal focus and idle state to a new realm.
+// Must be called with h.mu held.
+func (h *Hub) inheritState(r *Realm) *Realm {
 	if !h.terminalFocused {
 		r.SetTerminalFocused(false)
+	}
+	if h.idle {
+		r.SetIdle(true)
 	}
 	return r
 }
@@ -196,6 +202,21 @@ func (h *Hub) SetTerminalFocused(focused bool) {
 	}
 	if h.project != nil {
 		h.project.SetTerminalFocused(focused)
+	}
+}
+
+// SetIdle propagates idle state to all active realms. While nobody is using
+// the TUI, poll intervals stretch to at least IdlePollInterval.
+func (h *Hub) SetIdle(idle bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.idle = idle
+	h.global.SetIdle(idle)
+	if h.account != nil {
+		h.account.SetIdle(idle)
+	}
+	if h.project != nil {
+		h.project.SetIdle(idle)
 	}
 }
 

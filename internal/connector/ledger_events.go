@@ -365,9 +365,9 @@ func scheduledBlockedWhere(buckets []int64) (string, []any) {
 // twice, or where a tombstone whose payload has been dropped is picked up as
 // work with nothing in it.
 //
-// Blocked is not terminal on purpose: it is retained and retried — on the
-// timer DueBlockedRetries feeds, and on a person's redispatch — so it has
-// edges back into the working states. Completed and discarded have none.
+// Blocked is not terminal on purpose: it is retained and retried, on the
+// timer DueBlockedRetries feeds, so it has edges back into the working
+// states. Completed and discarded have none.
 var lifecycle = map[RecordState][]RecordState{
 	// seen to queued is one edge, not two: admission commits an admitted
 	// verdict AS queued when the conversation is already live — another

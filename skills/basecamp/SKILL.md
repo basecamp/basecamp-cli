@@ -137,13 +137,13 @@ where supported.
   pass `--in <project>` or the scope shown by leaf help.
 - Use non-interactive output for agent work. Do not allow an ambiguous picker to
   block execution.
-- When a result reports content or description attachments, download and inspect
-  them; images often hold the task's context.
-- A move into another container prints the item's new ID; use it afterwards,
-  since the old ID stops taking writes. A copy prints its own ID. Never repeat a
-  copy: Basecamp files it in the background, so a copy that is still running or
-  lost its answer may already exist. Check with `basecamp filings show <id>`
-  or the hint it printed.
+- Inspect files attached to items or posted in chat and Ping lines, which often
+  hold context: `basecamp attachments download <id|url>`.
+- `basecamp move` and `basecamp copy` take any item's ID or URL. A move into
+  another container prints a new ID; use it, since the old one stops taking
+  writes. Never repeat a copy: it runs in the background, so one still running
+  or without an answer may already exist. Check with
+  `basecamp filings show <id>` or the hint it printed.
 - To edit a message or document (`files update`), pass `--content-version` with
   the `content_version` of the read your new text was built from. Never read it
   again just to get a version: a fresh one always matches, and the update then
@@ -185,12 +185,12 @@ and `--page N` requests one page (most lists accept only page 1), but individual
 mutually exclusive combinations are rejected.
 
 The account-wide `basecamp timeline` reads one day, even with `--all`. For a
-roundup of several days or weeks, read them all at once with
+roundup of days or weeks, use `--since 4w --all` or
 `--since YYYY-MM-DD --until YYYY-MM-DD --all`: both days are included, up to
 three months apart. Busy accounts can have tens of thousands of events: run it
-once without `--all` first, and its `notice` says how many there are. If that's
-too many for one read, use `--page 1`, `--page 2` and so on instead of `--all`,
-until a page comes back empty.
+without `--all` first; its `notice` says how many. If that's too many, read
+`--page 1`, `--page 2` and so on until one is empty. `--projects` and `--people`
+narrow it; `--in` and `--person` take no dates.
 
 Named identities use profiles. Select one with global `--profile <name>` or
 `BASECAMP_PROFILE=<name>`; do not silently switch profiles or default accounts.
@@ -211,8 +211,8 @@ basecamp comments thread "<comment-url>" --json
 # Post to .data.reply_target.recording_id
 ```
 
-Use `comments show` when only the cheap reply target and mention atoms are
-needed; use `comments thread` when surrounding discussion matters.
+In a chat or ping, reply with `chat reply <line-id|url> "text"`. A line that is
+a reply carries the line it answers in `original`.
 
 ## Pings
 
@@ -433,6 +433,6 @@ and do not expand the user's requested scope.
 
 ## Schedule options
 
-`schedule create/update`: `--highlight=false` / `--join-url=""` clears; omitted
-flags preserve on update. Read join links as `join_url`. Create `--draft` saves
-unpublished; publish via the returned Basecamp link.
+`schedule create/update`: `--highlight=false` / `--join-url=""` clears; update
+keeps omitted flags. Read join links as `join_url`. Create: `--draft` stays
+unpublished; publish via its link; `--repeat "every week"`.
