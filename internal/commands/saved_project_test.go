@@ -42,6 +42,15 @@ func (s *savedProjectTransport) RoundTrip(req *http.Request) (*http.Response, er
 	if strings.Contains(req.URL.Path, "/buckets/200/card_tables/203/wormholes") {
 		status, body = http.StatusCreated, `{"id":1,"title":"Elsewhere"}`
 	}
+	if strings.Contains(req.URL.Path, "/todolists/7") {
+		status, body = http.StatusOK, `{"id":7,"name":"Far","bucket":{"id":300}}`
+	}
+	if strings.Contains(req.URL.Path, "/todolists/8") {
+		status, body = http.StatusOK, `{"id":8,"name":"Near","bucket":{"id":200}}`
+	}
+	if strings.Contains(req.URL.Path, "/todosets/202/todolists") {
+		status, body = http.StatusOK, `[]`
+	}
 	return &http.Response{
 		StatusCode: status,
 		Header:     http.Header{"Content-Type": {"application/json"}},
@@ -225,6 +234,43 @@ func TestWormholeIsCreatedInThePickedProject(t *testing.T) {
 	require.NoError(t, cmd.Execute())
 	last := transport.paths[len(transport.paths)-1]
 	assert.Contains(t, last, "/buckets/200/card_tables/203/wormholes")
+}
+
+// A list ID says nothing of its project, so once another project is picked the
+// list has to be in that one.
+func TestListIDMustBeInThePickedProject(t *testing.T) {
+	for listID, wantErr := range map[string]string{"7": "is in project 300", "8": ""} {
+		cmd, app, _, _ := savedProjectSetup(t, "100", "local")
+		app.Names = names.NewResolver(app.SDK, nil, app.Config.AccountID)
+		projectID := "100"
+
+		resolved, err := resolveTodolistInTodoset(cmd, app, listID, &projectID, "")
+		if wantErr != "" {
+			require.ErrorContains(t, err, wantErr)
+			assert.Empty(t, resolved)
+			continue
+		}
+		require.NoError(t, err)
+		assert.Equal(t, listID, resolved)
+	}
+}
+
+func TestTodolistGroupsForgetTheMissingProjectsSavedList(t *testing.T) {
+	for _, args := range [][]string{{"list"}, {"create", "Group"}} {
+		_, app, _, asked := savedProjectSetup(t, "100", "local")
+		transport := &savedProjectTransport{}
+		app.SDK = newDockTestApp(t, transport).SDK
+		app.Names = names.NewResolver(app.SDK, nil, app.Config.AccountID)
+
+		cmd := NewTodolistgroupsCmd()
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		cmd.SetErr(io.Discard)
+		cmd.SetContext(appctx.WithApp(t.Context(), app))
+		cmd.SetArgs(args)
+		require.ErrorContains(t, cmd.Execute(), "--list is required")
+		assert.Len(t, *asked, 1)
+		assert.NotContains(t, strings.Join(transport.paths, " "), "/todolists/7")
+	}
 }
 
 // Canceling ends the command: the lookups nest, and none may ask again.

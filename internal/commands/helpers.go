@@ -564,6 +564,27 @@ func savedTodolist(cmd *cobra.Command, app *appctx.App, projectID *string) (stri
 	return app.Config.TodolistID, err
 }
 
+// requireListInPickedProject refuses a to-do list outside the project the person
+// just picked. A list ID resolves without its project, so the command would
+// otherwise act in a project other than the one it named.
+func requireListInPickedProject(cmd *cobra.Command, app *appctx.App, listID, projectID string) error {
+	id, err := strconv.ParseInt(listID, 10, 64)
+	if err != nil {
+		return output.ErrUsage("Invalid todolist ID")
+	}
+	list, err := app.Account().Todolists().Get(cmd.Context(), id)
+	if err != nil {
+		return notFoundOrConvert(err, "to-do list", listID)
+	}
+	if list.Bucket == nil || strconv.FormatInt(list.Bucket.ID, 10) == projectID {
+		return nil
+	}
+	return output.ErrUsageHint(
+		fmt.Sprintf("To-do list %s is in project %d, not in the project you picked (%s)", listID, list.Bucket.ID, projectID),
+		fmt.Sprintf("To use that list, name its project: --in %d --list %s", list.Bucket.ID, listID),
+	)
+}
+
 // resolveTodolistInTodoset resolves a todolist name or ID, scoped to a specific todoset
 // when explicitTodosetID is non-empty. This ensures that --todoset actually constrains
 // which todolists are visible for name resolution.
@@ -572,12 +593,19 @@ func savedTodolist(cmd *cobra.Command, app *appctx.App, projectID *string) (stri
 func resolveTodolistInTodoset(cmd *cobra.Command, app *appctx.App, todolist string, projectID *string, explicitTodosetID string) (string, error) {
 	// No todoset constraint — use the standard project-wide resolver
 	if explicitTodosetID == "" {
+		before := *projectID
 		var resolved string
 		err := withSavedProjectFallback(cmd, app, projectID, func(projectID string) (err error) {
 			resolved, _, err = app.Names.ResolveTodolist(cmd.Context(), todolist, projectID)
 			return err
 		})
-		return resolved, err
+		if err == nil && *projectID != before && isNumeric(resolved) {
+			err = requireListInPickedProject(cmd, app, resolved, *projectID)
+		}
+		if err != nil {
+			return "", err
+		}
+		return resolved, nil
 	}
 
 	// Numeric ID passthrough — trust it regardless of todoset

@@ -88,7 +88,9 @@ func runTodolistgroupsList(cmd *cobra.Command, project, todolist string) error {
 		todolist = app.Flags.Todolist
 	}
 	if todolist == "" {
-		todolist = app.Config.TodolistID
+		if todolist, err = savedTodolist(cmd, app, &resolvedProjectID); err != nil {
+			return err
+		}
 	}
 	// Show help when invoked with no arguments
 	if todolist == "" {
@@ -236,16 +238,22 @@ func newTodolistgroupsCreateCmd(project, todolist *string) *cobra.Command {
 			if todolistIDStr == "" {
 				todolistIDStr = app.Flags.Todolist
 			}
-			if todolistIDStr == "" {
-				todolistIDStr = app.Config.TodolistID
-			}
-			if todolistIDStr == "" {
+			if todolistIDStr == "" && app.Config.TodolistID == "" {
 				return output.ErrUsage("--list is required")
 			}
 
 			resolvedProjectID, _, err := app.Names.ResolveProject(cmd.Context(), projectID)
 			if err != nil {
 				return err
+			}
+
+			if todolistIDStr == "" {
+				if todolistIDStr, err = savedTodolist(cmd, app, &resolvedProjectID); err != nil {
+					return err
+				}
+				if todolistIDStr == "" { // forgotten along with its missing project
+					return output.ErrUsage("--list is required")
+				}
 			}
 
 			resolvedTodolistID, err := resolveTodolistInTodoset(cmd, app, todolistIDStr, &resolvedProjectID, "")
