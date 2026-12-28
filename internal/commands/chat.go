@@ -157,11 +157,18 @@ func runChatList(cmd *cobra.Command, app *appctx.App, project, chatID string, al
 		return dockToolNotFoundError(allTools, "chat", resolvedProjectID, "chat room")
 	}
 
-	// Fetch full details for each enabled chat
-	var chats []*basecamp.Campfire
+	// Fetch full details for each enabled chat. A dock entry whose chat was
+	// moved to another project returns 404 on the account-level endpoint; skip
+	// it with a diagnostic rather than failing the whole listing.
+	chats := make([]*basecamp.Campfire, 0, len(enabled))
+	var skipped []string
 	for _, match := range enabled {
 		chat, getErr := app.Account().Campfires().Get(cmd.Context(), match.ID)
 		if getErr != nil {
+			if isSDKNotFound(getErr) {
+				skipped = append(skipped, formatSkippedChat(match))
+				continue
+			}
 			return getErr
 		}
 		chats = append(chats, chat)
@@ -175,16 +182,36 @@ func runChatList(cmd *cobra.Command, app *appctx.App, project, chatID string, al
 		summary = fmt.Sprintf("%d chats in project", len(chats))
 	}
 
-	// Breadcrumbs: concrete ID for single, placeholder for multiple
-	chatRef := "<id>"
-	if len(chats) == 1 {
-		chatRef = strconv.FormatInt(chats[0].ID, 10)
+	respOpts := []output.ResponseOption{
+		output.WithSummary(summary),
+	}
+	if len(chats) > 0 {
+		// Breadcrumbs: concrete ID for single, placeholder for multiple
+		chatRef := "<id>"
+		if len(chats) == 1 {
+			chatRef = strconv.FormatInt(chats[0].ID, 10)
+		}
+		respOpts = append(respOpts, output.WithBreadcrumbs(chatListBreadcrumbs(chatRef, resolvedProjectID)...))
+	}
+	if len(skipped) > 0 {
+		noun := "chat"
+		if len(skipped) > 1 {
+			noun = "chats"
+		}
+		respOpts = append(respOpts, output.WithDiagnostic(fmt.Sprintf(
+			"Skipped %d unreachable dock %s (moved or deleted): %s",
+			len(skipped), noun, strings.Join(skipped, ", "),
+		)))
 	}
 
-	return app.OK(chats,
-		output.WithSummary(summary),
-		output.WithBreadcrumbs(chatListBreadcrumbs(chatRef, resolvedProjectID)...),
-	)
+	return app.OK(chats, respOpts...)
+}
+
+func formatSkippedChat(tool DockTool) string {
+	if title := richtext.SanitizeSingleLine(tool.Title); title != "" {
+		return fmt.Sprintf("%s (%d)", title, tool.ID)
+	}
+	return fmt.Sprintf("#%d", tool.ID)
 }
 
 func chatTitle(c *basecamp.Campfire) string {

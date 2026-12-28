@@ -557,6 +557,230 @@ func TestChatListSingleChatSummary(t *testing.T) {
 	}
 }
 
+type mockPartialChatTransport struct {
+	dockJSON string
+	statuses map[string]int
+}
+
+func (t *mockPartialChatTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	header := make(http.Header)
+	header.Set("Content-Type", "application/json")
+
+	switch {
+	case strings.Contains(req.URL.Path, "/projects.json"):
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`[{"id": 123, "name": "Test Project"}]`)),
+			Header:     header,
+		}, nil
+	case strings.Contains(req.URL.Path, "/projects/123"):
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"id": 123, "dock": ` + t.dockJSON + `}`)),
+			Header:     header,
+		}, nil
+	case strings.Contains(req.URL.Path, "/chats/"):
+		id := strings.TrimSuffix(req.URL.Path[strings.LastIndex(req.URL.Path, "/")+1:], ".json")
+		if status, ok := t.statuses[id]; ok {
+			body := fmt.Sprintf(`{"error":"status %d"}`, status)
+			return &http.Response{
+				StatusCode: status,
+				Body:       io.NopCloser(strings.NewReader(body)),
+				Header:     header,
+			}, nil
+		}
+		body := fmt.Sprintf(`{"id": %s, "title": "Chat %s", "type": "Chat::Transcript", "status": "active",`+
+			`"visible_to_clients": false, "inherits_status": true,`+
+			`"url": "https://example.com", "app_url": "https://example.com",`+
+			`"created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z",`+
+			`"bucket": {"id": 123, "name": "Test"}}`, id, id)
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Header:     header,
+		}, nil
+	default:
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{}`)),
+			Header:     header,
+		}, nil
+	}
+}
+
+func TestChatListSkipsUnreachableDockChat(t *testing.T) {
+	transport := &mockPartialChatTransport{
+		dockJSON: `[` +
+			`{"name": "chat", "id": 1001, "title": "General", "enabled": true},` +
+			`{"name": "chat", "id": 1002, "title": "Moved Chat", "enabled": true},` +
+			`{"name": "chat", "id": 1003, "title": "Engineering", "enabled": true}` +
+			`]`,
+		statuses: map[string]int{"1002": http.StatusNotFound},
+	}
+
+	t.Run("json output returns reachable chats with notice", func(t *testing.T) {
+		app, buf := newTestAppWithTransport(t, transport)
+		app.Flags.Hints = true
+
+		cmd := NewChatCmd()
+		err := executeChatCommand(cmd, app, "list")
+		require.NoError(t, err)
+
+		var envelope struct {
+			Data []struct {
+				ID int64 `json:"id"`
+			} `json:"data"`
+			Summary     string `json:"summary"`
+			Notice      string `json:"notice"`
+			Breadcrumbs []struct {
+				Cmd string `json:"cmd"`
+			} `json:"breadcrumbs"`
+		}
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
+
+		require.Len(t, envelope.Data, 2)
+		assert.Equal(t, int64(1001), envelope.Data[0].ID)
+		assert.Equal(t, int64(1003), envelope.Data[1].ID)
+		assert.Equal(t, "2 chats in project", envelope.Summary)
+		assert.Contains(t, envelope.Notice, "Moved Chat (1002)")
+		require.NotEmpty(t, envelope.Breadcrumbs)
+	})
+
+	t.Run("quiet output emits diagnostic to stderr", func(t *testing.T) {
+		app, _ := newTestAppWithTransport(t, transport)
+		var outBuf, errBuf bytes.Buffer
+		app.Output = output.New(output.Options{
+			Format:    output.FormatQuiet,
+			Writer:    &outBuf,
+			ErrWriter: &errBuf,
+		})
+
+		cmd := NewChatCmd()
+		err := executeChatCommand(cmd, app, "list")
+		require.NoError(t, err)
+
+		var data []struct {
+			ID int64 `json:"id"`
+		}
+		require.NoError(t, json.Unmarshal(outBuf.Bytes(), &data))
+		require.Len(t, data, 2)
+		assert.Contains(t, errBuf.String(), "Moved Chat (1002)")
+	})
+}
+
+func TestChatListAllDockChatsUnreachable(t *testing.T) {
+	transport := &mockPartialChatTransport{
+		dockJSON: `[{"name": "chat", "id": 1002, "title": "Moved Chat", "enabled": true}]`,
+		statuses: map[string]int{"1002": http.StatusNotFound},
+	}
+	app, buf := newTestAppWithTransport(t, transport)
+	app.Flags.Hints = true
+
+	cmd := NewChatCmd()
+	err := executeChatCommand(cmd, app, "list")
+	require.NoError(t, err)
+
+	var envelope struct {
+		Data        json.RawMessage `json:"data"`
+		Summary     string          `json:"summary"`
+		Notice      string          `json:"notice"`
+		Breadcrumbs []struct {
+			Cmd string `json:"cmd"`
+		} `json:"breadcrumbs"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
+
+	assert.Equal(t, "[]", strings.TrimSpace(string(envelope.Data)))
+	assert.Equal(t, "0 chats in project", envelope.Summary)
+	assert.Empty(t, envelope.Breadcrumbs)
+	assert.Contains(t, envelope.Notice, "Moved Chat (1002)")
+}
+
+func TestChatListFailsOnNonNotFoundError(t *testing.T) {
+	transport := &mockPartialChatTransport{
+		dockJSON: `[` +
+			`{"name": "chat", "id": 1001, "title": "General", "enabled": true},` +
+			`{"name": "chat", "id": 1002, "title": "Broken", "enabled": true}` +
+			`]`,
+		statuses: map[string]int{"1002": http.StatusInternalServerError},
+	}
+	app, _ := newTestAppWithTransport(t, transport)
+
+	cmd := NewChatCmd()
+	err := executeChatCommand(cmd, app, "list")
+	require.Error(t, err)
+	assert.Equal(t, output.CodeAPI, output.AsError(err).Code)
+}
+
+func TestChatListRoomFlagStillFailsOn404(t *testing.T) {
+	transport := &mockPartialChatTransport{
+		dockJSON: `[{"name": "chat", "id": 1002, "title": "Moved Chat", "enabled": true}]`,
+		statuses: map[string]int{"1002": http.StatusNotFound},
+	}
+	app, _ := newTestAppWithTransport(t, transport)
+
+	cmd := NewChatCmd()
+	err := executeChatCommand(cmd, app, "list", "--room", "1002")
+	require.Error(t, err)
+	assert.Equal(t, output.CodeNotFound, output.AsError(err).Code)
+}
+
+func TestChatListSkippedChatTitleSanitization(t *testing.T) {
+	transport := &mockPartialChatTransport{
+		dockJSON: `[` +
+			`{"name": "chat", "id": 1001, "title": "General", "enabled": true},` +
+			`{"name": "chat", "id": 1002, "title": "", "enabled": true},` +
+			`{"name": "chat", "id": 1003, "title": "\u001b[31m\u001b[0m", "enabled": true},` +
+			`{"name": "chat", "id": 1004, "title": "Bad\n\u001b[31mTitle\u001b[0m", "enabled": true}` +
+			`]`,
+		statuses: map[string]int{
+			"1002": http.StatusNotFound,
+			"1003": http.StatusNotFound,
+			"1004": http.StatusNotFound,
+		},
+	}
+
+	t.Run("json notice", func(t *testing.T) {
+		app, buf := newTestAppWithTransport(t, transport)
+
+		cmd := NewChatCmd()
+		err := executeChatCommand(cmd, app, "list")
+		require.NoError(t, err)
+
+		var envelope struct {
+			Notice string `json:"notice"`
+		}
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
+
+		assert.Contains(t, envelope.Notice, "#1002")
+		assert.Contains(t, envelope.Notice, "#1003")
+		assert.Contains(t, envelope.Notice, "Bad Title (1004)")
+		assert.NotContains(t, envelope.Notice, "\x1b")
+		assert.NotContains(t, envelope.Notice, "\n")
+	})
+
+	t.Run("quiet stderr", func(t *testing.T) {
+		app, _ := newTestAppWithTransport(t, transport)
+		var outBuf, errBuf bytes.Buffer
+		app.Output = output.New(output.Options{
+			Format:    output.FormatQuiet,
+			Writer:    &outBuf,
+			ErrWriter: &errBuf,
+		})
+
+		cmd := NewChatCmd()
+		err := executeChatCommand(cmd, app, "list")
+		require.NoError(t, err)
+
+		stderr := strings.TrimSpace(errBuf.String())
+		assert.Contains(t, stderr, "#1002")
+		assert.Contains(t, stderr, "#1003")
+		assert.Contains(t, stderr, "Bad Title (1004)")
+		assert.NotContains(t, stderr, "\x1b")
+		assert.NotContains(t, stderr, "\n")
+	})
+}
+
 // mockSingleChatTransport returns a project with one chat dock entry.
 type mockSingleChatTransport struct{}
 
