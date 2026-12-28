@@ -147,9 +147,9 @@ where supported.
 - To edit a comment, message or document (`files update`), pass `--content-version` with
   the `content_version` of the read your new text was built from. Never read it
   again just to get a version: a fresh one always matches, and the update then
-  overwrites whatever a person saved since. On a conflict nothing was saved:
+  overwrites anything saved since. On a conflict nothing was saved:
   read it again, rebuild your change on what is there now, and send that
-  read's version. Pass `--overwrite` instead only when asked to replace it
+  read's version. Pass `--overwrite` only when asked to replace it
   whatever it says now.
 - Follow the installed command's help over examples remembered from earlier CLI
   versions.
