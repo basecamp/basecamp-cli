@@ -137,8 +137,8 @@ where supported.
   pass `--in <project>` or the scope shown by leaf help.
 - Use non-interactive output for agent work. Do not allow an ambiguous picker to
   block execution.
-- When a result reports content or description attachments, download and inspect
-  them; images often hold the task's context.
+- Inspect files attached to items or posted in chat and Ping lines, which often
+  hold context: `basecamp attachments download <id|url>`.
 - `basecamp move` and `basecamp copy` take any item's ID or URL. A move into
   another container prints a new ID; use it, since the old one stops taking
   writes. Never repeat a copy: it runs in the background, so one still running

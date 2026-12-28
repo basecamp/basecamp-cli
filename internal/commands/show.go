@@ -358,13 +358,18 @@ You can also pass a Basecamp URL directly:
 
 			// Check for attachments in content and description fields independently
 			contentStr, _ := data["content"].(string)
-			contentAtts := downloadableAttachments(richtext.ParseAttachments(contentStr))
+			postedAtts, postedErr := uploadLineAttachments(data)
+			contentAtts := downloadableAttachments(append(richtext.ParseAttachments(contentStr), postedAtts...))
 
 			descStr, _ := data["description"].(string)
 			descAtts := downloadableAttachments(richtext.ParseAttachments(descStr))
 
 			resultData := any(data)
 			attachmentNotice := ""
+			// The rest of the line is still worth showing without its files.
+			if postedErr != nil {
+				attachmentNotice = postedErr.Error()
+			}
 			total := len(contentAtts) + len(descAtts)
 			if total > 0 {
 				allAtts := append(contentAtts, descAtts...)
