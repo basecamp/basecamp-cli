@@ -271,8 +271,8 @@ func TestServerMarksTheLastPage(t *testing.T) {
 	}
 }
 
-// The model doesn't mark these two paginated, because their pages are objects,
-// but they take a page all the same.
+// The model doesn't mark these paginated, because their pages are objects, but
+// they take a page and Basecamp links to the next one all the same.
 func TestServerMarksTheLastPageOfGroupedListings(t *testing.T) {
 	upstream := newUpstream(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -287,23 +287,33 @@ func TestServerMarksTheLastPageOfGroupedListings(t *testing.T) {
 	require.NoError(t, err)
 	session := mcptest.Connect(t, srv.BuildMCPServer(slog.New(slog.DiscardHandler)))
 
-	for _, tc := range []struct{ tool, action, first, last string }{
+	for _, tc := range []struct {
+		tool, action string
+		params       map[string]any
+		first, last  string
+	}{
 		{
-			"basecamp_reports", "get_overdue_todos",
+			"basecamp_people", "get_subscription", map[string]any{"recordingId": 1},
+			`{"next_page":2,"total_count":2,"results":{"reads":[]}}`,
+			`{"next_page":null,"total_count":2,"results":{"reads":[]}}`,
+		},
+		{
+			"basecamp_reports", "get_overdue_todos", map[string]any{},
 			`{"next_page":2,"total_count":2,"results":{"reads":[]}}`,
 			`{"next_page":null,"total_count":2,"results":{"reads":[]}}`,
 		},
 		{
 			// Its total counts only the read notifications, so it is left out.
-			"basecamp_account", "get_my_notifications",
+			"basecamp_account", "get_my_notifications", map[string]any{},
 			`{"next_page":2,"results":{"reads":[]}}`,
 			`{"next_page":null,"results":{"reads":[]}}`,
 		},
 	} {
-		text, isError := mcptest.CallText(t, session, tc.tool, map[string]any{"action": tc.action, "params": map[string]any{}})
+		text, isError := mcptest.CallText(t, session, tc.tool, map[string]any{"action": tc.action, "params": tc.params})
 		require.False(t, isError, text)
 		assert.JSONEq(t, tc.first, text)
-		text, isError = mcptest.CallText(t, session, tc.tool, map[string]any{"action": tc.action, "params": map[string]any{"page": 2}})
+		tc.params["page"] = 2
+		text, isError = mcptest.CallText(t, session, tc.tool, map[string]any{"action": tc.action, "params": tc.params})
 		require.False(t, isError, text)
 		assert.JSONEq(t, tc.last, text)
 	}
