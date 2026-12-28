@@ -271,6 +271,44 @@ func TestServerMarksTheLastPage(t *testing.T) {
 	}
 }
 
+// The model doesn't mark these two paginated, because their pages are objects,
+// but they take a page all the same.
+func TestServerMarksTheLastPageOfGroupedListings(t *testing.T) {
+	upstream := newUpstream(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Total-Count", "2")
+		if r.URL.Query().Get("page") != "2" {
+			w.Header().Set("Link", `<http://`+r.Host+r.URL.Path+`?page=2>; rel="next"`)
+		}
+		_, _ = w.Write([]byte(`{"reads":[]}`))
+	}))
+
+	srv, err := New(newTestAPI(upstream), Config{})
+	require.NoError(t, err)
+	session := mcptest.Connect(t, srv.BuildMCPServer(slog.New(slog.DiscardHandler)))
+
+	for _, tc := range []struct{ tool, action, first, last string }{
+		{
+			"basecamp_reports", "get_overdue_todos",
+			`{"next_page":2,"total_count":2,"results":{"reads":[]}}`,
+			`{"next_page":null,"total_count":2,"results":{"reads":[]}}`,
+		},
+		{
+			// Its total counts only the read notifications, so it is left out.
+			"basecamp_account", "get_my_notifications",
+			`{"next_page":2,"results":{"reads":[]}}`,
+			`{"next_page":null,"results":{"reads":[]}}`,
+		},
+	} {
+		text, isError := mcptest.CallText(t, session, tc.tool, map[string]any{"action": tc.action, "params": map[string]any{}})
+		require.False(t, isError, text)
+		assert.JSONEq(t, tc.first, text)
+		text, isError = mcptest.CallText(t, session, tc.tool, map[string]any{"action": tc.action, "params": map[string]any{"page": 2}})
+		require.False(t, isError, text)
+		assert.JSONEq(t, tc.last, text)
+	}
+}
+
 // Fields beside params used to be dropped, so this move reached Basecamp
 // without a column and came back as "not found" (issue 908).
 func TestServerRefusesFieldsBesideParams(t *testing.T) {

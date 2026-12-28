@@ -149,8 +149,14 @@ func (d dispatcher) request(ctx context.Context, full *catalog.Operation, params
 		return gateway.JSONResult(result)
 	}
 	next, linked := nextPage(resp.Headers)
-	if full.Paginated || linked {
-		listing, err := json.Marshal(page{NextPage: next, TotalCount: totalCount(resp.Headers), Results: resp.Data})
+	if declaresPage(full) || linked {
+		answer := page{NextPage: next, TotalCount: totalCount(resp.Headers), Results: resp.Data}
+		if full.ID == "GetMyNotifications" {
+			// Basecamp counts only the read ones, beside unreads and bubble-ups
+			// that every page carries.
+			answer.TotalCount = nil
+		}
+		listing, err := json.Marshal(answer)
 		if err != nil {
 			return nil, fmt.Errorf("encode result: %w", err)
 		}
@@ -159,8 +165,8 @@ func (d dispatcher) request(ctx context.Context, full *catalog.Operation, params
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(resp.Data)}}}, nil
 }
 
-// page is the answer to every paginated action, whichever page it is, so a
-// caller can tell a complete listing from a partial one.
+// page is the answer to every action that takes a page parameter, whichever
+// page it is, so a caller can tell a complete listing from a partial one.
 type page struct {
 	// NextPage goes back as the action's page parameter. It is null on the last
 	// page, and a number otherwise, to match that parameter's integer schema.
