@@ -14326,6 +14326,7 @@ FLAG basecamp notifications list --quiet type=bool
 FLAG basecamp notifications list --stats type=bool
 FLAG basecamp notifications list --styled type=bool
 FLAG basecamp notifications list --todolist type=string
+FLAG basecamp notifications list --unread type=bool
 FLAG basecamp notifications list --verbose type=count
 FLAG basecamp notifications read --account type=string
 FLAG basecamp notifications read --agent type=bool
