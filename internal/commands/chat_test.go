@@ -1968,6 +1968,29 @@ func TestChatLinesDisplayData_ReplacesContent(t *testing.T) {
 	assert.Contains(t, items[0]["content"], "📎 file.pdf (5.0kb)")
 }
 
+func TestChatDownloadBreadcrumbs(t *testing.T) {
+	upload := func(id int64) basecamp.CampfireLine {
+		return basecamp.CampfireLine{ID: id, Type: "Chat::Lines::Upload", Attachments: []basecamp.CampfireLineAttachment{
+			{Filename: "a.png", DownloadURL: "https://3.basecampapi.com/1/blobs/a/download/a.png"},
+		}}
+	}
+	text := basecamp.CampfireLine{ID: 1, Type: "Chat::Lines::Text", Content: "hi"}
+	richText := basecamp.CampfireLine{ID: 4, Type: "Chat::Lines::RichText",
+		Content: `<div><bc-attachment filename="b.pdf" href="https://3.basecampapi.com/1/blobs/b/download/b.pdf"></bc-attachment></div>`}
+
+	assert.Empty(t, chatDownloadBreadcrumbs(text))
+
+	for _, line := range []basecamp.CampfireLine{upload(2), richText} {
+		one := chatDownloadBreadcrumbs(text, line)
+		require.Len(t, one, 1)
+		assert.Equal(t, fmt.Sprintf("basecamp attachments download %d", line.ID), one[0].Cmd)
+	}
+
+	several := chatDownloadBreadcrumbs(upload(2), text, upload(3))
+	require.Len(t, several, 1)
+	assert.Equal(t, "basecamp attachments download <id>", several[0].Cmd)
+}
+
 // =============================================================================
 // Upload command-level test
 // =============================================================================
