@@ -586,11 +586,12 @@ func TestAttachmentsList404WithExplicitTypeDoesNotSuggestType(t *testing.T) {
 			"should not claim type is required when it was provided")
 	}
 }
+
 func TestAttachmentsDownloadSavesPingLineFiles(t *testing.T) {
 	dir := t.TempDir()
 	transport := &showTrackingTransport{responder: chatUploadLine}
 
-	require.NoError(t, runAttachments(t, transport, &bytes.Buffer{}, "download", "https://3.basecamp.com/99999/circles/456@111", "--out", dir))
+	require.NoError(t, runAttachments(t, transport, &bytes.Buffer{}, "download", "https://3.basecamp.com/0099999/circles/456@111", "--out", dir))
 	assertDownloaded(t, dir)
 }
 
@@ -598,8 +599,56 @@ func TestAttachmentsDownloadSavesCampfireLineFiles(t *testing.T) {
 	dir := t.TempDir()
 	transport := &showTrackingTransport{responder: chatUploadLine}
 
-	require.NoError(t, runAttachments(t, transport, &bytes.Buffer{}, "download", "https://3.basecamp.com/99999/buckets/456/chats/789@111", "--out", dir))
+	require.NoError(t, runAttachments(t, transport, &bytes.Buffer{}, "download", "https://3.basecamp.com/0099999/buckets/456/chats/789@111", "--out", dir))
 	assertDownloaded(t, dir)
+}
+
+func TestAttachmentsListDescribesUploadLineFiles(t *testing.T) {
+	transport := &showTrackingTransport{responder: chatUploadLine}
+	out := &bytes.Buffer{}
+
+	require.NoError(t, runAttachments(t, transport, out, "list", "111"))
+	var envelope struct {
+		Data []richtext.ParsedAttachment `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+	assert.Equal(t, []richtext.ParsedAttachment{{
+		Filename:    "screenshot.png",
+		ContentType: "image/png",
+		Filesize:    "9",
+		Href:        "https://3.basecampapi.com/99999/blobs/abc/download/screenshot.png",
+	}}, envelope.Data)
+}
+
+func TestAttachmentsRefuseAnUploadLineTheyCannotRead(t *testing.T) {
+	malformed := func(string) (int, string) {
+		return 200, `{"id": 111, "type": "Chat::Lines::Upload", "attachments": [` +
+			`{"filename": "a.png", "byte_size": 9, "download_url": "https://3.basecampapi.com/99999/blobs/a/download/a.png"},` +
+			`{"filename": "b.png", "byte_size": ""},` +
+			`{"filename": "c.png", "byte_size": 9, "download_url": "https://3.basecampapi.com/99999/blobs/c/download/c.png"}]}`
+	}
+	dir := t.TempDir()
+
+	for _, args := range [][]string{{"list", "111"}, {"download", "111", "--out", dir}} {
+		err := runAttachments(t, &showTrackingTransport{responder: malformed}, &bytes.Buffer{}, args...)
+		require.ErrorContains(t, err, "failed to read the files on this chat line")
+	}
+	saved, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Empty(t, saved)
+}
+
+func TestShowPointsToAnUploadLinesFiles(t *testing.T) {
+	transport := &showTrackingTransport{responder: chatUploadLine}
+	out := &bytes.Buffer{}
+	app := showTestAppWithOutput(t, transport, output.FormatJSON, out, &bytes.Buffer{})
+	cmd := NewShowCmd()
+	cmd.SetArgs([]string{"111", "--no-comments"})
+	cmd.SetContext(appctx.WithApp(context.Background(), app))
+
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, out.String(), `"content_attachments"`)
+	assert.Contains(t, out.String(), "basecamp attachments download 111")
 }
 
 func TestAttachmentsListLeavesOutTextLineMetadata(t *testing.T) {
@@ -633,7 +682,7 @@ func chatUploadLine(path string) (int, string) {
 		return 200, `{"id": 111, "type": "Chat::Lines::Upload", "parent": {"id": 789, "type": "Chat::Transcript"}}`
 	case strings.HasSuffix(path, "/chats/789/lines/111.json"):
 		return 200, `{"id": 111, "type": "Chat::Lines::Upload", "content": null, "attachments": [{` +
-			`"filename": "screenshot.png", "content_type": "image/png", "byte_size": "9",` +
+			`"filename": "screenshot.png", "content_type": "image/png", "byte_size": 9,` +
 			`"download_url": "https://3.basecampapi.com/99999/blobs/abc/download/screenshot.png",` +
 			`"url": "https://preview.example.com/99999/blobs/abc/previews/full"}]}`
 	case strings.HasSuffix(path, "/blobs/abc/download/screenshot.png"):

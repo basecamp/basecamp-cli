@@ -71,7 +71,8 @@ func newAttachmentsListCmd() *cobra.Command {
 		Long: `List all file attachments embedded in an item's content.
 
 Attachments are extracted from the item's rich text content (HTML). This works
-on any item type: todos, messages, cards, comments, documents, etc.
+on any item type: todos, messages, cards, comments, documents, etc. A chat or
+Ping line lists the files posted in it.
 
 You can pass either an ID or a Basecamp URL:
   basecamp attachments list 789
@@ -121,7 +122,10 @@ func runAttachmentsList(cmd *cobra.Command, arg, recordType string) error {
 		return err
 	}
 
-	attachments := itemAttachments(data)
+	attachments, err := itemAttachments(data)
+	if err != nil {
+		return err
+	}
 
 	// An occurrence shows its event's description but has comments of its
 	// own, so reads name it by its URL and a comment goes to its recording.
@@ -226,8 +230,7 @@ Campfire downloads from its chat line.
 
 You can pass a recording ID or URL:
   basecamp attachments download 789
-  basecamp attachments download https://3.basecamp.com/123/buckets/456/messages/789
-  basecamp attachments download https://3.basecamp.com/123/circles/456@789
+  basecamp attachments download https://3.basecamp.com/0000123/buckets/456/messages/789
   basecamp attachments download https://3.basecamp.com/0000123/circles/456@789
 
 Options:
@@ -269,7 +272,10 @@ Options:
 			}
 
 			// Same attachments as list — consistent indexes
-			allAttachments := itemAttachments(data)
+			allAttachments, err := itemAttachments(data)
+			if err != nil {
+				return err
+			}
 			if len(allAttachments) == 0 {
 				return output.ErrUsageHint(
 					"No downloadable attachments found",
@@ -533,12 +539,12 @@ func fetchAttachmentItem(cmd *cobra.Command, app *appctx.App, target attachmentT
 
 // itemAttachments returns the files embedded in an item's rich text,
 // followed by those a chat upload line carries.
-func itemAttachments(item map[string]any) []richtext.ParsedAttachment {
-	attachments := richtext.ParseAttachments(extractContentField(item))
-	if item["type"] == "Chat::Lines::Upload" {
-		attachments = append(attachments, lineAttachments(item)...)
+func itemAttachments(item map[string]any) ([]richtext.ParsedAttachment, error) {
+	posted, err := uploadLineAttachments(item)
+	if err != nil {
+		return nil, err
 	}
-	return attachments
+	return append(richtext.ParseAttachments(extractContentField(item)), posted...), nil
 }
 
 // extractContentField extracts the rich-text HTML content from a recording's

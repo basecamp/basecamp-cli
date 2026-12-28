@@ -39,7 +39,7 @@ them. A bare number is always a ping ID, never a person ID.
 Use 'basecamp pings list' to see your pings.
 Use 'basecamp pings start <person>' to open one, or find the one you already have.
 Use 'basecamp pings messages <ping>' and 'basecamp pings post <ping> "message"' to talk.`,
-		Annotations: map[string]string{"agent_notes": "A ping appears in 'pings list' once it has a message; one just started is not listed yet, but 'pings start' prints it\n'pings start' reuses an existing direct ping (and an existing group with the same people unless --new-group), so it also opens your ping with someone\nA bare number is a ping ID; pass a person by name or email\n@mentions in a ping post resolve among the people in that ping; use --content-type text/plain to bypass\nPings are not project chats: 'chat list --all' does not show them\nIn the API a ping is a circle (/circles, bucket type Circle)"},
+		Annotations: map[string]string{"agent_notes": "A ping appears in 'pings list' once it has a message; one just started is not listed yet, but 'pings start' prints it\n'pings start' reuses an existing direct ping (and an existing group with the same people unless --new-group), so it also opens your ping with someone\nA bare number is a ping ID; pass a person by name or email\n@mentions in a ping post resolve among the people in that ping; use --content-type text/plain to bypass\nSave the files posted in a message with 'basecamp attachments download <id|url>'\nPings are not project chats: 'chat list --all' does not show them\nIn the API a ping is a circle (/circles, bucket type Circle)"},
 	}
 
 	cmd.AddCommand(

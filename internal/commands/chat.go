@@ -37,7 +37,7 @@ Use 'basecamp chat list' to see chats in a project.
 Use 'basecamp chat messages' to view recent messages.
 Use 'basecamp chat post "message"' to post a message.
 Use 'basecamp chat reply <id|url> "message"' to reply to one.`,
-		Annotations: map[string]string{"agent_notes": "Projects may have multiple chats — use --room to target a specific one\nContent is sent as plain text by default; use --content-type text/html for rich text. HTML from end to end (opens and closes with a block tag such as <p>) is refused without a --content-type: pass text/html, or text/plain to send it as typed. So is a message with a <bc-attachment> tag outside code: mention people with @First.Last instead\nReply to a line with 'chat reply <id|url>'; a line that is a reply has original_id and original, the line it quotes (original is missing once that line is deleted)\nChat is project-scoped, no cross-project chat queries\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching (auto-promotes to text/html)\nUse --content-type text/plain to bypass mention resolution"},
+		Annotations: map[string]string{"agent_notes": "Projects may have multiple chats — use --room to target a specific one\nContent is sent as plain text by default; use --content-type text/html for rich text. HTML from end to end (opens and closes with a block tag such as <p>) is refused without a --content-type: pass text/html, or text/plain to send it as typed. So is a message with a <bc-attachment> tag outside code: mention people with @First.Last instead\nReply to a line with 'chat reply <id|url>'; a line that is a reply has original_id and original, the line it quotes (original is missing once that line is deleted)\nSave the files posted in a line with 'basecamp attachments download <id|url>'\nChat is project-scoped, no cross-project chat queries\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching (auto-promotes to text/html)\nUse --content-type text/plain to bypass mention resolution"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -348,6 +348,7 @@ func showChatMessages(cmd *cobra.Command, app *appctx.App, roomID int64, limit i
 				Description: "Load more",
 			},
 		),
+		output.WithBreadcrumbs(chatDownloadBreadcrumbs(lines...)...),
 	)
 }
 
@@ -980,6 +981,7 @@ You can pass either a line ID or a Basecamp line URL:
 						Description: "Back to messages",
 					},
 				),
+				output.WithBreadcrumbs(chatDownloadBreadcrumbs(*line)...),
 			)
 			opts = append(opts, commentOpts...)
 
