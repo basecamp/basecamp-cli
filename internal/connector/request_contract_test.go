@@ -25,6 +25,7 @@ var requestLineContract = []string{
 	"acknowledge",
 	"ask.content",
 	"ask.title",
+	"asked_at",
 	"content",
 	"content_updated_at",
 	"event_id",

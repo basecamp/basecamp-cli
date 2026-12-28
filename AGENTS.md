@@ -123,7 +123,7 @@ all of it:
 - **State** is `runner/state.json` in the connector's state directory: the orchestrator's
   inbox and session, and every worker. The handoff gives the runner each request before it
   closes the record (`HandoffOptions.Deliver`), so a crash repeats a request rather than
-  losing it if the connector starts again within `HandoffGrace` (a minute), and a worker a
+  losing it if the connector starts again within its catch-up (`--catch-up`, 4 hours), and a worker a
   stop interrupted is continued in its own session at the next start. A start ends what a
   crash left running first, and does not start beside a process it cannot confirm ended; a
   turn's process is recorded before its agent is told anything, and a session is not given

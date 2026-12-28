@@ -24,7 +24,8 @@ the approval page; do not reconnect merely to upgrade the CLI.
    -P <profile>`. Only if intended, use `basecamp connect release -P <profile>`;
    release clears this profile's hold, not other profiles' holds. Held records
    still require individual decisions. This does not promise replay: the existing
-   handoff age guard closes eligible requests from before a newly started run
+   handoff age guard closes eligible requests from longer before a newly started
+   run than it catches up on (`connect setup --catch-up`, 4 hours by default)
    as `discarded` / `before_this_run`, retaining their ledger rows. Requests
    admitted during a hold are not necessarily individually held. Use a fresh
    trusted event for handoff proof after a restart; inspect historical records

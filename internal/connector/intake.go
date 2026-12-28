@@ -57,6 +57,11 @@ type Options struct {
 	// SinceEventID, when positive, enters just after that event id whatever
 	// the ledger holds — the `--since` override.
 	SinceEventID int64
+	// CatchUpSince, when set, is the earliest moment a request can have been
+	// made and still be handed off by this run. A start whose position is
+	// older enters the feed near it rather than reading all the history in
+	// between (feed_entry.go). Zero always resumes from the position.
+	CatchUpSince time.Time
 
 	Ledger *Ledger
 	Queue  *Queue
@@ -463,13 +468,16 @@ func (in *Intake) runOnce(ctx context.Context, since int64) error {
 	}
 
 	start := eventfeed.StartResume()
+	// from is the id everything before which has been read, and replays says
+	// the entry is the beginning of served history: what a skip starts from.
+	from, replays := ownServed, false
 	switch {
 	case since > 0:
 		start = eventfeed.StartAfter(since)
 		in.log.Info("entering the feed after an explicit event id", "since", since)
 	case hasReentry:
 		start = reentry
-		in.setReplaying(reentryReplays)
+		replays = reentryReplays
 		in.log.Warn("the stored position was refused; " + reentryLog)
 	case hadPosition:
 		in.log.Info("resuming the feed from the stored position", "filter_key", in.key.FilterKey)
@@ -485,6 +493,7 @@ func (in *Intake) runOnce(ctx context.Context, since int64) error {
 		// poll lane had reached this id under another. Entering at the
 		// present would skip everything since.
 		start = eventfeed.StartAfter(lineageServed)
+		from = lineageServed
 		in.log.Warn("no position for this filter set; re-entering after the last poll-served id under the previous one",
 			"since", lineageServed, "filter_key", in.key.FilterKey)
 	case lineageHasPosition:
@@ -493,7 +502,7 @@ func (in *Intake) runOnce(ctx context.Context, since int64) error {
 		// followed that position; replaying from the beginning costs reads
 		// the ledger absorbs.
 		start = eventfeed.StartBeginning()
-		in.setReplaying(true)
+		replays = true
 		in.log.Warn("no position or poll-served id for this filter set, but the previous one had read up to a position; replaying from the beginning of served history",
 			"filter_key", in.key.FilterKey)
 	default:
@@ -502,6 +511,16 @@ func (in *Intake) runOnce(ctx context.Context, since int64) error {
 		in.log.Warn("no stored position: entering the feed at the present, so nothing committed before now will be served",
 			"filter_key", in.key.FilterKey)
 	}
+	if since == 0 && (hadPosition || hasReentry || from > 0 || replays) {
+		entry, err := in.skipStale(runCtx, from, replays)
+		if err != nil {
+			return err
+		}
+		if entry > 0 {
+			start, replays = eventfeed.StartAfter(entry), false
+		}
+	}
+	in.setReplaying(replays)
 
 	options := []eventfeed.Option{
 		eventfeed.WithFilters(in.opts.Filters),
@@ -577,6 +596,40 @@ func (in *Intake) runOnce(ctx context.Context, since int64) error {
 	// account lane as unrecoverable, so it ends the feed here as a terminal
 	// rather than resuming as if it were the epoch's.
 	return feedErr
+}
+
+// skipStale is the event id to enter the feed after instead of a position
+// older than what this run catches up on, or zero to enter where the caller
+// would. from is an id everything before which has been read; replays says the
+// caller would read all of served history, however recent the position.
+func (in *Intake) skipStale(ctx context.Context, from int64, replays bool) (int64, error) {
+	if in.opts.CatchUpSince.IsZero() {
+		return 0, nil
+	}
+	cutoff := in.opts.CatchUpSince.Add(-entrySlack)
+	read, err := in.ledger.PositionUpdatedAt(ctx, in.key)
+	if err != nil {
+		return 0, err
+	}
+	if !replays && !read.Before(cutoff) {
+		return 0, nil
+	}
+	in.log.Info("the feed was last read before what this run catches up on; looking for where to pick it up",
+		"last_read", read, "catch_up_since", in.opts.CatchUpSince)
+	entry, err := findEntry(ctx, in.opts.PollsFor(), in.key.Origin, from, cutoff)
+	if ctx.Err() != nil {
+		return 0, ctx.Err()
+	}
+	if err != nil {
+		// Whatever failed, the feed meets it next and knows what to do.
+		in.log.Warn("could not look further for where to pick the feed up; reading from earlier than needed", "failure", failureKind(err))
+	}
+	if entry <= from {
+		return 0, nil
+	}
+	in.log.Warn("entering the feed near what this run catches up on; requests made before then are not picked up",
+		"since", entry, "catch_up_since", in.opts.CatchUpSince)
+	return entry, nil
 }
 
 // ingestFeed ingests one of the feed's deliveries and counts the time it

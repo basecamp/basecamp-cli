@@ -87,6 +87,10 @@ type HandoffLine struct {
 
 	Content          string    `json:"content"`
 	ContentUpdatedAt time.Time `json:"content_updated_at"`
+	// AskedAt is when the request was made. One made while the connector was
+	// down is handed off late (HandoffOptions.CatchUp), and its reader checks
+	// that nobody dealt with it in the meantime.
+	AskedAt time.Time `json:"asked_at"`
 }
 
 // HandoffAsk is an ask's title and content. Title is empty for a comment or a
@@ -120,14 +124,16 @@ const (
 	// ReasonUnreadable: the request's record had no content to hand off, so
 	// nothing was written.
 	ReasonUnreadable = "unreadable"
-	// ReasonBeforeThisRun: the request was made before this run started.
-	// Nobody was there to take it, and it is not run late.
+	// ReasonBeforeThisRun: the request was made longer before this run
+	// started than the run catches up on (HandoffOptions.CatchUp), or an
+	// earlier run admitted it and whoever it rests on stands differently in
+	// connect.json now. It is not run late.
 	ReasonBeforeThisRun = "before_this_run"
 )
 
-// HandoffGrace is how long before the run started a request may have been
-// made and still be handed off: a mention written a moment before the
-// session started is still meant for it.
+// HandoffGrace is how long before the run started a request may always have
+// been made and still be handed off, whatever CatchUp says: a mention written
+// a moment before the session started is still meant for it.
 const HandoffGrace = time.Minute
 
 // HandoffOptions configure RunHandoff.
@@ -147,6 +153,15 @@ type HandoffOptions struct {
 	Logger  *slog.Logger
 	// Started is when the run started. Zero means now.
 	Started time.Time
+	// CatchUp is how long before Started a request may have been made and
+	// still be handed off, so what was asked while the connector was down is
+	// answered. Less than HandoffGrace means HandoffGrace.
+	CatchUp time.Duration
+	// Policy is the run's admission policy, for a request an earlier run
+	// admitted and did not hand off: it is caught up on only while the people
+	// its verdict rested on stand where they did (Policy.Fingerprint).
+	// Served's projects replace the policy's own.
+	Policy admission.Policy
 	// Interval is how often admitted records are looked for. Zero means
 	// DefaultHandoffInterval.
 	Interval time.Duration
@@ -161,8 +176,8 @@ type HandoffOptions struct {
 	// it has kept the request, so a record is closed only for a request that
 	// survives a crash. One written and not yet kept when the connector
 	// crashed is handed off again by the next start, where Deliver keeps it
-	// once. That start has to come within HandoffGrace of the request, as
-	// for any record: an older one is not run late. Nil delivers nowhere.
+	// once. That start has to come within CatchUp of the request, as for any
+	// record: an older one is not run late. Nil delivers nowhere.
 	Deliver func(ctx context.Context, line HandoffLine) error
 	// Session keeps each request for a session to read instead of writing
 	// its line (--session-queue): the record becomes session_pending, a
@@ -251,19 +266,46 @@ func handOffReady(ctx context.Context, opts HandoffOptions) error {
 		if len(records) == 0 {
 			return nil
 		}
+		policy := opts.Policy
+		policy.Projects = served
 		for _, record := range records {
-			if err := handOff(ctx, opts, record); err != nil {
+			if err := handOff(ctx, opts, policy, record); err != nil {
 				return err
 			}
 		}
 	}
 }
 
+// tooLate is why record, made before this run started, is not handed off now;
+// empty when it is.
+//
+// A request this run admitted was judged under the trust that holds now, so
+// only its age counts. One an earlier run admitted was judged under what held
+// then, and somebody may have been taken off the allowlist while the connector
+// was down: past HandoffGrace it goes out only if its people still stand where
+// they did. A record admitted before verdicts kept that is closed, as any was.
+func (o HandoffOptions) tooLate(policy admission.Policy, record Record) string {
+	switch {
+	case !record.CreatedAt.Before(o.Started.Add(-HandoffGrace)):
+		return ""
+	case record.CreatedAt.Before(o.Started.Add(-o.CatchUp)):
+		return "it was made before what this run catches up on"
+	}
+	d := record.Decision
+	if d.DecidedAt != nil && !d.DecidedAt.Before(o.Started) {
+		return ""
+	}
+	if d.PolicyFingerprint != policy.Fingerprint(record.BucketID, admission.Trigger(d.Trigger), d.PolicyPeople...) {
+		return "an earlier run admitted it, and who may give the agent work has changed since"
+	}
+	return ""
+}
+
 // handOff writes one record and closes it, or keeps it for a session. A
-// record made before the run started is closed without being written.
-func handOff(ctx context.Context, opts HandoffOptions, record Record) error {
-	if record.CreatedAt.Before(opts.Started.Add(-HandoffGrace)) {
-		opts.log().Info("connector: a request from before this run started is not handed off", "event_id", record.ID, "created_at", record.CreatedAt)
+// record made too long before the run started is closed without being written.
+func handOff(ctx context.Context, opts HandoffOptions, policy admission.Policy, record Record) error {
+	if why := opts.tooLate(policy, record); why != "" {
+		opts.log().Info("connector: a request from before this run started is not handed off", "event_id", record.ID, "created_at", record.CreatedAt, "because", why)
 		return opts.Ledger.SetState(ctx, record.ID, StateDiscarded, ReasonBeforeThisRun)
 	}
 	line, err := opts.Ledger.requestLine(ctx, record, opts.AgentID)
@@ -448,6 +490,7 @@ func handoffLine(record Record, agentID int64, goes bool) (HandoffLine, error) {
 		// control sequences from Basecamp's text reach it.
 		Content:          richtext.SanitizeTerminal(StripMentionsOf(snapshot.Content, agentID)),
 		ContentUpdatedAt: snapshot.UpdatedAt,
+		AskedAt:          record.CreatedAt,
 	}, nil
 }
 

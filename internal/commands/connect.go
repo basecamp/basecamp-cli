@@ -59,11 +59,13 @@ ready. Show prints what setup recorded. Then run the connector on it:
 It runs in the foreground until interrupted. Stdout is one JSON object per
 line: events seen, admission's verdicts, and a "type":"request" line for each
 trusted request, which is the one to act on. Logs go to stderr. SIGINT and
-SIGTERM exit 130 and 143. A request made before the connector started is not
-picked up. --shadow admits and logs in an isolated state directory and hands
-off nothing. --hold sets this profile's durable hold: intake and admission run,
-nothing is handed off, and earlier records wait for review, until basecamp
-connect release for this profile. Linux and macOS only.
+SIGTERM exit 130 and 143. Requests made while the connector was down are
+picked up when it starts, up to 4 hours back unless setup says otherwise
+(--catch-up); older ones are not. --shadow admits and logs in an isolated
+state directory and hands off nothing. --hold sets this profile's durable
+hold: intake and admission run, nothing is handed off, and earlier records
+wait for review, until basecamp connect release for this profile. Linux and
+macOS only.
 
 With --orchestrator the connector does the work itself, with no session
 reading its output: each trusted request goes to a headless session of the
@@ -257,7 +259,7 @@ func runConnectShow(app *appctx.App) error {
 	// agent, the trust and the served projects live, so a person's formats get them
 	// flattened to one line each; JSON keeps the file's own shape.
 	markdown := app.Output.EffectiveFormat() == output.FormatMarkdown
-	return app.OK(connectShowResult{Path: path, File: f, AckBoost: f.Ack()},
+	return app.OK(connectShowResult{Path: path, File: f, AckBoost: f.Ack(), CatchUp: f.CatchingUp()},
 		output.WithDisplayData(connectShowDisplay(path, f, markdown)),
 		output.WithSummary(fmt.Sprintf("Connector setup for profile %q: trust %s, %d served project(s)", name, f.Trust.Mode, len(f.Projects))))
 }
@@ -309,6 +311,7 @@ func connectShowDisplay(path string, f setup.File, markdown bool) map[string]any
 		"agents":   agents,
 		"projects": strconv.Itoa(len(f.Projects)) + " served",
 		"ack":      connectAckDisplay(f.Ack()),
+		"catch_up": connectCatchUpDisplay(f.CatchingUp()),
 	}
 	for id, entry := range f.Pings {
 		ids := make([]string, len(entry.Participants))
@@ -339,6 +342,14 @@ func connectAckDisplay(ack setup.AckBoost) string {
 		return "off: the session boosts each request"
 	}
 	return "boosts " + strconv.Quote(ack.Content) + " before handing each request off"
+}
+
+// connectCatchUpDisplay says what a start picks up of what it missed.
+func connectCatchUpDisplay(c setup.CatchUp) string {
+	if c == 0 {
+		return "off: requests made while the connector is down are not picked up"
+	}
+	return "picks up requests from up to " + c.String() + " before it starts"
 }
 
 // escapeControls writes every control or non-printable rune in s, the
@@ -380,12 +391,13 @@ func markdownCode(s string) string {
 }
 
 // connectShowResult is show's data: where the file is, and what it holds.
-// AckBoost is the acknowledgement in effect, the default included, which
+// AckBoost and CatchUp are what is in effect, the defaults included, which
 // the file leaves out.
 type connectShowResult struct {
 	Path string `json:"path"`
 	setup.File
 	AckBoost setup.AckBoost `json:"ack_boost"`
+	CatchUp  setup.CatchUp  `json:"catch_up"`
 }
 
 // connectSetupFlags are setup's flags, as typed.
@@ -417,6 +429,8 @@ type connectSetupFlags struct {
 	// request with; noAckBoost turns it off.
 	ackBoost   optionalString
 	noAckBoost bool
+	// catchUp is --catch-up, how far back a start picks up what it missed.
+	catchUp optionalString
 
 	// reset sets the profile up afresh from this run's flags alone, over a
 	// connect.json that cannot be used or is for another agent: the old
@@ -536,6 +550,13 @@ threads, completions and boosts are context and are not acknowledged.
 --no-ack-boost turns it off, and the session acknowledges instead. Restart
 the connector after changing it.
 
+Catching up. A request made while the connector is down (a crash, an
+update, a restart) is picked up when it starts again, if it was made at most
+4 hours before. --catch-up <duration> changes that (30m, 24h, at most 168h);
+--catch-up 0 turns it off, and only the last minute counts. A longer window
+means later answers, to things somebody may have dealt with by then. Restart
+the connector after changing it.
+
 No directory is associated with a project here: the session handling the
 requests chooses the repo for each one.
 
@@ -576,7 +597,8 @@ Examples:
   basecamp connect setup -P agent --allow-in-ping 2085958513:111
   basecamp connect setup -P agent --agent-thread-cap 5 --agent-daily-cap 30
   basecamp connect setup -P agent --ack-boost 'On it'
-  basecamp connect setup -P agent --no-ack-boost`,
+  basecamp connect setup -P agent --no-ack-boost
+  basecamp connect setup -P agent --catch-up 24h`,
 		Annotations: map[string]string{AnnotationProfileMayCreate: "true"},
 		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -614,6 +636,7 @@ Examples:
 	fl.StringArrayVar(&f.unlistenCampfires, "no-listen-campfire", nil, "Require mentions again: <project-id>:<campfire-id> (repeatable)")
 	fl.Var(&f.ackBoost, "ack-boost", fmt.Sprintf("Boost the connector acknowledges each request with, as the agent, before handing it off (default %s; at most %d characters)", setup.DefaultAckContent, setup.AckContentMax))
 	fl.BoolVar(&f.noAckBoost, "no-ack-boost", false, "Don't acknowledge requests in the connector; the session reading them boosts instead")
+	fl.Var(&f.catchUp, "catch-up", fmt.Sprintf("How far back a starting connector picks up requests made while it was down, such as 24h (default %s; 0 turns it off; at most %s)", setup.CatchUp(setup.DefaultCatchUp), setup.CatchUp(setup.MaxCatchUp)))
 	fl.BoolVar(&f.reset, "reset", false, "Set the profile up afresh from this run's flags, ignoring connect.json; the old file is kept beside the new one as connect.json.broken-<time>")
 	cmd.MarkFlagsMutuallyExclusive("operator", "operator-profile")
 	cmd.MarkFlagsMutuallyExclusive("ack-boost", "no-ack-boost")
@@ -777,7 +800,7 @@ func runConnectSetup(cmd *cobra.Command, app *appctx.App, f *connectSetupFlags) 
 		return output.ErrUsageHint("This computer was connected to a different agent while setup was asking about it, so nothing was set up",
 			"Run basecamp connect setup again.")
 	}
-	identityCheck, err := checkConnectIdentity(ctx, app, client, kind, creds.OAuthType, me, expect)
+	identityCheck, err := checkConnectIdentity(ctx, app, client, kind, creds.OAuthType, me, expect, "--expect-identity names; nothing was written")
 	if err != nil {
 		return err
 	}
@@ -1241,6 +1264,13 @@ func (f *connectSetupFlags) changes() (setup.Changes, error) {
 	case f.noAckBoost:
 		ch.AckBoost = &setup.AckBoost{Off: true}
 	}
+	if f.catchUp.set {
+		window, err := setup.ParseCatchUp(f.catchUp.value)
+		if err != nil {
+			return ch, output.ErrUsage("Invalid --catch-up: " + err.Error())
+		}
+		ch.CatchUp = &window
+	}
 
 	return ch, nil
 }
@@ -1399,7 +1429,7 @@ func credentialKindOf(ctx context.Context, mgr *auth.Manager) (string, error) {
 // checkConnectIdentity proves the profile is the agent it is meant to be.
 // An Agent credential must read back as an Agent person. A bot user's login
 // must be the identity --expect-identity pinned, and must not be an Agent.
-func checkConnectIdentity(ctx context.Context, app *appctx.App, client *basecamp.Client, kind, oauthType string, me setup.Person, expect int64) (setup.Check, error) {
+func checkConnectIdentity(ctx context.Context, app *appctx.App, client *basecamp.Client, kind, oauthType string, me setup.Person, expect int64, expected string) (setup.Check, error) {
 	c := setup.Check{Name: "Identity", Status: setup.StatusPass}
 	if me.ID <= 0 {
 		return c, output.ErrAuth(fmt.Sprintf("The profile's credential read back no person id (%d); it cannot be the agent", me.ID))
@@ -1423,11 +1453,32 @@ func checkConnectIdentity(ctx context.Context, app *appctx.App, client *basecamp
 			return c, output.ErrAuth(fmt.Sprintf("Could not read the login's identity: %s", setup.ErrorText(err)))
 		}
 		if info.Identity.ID != expect {
-			return c, output.ErrAuth(fmt.Sprintf("The profile's login is identity %d, not the %d --expect-identity names; nothing was written", info.Identity.ID, expect))
+			return c, output.ErrAuth(fmt.Sprintf("The profile's login is identity %d, not the %d %s", info.Identity.ID, expect, expected))
 		}
 		c.Message = fmt.Sprintf("Bot user person %d (identity %d)", me.ID, expect)
 	}
 	return c, nil
+}
+
+// checkConnectAgent proves the profile's credential is the agent its
+// connect.json names, for what acts on a connect.json already written.
+func checkConnectAgent(ctx context.Context, app *appctx.App, client *basecamp.Client, kind, oauthType string, me setup.Person, profile string, file setup.File) error {
+	// Before any identity is compared: an agent's connect.json pins none, so
+	// a person's login would be told it is not identity 0.
+	if file.Agent.Kind == setup.KindAgent && kind != setup.KindAgent {
+		return &output.Error{
+			Code:    output.CodeAuth,
+			Message: fmt.Sprintf("Profile %q is signed in as a person (person %d), not as the agent its connect.json names (person %d)", profile, me.ID, file.Agent.PersonID),
+			Hint:    "Connect the profile to the agent again: basecamp auth agent connect -P " + shellQuote(profile),
+		}
+	}
+	if _, err := checkConnectIdentity(ctx, app, client, kind, oauthType, me, file.Agent.IdentityID, "its connect.json names"); err != nil {
+		return err
+	}
+	if err := file.VerifyAgent(kind, me.ID, file.Agent.IdentityID); err != nil {
+		return output.ErrAuth(err.Error())
+	}
+	return nil
 }
 
 // profileConfig is the configuration a named profile runs under, in the
