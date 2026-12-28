@@ -80,7 +80,22 @@ func lookAfter(ctx context.Context, polls eventfeed.PollSource, origin string, i
 // for the feed to be entered after: from or later. It returns from when nothing
 // after it can be skipped, and the best it had found, with the error, when a
 // poll fails: that is still a safe entry, only an earlier one.
+//
+// Served history can also begin after from. Unless an event past that
+// beginning is older than the cutoff, requests this run would catch up on may
+// be among what is gone: from is returned, so that the feed is refused there
+// itself and records the gap.
 func findEntry(ctx context.Context, polls eventfeed.PollSource, origin string, from int64, cutoff time.Time) (int64, error) {
+	entry, epoch, err := searchEntry(ctx, polls, origin, from, cutoff)
+	if entry == epoch {
+		return from, err
+	}
+	return entry, err
+}
+
+// searchEntry is findEntry's search: the entry, and the id served history was
+// found to begin after, zero when it was not met.
+func searchEntry(ctx context.Context, polls eventfeed.PollSource, origin string, from int64, cutoff time.Time) (entry, epoch int64, err error) {
 	var (
 		// low is known to be before the cutoff; high, once set, is known to
 		// be too late or not known to be early enough.
@@ -91,7 +106,7 @@ func findEntry(ctx context.Context, polls eventfeed.PollSource, origin string, f
 	for range maxEntryPolls {
 		look, err := lookAfter(ctx, polls, origin, at)
 		if err != nil {
-			return low, err
+			return low, epoch, err
 		}
 		old := 0
 		for old < len(look.events) && look.events[old].CreatedAt.Before(cutoff) {
@@ -99,18 +114,19 @@ func findEntry(ctx context.Context, polls eventfeed.PollSource, origin string, f
 		}
 		switch {
 		case look.epoch > 0:
-			low = max(low, look.epoch)
+			epoch = look.epoch
+			low = max(low, epoch)
 		case old == 0:
 			if at == low {
 				// What follows low is recent already, or nothing does.
-				return low, nil
+				return low, epoch, nil
 			}
 			high = at
 		default:
 			last := look.events[old-1]
 			low = max(low, last.ID)
 			if old < len(look.events) || look.head || !last.CreatedAt.Before(cutoff.Add(-entryBand)) {
-				return low, nil
+				return low, epoch, nil
 			}
 		}
 		if high == 0 {
@@ -119,9 +135,9 @@ func findEntry(ctx context.Context, polls eventfeed.PollSource, origin string, f
 			continue
 		}
 		if high-low <= 1 {
-			return low, nil
+			return low, epoch, nil
 		}
 		at = low + (high-low)/2
 	}
-	return low, nil
+	return low, epoch, nil
 }

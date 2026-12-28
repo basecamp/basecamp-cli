@@ -51,7 +51,7 @@ func (f *historyFeed) Poll(_ context.Context, cursor eventfeed.Cursor, _ eventfe
 	case after == 0:
 		after = f.epoch
 	case after < f.epoch:
-		return eventfeed.PollPage{}, &eventfeed.PollError{Kind: eventfeed.PollGone, EpochAfterID: f.epoch}
+		return eventfeed.PollPage{}, &eventfeed.PollError{Kind: eventfeed.PollGone, EpochAfterID: f.epoch, ResumeURL: historyNext + strconv.FormatInt(f.epoch, 10)}
 	}
 	var page eventfeed.PollPage
 	scanned, last := 0, after
@@ -133,6 +133,39 @@ func TestTheEntryIsFoundAcrossAnEpochAndHistoryTheAgentCannotSee(t *testing.T) {
 	require.NoError(t, err)
 	assert.GreaterOrEqual(t, entry, feed.epoch)
 	assertEntersNear(t, feed, entry, cutoff)
+}
+
+// Served history that begins inside the catch-up has lost requests this run
+// owed an answer. The start is left where it was, so the feed is refused there
+// and the gap is recorded for connect status and doctor.
+func TestHistoryLostInsideTheCatchUpIsRecordedAsAGap(t *testing.T) {
+	ledger := newTestLedger(t)
+	feed := history(6_000, 30*24*time.Hour, 17099838001, 11)
+	lost := len(feed.events) - 5
+	feed.epoch = feed.events[lost].ID
+	require.True(t, feed.events[lost].CreatedAt.After(historyNow.Add(-4*time.Hour)))
+	intake, transport, minter, _ := newFeedIntake(t, ledger, Options{CatchUpSince: historyNow.Add(-4 * time.Hour)})
+	intake.opts.PollsFor = func() eventfeed.PollSource { return feed }
+	minter.ScriptTicket(ticket())
+	ledger.now = func() time.Time { return historyNow.Add(-30 * 24 * time.Hour) }
+	require.NoError(t, ledger.NotePollServed(context.Background(), intake.key, 17099838000))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := runInBackground(ctx, t, intake)
+	subscribedConn(t, transport)
+	newest := feed.events[len(feed.events)-1].ID
+	require.Eventually(t, func() bool {
+		_, ok, err := ledger.Get(ctx, newest)
+		return err == nil && ok
+	}, 5*time.Second, 5*time.Millisecond)
+	cancel()
+	awaitReturn(t, done, "Run should return on shutdown")
+	gaps, err := ledger.Gaps(context.Background())
+	require.NoError(t, err)
+	require.Len(t, gaps, 1)
+	require.NotNil(t, gaps[0].EpochAfterID)
+	assert.Equal(t, feed.epoch, *gaps[0].EpochAfterID)
 }
 
 func TestNothingIsSkippedWhenNothingAfterTheEntryIsOld(t *testing.T) {
