@@ -59,6 +59,9 @@ type Connector struct {
 	// nothing to show (no connector runs the queue and none is pending) or
 	// the ledger could not be read.
 	SessionQueue *connector.SessionQueueStatus
+	// Recovery is how the agent gets back in when the last run ended
+	// because Basecamp refused its credential, and empty otherwise.
+	Recovery string
 }
 
 // Project is a project the connector serves.
