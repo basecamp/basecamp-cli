@@ -58,6 +58,9 @@ type Changes struct {
 	// AckBoost sets how the connector acknowledges a request; nil keeps the
 	// file's.
 	AckBoost *AckBoost
+	// CatchUp sets how far back a start catches up; nil keeps what the file
+	// says.
+	CatchUp *CatchUp
 }
 
 // Campfire identifies a Campfire within a served project.
@@ -107,6 +110,17 @@ func Apply(f File, ch Changes) (File, error) {
 		if *ch.AckBoost != (AckBoost{Content: DefaultAckContent}) {
 			ack := *ch.AckBoost
 			out.AckBoost = &ack
+		}
+	}
+	if ch.CatchUp != nil {
+		if err := ch.CatchUp.Validate(); err != nil {
+			return File{}, fmt.Errorf("--catch-up: %w", err)
+		}
+		// As for the acknowledgement: the default is written as no key.
+		out.CatchUp = nil
+		if *ch.CatchUp != CatchUp(DefaultCatchUp) {
+			window := *ch.CatchUp
+			out.CatchUp = &window
 		}
 	}
 
