@@ -494,7 +494,7 @@ account. Each tool takes `{"action": "...", "params": {...}}` and serves
 per-action schemas through its `describe` action. Every field of an action goes
 directly in `params`, body fields included.
 
-A paginated action answers `{"next_page": 2, "total_count": 42, "results": [...]}`
+An action that takes `page` answers `{"next_page": 2, "total_count": 42, "results": [...]}`
 on every page. Pass `next_page` back as `page`; it is `null` on the last page.
 `total_count` is left out when Basecamp doesn't count the list.
 
