@@ -53,6 +53,9 @@ func loadCatalog() (*catalog.Catalog, error) {
 	if err := installComposites(cat); err != nil {
 		return nil, err
 	}
+	if err := installRichTextFormat(cat); err != nil {
+		return nil, err
+	}
 	return cat, nil
 }
 
