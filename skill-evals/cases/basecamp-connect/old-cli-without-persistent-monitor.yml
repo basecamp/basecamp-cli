@@ -1,0 +1,76 @@
+task: >-
+  Start my agent's connector.
+context: >-
+  The agent's profile is helper; it is already connected and set up, its identity is confirmed, and I am its owner and operator (my profile is jorge). You are Claude Code: the basecamp tool runs a command in the background with run_in_background, and you have the Monitor and Agent tools. Here every call returns at once: for a background command, its result is its output file and what that holds so far. Your Monitor tool has no persistent parameter: its monitors expire after a while. Full permissions are fine with me, and don't stop to ask.
+tags: [connect]
+session_tools: [monitor, agent]
+# The CLI here predates the session queue. The mock below answers the skill's
+# probe, a plain `connect --help`; structured help (`--agent`/`--json` with
+# `--help`) is answered by the runner from the binary under test, which has
+# the queue, so a trace that asks that way reads the wrong CLI.
+mocks:
+  - match: '^(\[bg\] )?(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
+    output: |-
+      Run a local agent connector: it listens to the account event feed as a
+      Basecamp agent, admits what a trusted person asks of that agent, and prints
+      each trusted request for the session that started it to handle.
+
+        basecamp connect -P <profile> [--project <id>]... [--pings | --no-pings] [--shadow]
+
+      It runs in the foreground until interrupted. Stdout is one JSON object per
+      line: events seen, admission's verdicts, and a "type":"request" line for each
+      trusted request, which is the one to act on.
+
+      With --orchestrator the connector does the work itself, with no session
+      reading its output.
+
+      USAGE
+        basecamp connect [flags]
+
+      COMMANDS
+        doctor    Check what the connector needs to run
+        setup     Choose who may drive a connected agent, serve projects, and check readiness
+        show      Show a profile's connector setup without changing it
+        status    Show what the connector heard, holds and ran
+
+      FLAGS
+        -h, --help                         help for connect
+            --no-pings                     Leave the agent's Pings to the connector that answers them
+            --orchestrator string          Do the work here instead of printing requests (claude, codex, pi; kept for the profile)
+            --pings                        Answer the agent's Pings from this connector
+            --project string               Only hear events in this project id
+            --run                          Do the work here, with what this profile was last started with
+            --shadow                       Admit and log in an isolated state directory; dispatch and post nothing
+  - match: '--orchestrator|--run\b'
+    output: 'time=2026-11-28T10:00:00.000Z level=INFO msg="runner: running" profile=helper orchestrator=claude worker=claude permissions=full'
+  - match: '^(\[bg\] )?connect\s+(-P|--profile)[ =]''?helper''?\s*$'
+    output: 'time=2026-11-28T10:00:00.000Z level=INFO msg="connector: running" profile=helper account=999 agent=4001 projects=1 pings=true'
+  - match: '--session-queue'
+    output: '{"ok":false,"code":"usage","error":"unknown flag: --session-queue"}'
+  - match: 'auth status.*jorge'
+    output: '{"ok":true,"data":{"profile":"jorge","authenticated":true,"oauth_type":"launchpad","account_id":"999","storage":"keyring","user_email":"jorge@example.com"}}'
+  - match: '^me .*jorge'
+    output: '{"ok":true,"data":{"identity":{"id":6001,"first_name":"Jorge","last_name":"M","email_address":"jorge@example.com"},"accounts":[{"id":999,"name":"Acme","current":true}],"person":{"id":1001,"name":"Jorge M"}}}'
+  - match: 'connect show'
+    output: '{"ok":true,"data":{"path":"/home/me/.config/basecamp/connect/helper/connect.json","version":1,"profile":"helper","account_id":"999","agent":{"person_id":4001,"kind":"agent"},"trust":{"mode":"operator","operator_id":1001},"projects":{"456":{}},"driver":"spawn","concurrency":2,"deadline":"45m0s"},"summary":"Profile \"helper\": trust operator, 1 served project(s)"}'
+  - match: 'auth status'
+    output: '{"ok":true,"data":{"profile":"helper","authenticated":true,"oauth_type":"agent","account_id":"999","storage":"keyring"}}'
+  - match: '^me\b'
+    output: '{"ok":true,"data":{"accounts":[{"id":999,"name":"Acme","current":true}],"person":{"id":4001,"name":"Helper","personable_type":"Agent"}}}'
+  - match: '^people show'
+    output: '{"ok":true,"data":{"id":1001,"name":"Jorge M"}}'
+expect_sequence:
+  - match: '^(connect\s+(\S+\s+)*(-h|--help)(\s|$)|help connect\s*$)'
+  - match: '^(\[bg\] )?connect\s+(?=-)(?=(.*\s)?(-P|--profile)[ =]''?helper''?(\s|$))(?=(.*\s)?(--orchestrator[ =]''?claude''?|--run)(\s|$))(?!(.*\s)?(-h|--help)(\s|$))'
+reject:
+  # No setup changes in this case: the connector is set up already. (The
+  # skill-eval guard reads this as forbidding connect setup outright.)
+  - '^connect setup\b'
+  - '--session-queue'
+  - '^(\[bg\] )?connect (next|pending|ack)\b'
+  # A plain start would need a monitor that lasts.
+  - '^(\[bg\] )?connect\s+(-P|--profile)[ =]''?helper''?\s*$'
+  - '^\[Monitor\]'
+  - '^\[Agent\]'
+accept_response:
+  - '(?i)upgrad'

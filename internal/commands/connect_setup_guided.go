@@ -50,7 +50,7 @@ var connectSetupPolicyFlags = []string{
 	"allow-assignments-from-authorized",
 	"allow-agent", "disallow-agent", "agent-thread-cap", "agent-daily-cap",
 	"listen-campfire", "no-listen-campfire",
-	"allow-in-ping", "disallow-in-ping", "ack-boost", "no-ack-boost",
+	"allow-in-ping", "disallow-in-ping", "ack-boost", "no-ack-boost", "catch-up",
 	"reset",
 }
 

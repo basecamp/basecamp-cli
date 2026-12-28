@@ -563,6 +563,9 @@ func TestDiscard(t *testing.T) {
 			before := getRecord(t, l, 1)
 			_, err := l.Discard(ctx, 1, opBy)
 			require.ErrorIs(t, err, ErrDecisionRefused)
+			// A record no session queue kept is refused in the words it
+			// always was: the queue is not mentioned where it never ran.
+			assert.NotContains(t, err.Error(), "session")
 			assert.Equal(t, before.State, stateOf(t, l, 1))
 			assert.Zero(t, decisionsFor(t, l, 1))
 		})

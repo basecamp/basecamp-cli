@@ -51,7 +51,7 @@ func emitSessionStartNotices(cmd *cobra.Command, input agentHookInput) {
 	if notice == "" {
 		notice = pluginVersionNotice(cmd)
 	}
-	reload := connectorReloadNotice(input)
+	reload := connectorReloadNotice(cmd.Context(), input)
 	instructions := instructionsNotice(cmd)
 	var contexts []string
 	if notice != "" {

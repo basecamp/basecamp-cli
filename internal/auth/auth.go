@@ -562,10 +562,26 @@ const localClockLayout = "Jan 2 3:04 PM MST"
 // how an error happens to be phrased.
 func invalidGrant(err error) (string, bool) {
 	var refusal *basecamp.Error
-	if errors.As(err, &refusal) && refusal.OAuthError == "invalid_grant" {
+	if errors.As(err, &refusal) && refusal.OAuthError == "invalid_grant" &&
+		(refusal.HTTPStatus == http.StatusBadRequest || refusal.HTTPStatus == http.StatusUnauthorized) {
 		return refusal.OAuthErrorDescription, true
 	}
 	return "", false
+}
+
+// refreshFailure is a refresh that failed without a verdict on the login. A
+// server fault is one to retry whatever its body says: the SDK reads an
+// invalid_grant in it as a refusal, which would end a running connector.
+func refreshFailure(err error) error {
+	failure := wrapOAuthError("token refresh failed", err)
+	var e *output.Error
+	if errors.As(failure, &e) && e.HTTPStatus >= http.StatusInternalServerError {
+		if e.Code == output.CodeAuth {
+			e.Hint = "" // the sign-in remedy
+		}
+		e.Code, e.Retryable = output.CodeAPI, true
+	}
+	return failure
 }
 
 // invalidClient reports whether a refresh was refused with invalid_client:
@@ -588,6 +604,11 @@ func (m *Manager) errNewerCredential(oauthType string) *output.Error {
 	e.Hint = "Run: basecamp upgrade (or, to keep this version, log in again with it: " + command + ")"
 	return e
 }
+
+// ErrLoginRefused marks a BC5 refresh refused with invalid_grant: the
+// session expired or was revoked. Launchpad's same error can mean a
+// recoverable OAuth-client mismatch, so it does not carry this cause.
+var ErrLoginRefused = errors.New("the login's refresh token was refused")
 
 // forgetRefusedGrant deletes the stored credential only while it still
 // carries the refresh token the server just refused. Two processes used to
@@ -777,7 +798,7 @@ func (m *Manager) refreshCredential(ctx context.Context, origin string, creds *C
 		}
 		desc, dead := invalidGrant(err)
 		if !dead {
-			return wrapOAuthError("token refresh failed", err)
+			return refreshFailure(err)
 		}
 		// The grant is gone for good, so the credential is forgotten now
 		// rather than re-tried by every later command: Basecamp's abuse
@@ -811,7 +832,11 @@ func (m *Manager) refreshCredential(ctx context.Context, origin string, creds *C
 		if reused && inContainer() {
 			msg += ". " + containerLoginAdvice
 		}
-		return m.errAuth(msg)
+		refused := m.errAuth(msg)
+		if creds.OAuthType == oauthTypeBC5 {
+			refused.Cause = ErrLoginRefused
+		}
+		return refused
 	}
 
 	creds.AccessToken = token.AccessToken
