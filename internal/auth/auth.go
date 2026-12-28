@@ -569,6 +569,18 @@ func invalidGrant(err error) (string, bool) {
 	return "", false
 }
 
+// refreshFailure is a refresh that failed without a verdict on the login. A
+// server fault is one to retry whatever its body says: the SDK reads an
+// invalid_grant in it as a refusal, which would end a running connector.
+func refreshFailure(err error) error {
+	failure := wrapOAuthError("token refresh failed", err)
+	var e *output.Error
+	if errors.As(failure, &e) && e.HTTPStatus >= http.StatusInternalServerError {
+		e.Code, e.Retryable = output.CodeAPI, true
+	}
+	return failure
+}
+
 // invalidClient reports whether a refresh was refused with invalid_client:
 // the token endpoint does not accept the client the refresh was sent as.
 // Read off the SDK's typed refusal, as invalidGrant is, and only from the
@@ -783,7 +795,7 @@ func (m *Manager) refreshCredential(ctx context.Context, origin string, creds *C
 		}
 		desc, dead := invalidGrant(err)
 		if !dead {
-			return wrapOAuthError("token refresh failed", err)
+			return refreshFailure(err)
 		}
 		// The grant is gone for good, so the credential is forgotten now
 		// rather than re-tried by every later command: Basecamp's abuse

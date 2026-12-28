@@ -2040,6 +2040,10 @@ func TestInvalidGrantOnAServerFaultDoesNotForgetTheLogin(t *testing.T) {
 			err := m.Refresh(t.Context())
 			require.Error(t, err)
 			assert.NotErrorIs(t, err, ErrLoginRefused)
+			var cliErr *output.Error
+			require.ErrorAs(t, err, &cliErr)
+			assert.True(t, cliErr.Retryable, "a running connector waits it out")
+			assert.NotEqual(t, output.CodeAuth, cliErr.Code)
 			creds, loadErr := m.store.Load(key)
 			require.NoError(t, loadErr, "a server fault is not proof that the refresh token is dead")
 			assert.Equal(t, "old-ref", creds.RefreshToken)
