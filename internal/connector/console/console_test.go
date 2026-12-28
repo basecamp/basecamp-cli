@@ -677,3 +677,25 @@ func TestTheSessionQueueShows(t *testing.T) {
 	assert.Equal(t, "Waiting for the session", word)
 	assert.Equal(t, toneWait, tone)
 }
+
+// A connector that Basecamp refused has exited by the time anyone looks, so
+// the console says why, and how to get back in, until the next one starts.
+func TestAStoppedConnectorSaysHowToGetBackIn(t *testing.T) {
+	for state, words := range map[string]string{
+		connector.ConnectionSignedOut:    "✗ Basecamp          Signed out 1h ago: The reason.",
+		connector.ConnectionDisconnected: "✗ Basecamp          Disconnected 1h ago: The reason.",
+	} {
+		snap := running()
+		snap.Runner.Live = false
+		snap.Connector = Connector{Recovery: "Get back in: run this",
+			LastChange: &connector.ConnectionStatus{State: state, PID: 3000, ChangedAt: testNow.Add(-time.Hour), Detail: "The reason."}}
+		m := open(t, snap, Options{}, 110, 40)
+		m, _ = press(t, m, "2")
+		assert.Contains(t, screen(m), words)
+		assert.Contains(t, screen(m), "Get back in: run this")
+
+		snap.Connector.Running, snap.Connector.PID, snap.Connector.StartedAt = true, 4000, testNow.Format(time.RFC3339)
+		m = step(t, m, snapshotMsg{snap})
+		assert.NotContains(t, screen(m), "The reason.", "the next start is another run")
+	}
+}

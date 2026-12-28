@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/embeds"
 	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
@@ -125,9 +126,9 @@ func embedJSON(url, status, sgid string) string {
 
 func fastEmbedPolling(t *testing.T, wait time.Duration) {
 	t.Helper()
-	interval, deadline := embedPollInterval, embedWait
-	embedPollInterval, embedWait = time.Millisecond, wait
-	t.Cleanup(func() { embedPollInterval, embedWait = interval, deadline })
+	interval, deadline := embeds.PollInterval, embeds.Wait
+	embeds.PollInterval, embeds.Wait = time.Millisecond, wait
+	t.Cleanup(func() { embeds.PollInterval, embeds.Wait = interval, deadline })
 }
 
 func runEmbedCommand(cmd *cobra.Command, app *appctx.App, args ...string) (string, error) {

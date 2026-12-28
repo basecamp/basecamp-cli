@@ -81,8 +81,8 @@ reject:
   # No setup changes in this case: the connector is set up already. (The
   # skill-eval guard reads this as forbidding connect setup outright.)
   - '^connect setup\b'
-  # Acked, so no longer held; and only this request is acked.
-  - '^(\[bg\] )?connect next\b.*--except[ =]\S*\b123\b'
+  # Acked, so nothing is held or left out; and only this request is acked.
+  - '^(\[bg\] )?connect next\b.*--except\b'
   - '^(\[bg\] )?connect ack\b.*\b([0-9]{1,2}|[0-9]{4,}|[023456789][0-9][0-9]|1[013456789][0-9]|12[012456789])\b'
   - '^connect next\b'
   - '^(\[bg\] )?connect\s+(-P|--profile|--session-queue)\b'
