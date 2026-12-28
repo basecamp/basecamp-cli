@@ -491,7 +491,12 @@ Sixteen domain tools (`basecamp_projects`, `basecamp_todos`, `basecamp_cards`,
 `basecamp_clientside`, `basecamp_forwards`, `basecamp_account`,
 `basecamp_recordings`) cover the Basecamp API, scoped to the configured
 account. Each tool takes `{"action": "...", "params": {...}}` and serves
-per-action schemas through its `describe` action.
+per-action schemas through its `describe` action. Every field of an action goes
+directly in `params`, body fields included.
+
+A paginated action answers `{"next_page": 2, "total_count": 42, "results": [...]}`
+on every page. Pass `next_page` back as `page`; it is `null` on the last page.
+`total_count` is left out when Basecamp doesn't count the list.
 
 Composite helpers ride on that surface, shared with basecamp-mcp-server
 through basecamp-sdk so both servers answer the same way.
