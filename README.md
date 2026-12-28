@@ -508,6 +508,12 @@ another container, in its project or another one, as the web's Move… and
 Copy… dialogs do: they wait for Basecamp to finish and return the new
 recording, and a failure says whether trying again is safe.
 
+Rich text, such as a message's content or a to-do's description, is read as
+Markdown and converted the way the commands convert it. An action that takes
+rich text also takes `format`: pass `html` to send HTML as it is, for example
+when writing back what Basecamp returned. Chat lines are posted as plain text
+unless `content_type` is `text/html`.
+
 ```bash
 basecamp mcp --read-only                 # serve only read-only actions
 basecamp mcp --domains projects,todos    # narrow the served surface (fails closed on unknown keys)
