@@ -74,6 +74,21 @@ load test_helper
   assert_json_value '.code' 'usage'
 }
 
+@test "chat reply without a line or a message shows error" {
+  create_credentials
+  create_global_config '{"account_id": 99999, "project_id": 123}'
+
+  run basecamp chat reply
+  assert_failure
+  assert_json_value '.error' '<id|url> required'
+  assert_json_value '.code' 'usage'
+
+  run basecamp chat reply 789
+  assert_failure
+  assert_json_value '.error' '<message> required'
+  assert_json_value '.code' 'usage'
+}
+
 
 # Line show/delete errors
 

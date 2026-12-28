@@ -15,6 +15,15 @@ setup_file() {
   echo "$output" | jq -r '.data[0].id // empty' > "$BATS_FILE_TMPDIR/ping_id"
 }
 
+@test "pings recipients lists who you can ping" {
+  run_smoke basecamp pings recipients --people-only --json
+  if [[ "$status" -ne 0 ]] && echo "$output" | grep -q 'disabled'; then
+    mark_unverifiable "Pings are disabled in this account"
+  fi
+  assert_success
+  assert_json_value '.ok' 'true'
+}
+
 @test "pings show returns a ping" {
   local id_file="$BATS_FILE_TMPDIR/ping_id"
   [[ -s "$id_file" ]] || mark_unverifiable "No pings to show"

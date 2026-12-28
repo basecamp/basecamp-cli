@@ -715,7 +715,7 @@ func TestProjectDetailNamesTheWallpaperMode(t *testing.T) {
 	require.True(t, PresentWithTheme(&without, project, "project", ModeMarkdown, tui.NoColorTheme(), enUS))
 	assert.NotContains(t, without.String(), "Wallpaper")
 
-	project["wallpaper"] = map[string]any{"url": "https://3.basecamp.com/1/projects/123/wallpaper", "mode": "tile"}
+	project["wallpaper"] = map[string]any{"url": "https://3.basecamp.com/0000001/projects/123/wallpaper", "mode": "tile"}
 	var with strings.Builder
 	require.True(t, PresentWithTheme(&with, project, "project", ModeMarkdown, tui.NoColorTheme(), enUS))
 	assert.Contains(t, with.String(), "Wallpaper")
@@ -2333,7 +2333,7 @@ func TestRenderListRowHyperlinksStyledTitleField(t *testing.T) {
 			"completed": false,
 			"due_on":    "",
 			"assignees": []any{},
-			"app_url":   "https://3.basecamp.com/123/todos/456",
+			"app_url":   "https://3.basecamp.com/0000123/todos/456",
 		},
 	}
 
@@ -2344,7 +2344,7 @@ func TestRenderListRowHyperlinksStyledTitleField(t *testing.T) {
 
 	out := buf.String()
 	// The content field (role: title) should be wrapped in OSC 8
-	if !strings.Contains(out, "\x1b]8;;https://3.basecamp.com/123/todos/456\x07") {
+	if !strings.Contains(out, "\x1b]8;;https://3.basecamp.com/0000123/todos/456\x07") {
 		t.Errorf("Styled list row should contain OSC 8 hyperlink for title field, got:\n%q", out)
 	}
 	if !strings.Contains(out, "Fix bug") {
@@ -2365,7 +2365,7 @@ func TestRenderListRowNoHyperlinkWhenUnstyled(t *testing.T) {
 			"completed": false,
 			"due_on":    "",
 			"assignees": []any{},
-			"app_url":   "https://3.basecamp.com/123/todos/456",
+			"app_url":   "https://3.basecamp.com/0000123/todos/456",
 		},
 	}
 
@@ -2393,7 +2393,7 @@ func TestRenderDetailHeadlineHyperlink(t *testing.T) {
 		"completed":  false,
 		"due_on":     "",
 		"assignees":  []any{},
-		"app_url":    "https://3.basecamp.com/123/todos/456",
+		"app_url":    "https://3.basecamp.com/0000123/todos/456",
 		"created_at": "2026-01-15T10:00:00Z",
 	}
 
@@ -2403,7 +2403,7 @@ func TestRenderDetailHeadlineHyperlink(t *testing.T) {
 	}
 
 	out := buf.String()
-	if !strings.Contains(out, "\x1b]8;;https://3.basecamp.com/123/todos/456\x07") {
+	if !strings.Contains(out, "\x1b]8;;https://3.basecamp.com/0000123/todos/456\x07") {
 		t.Errorf("Styled detail headline should contain OSC 8 hyperlink, got:\n%q", out)
 	}
 }
@@ -2511,4 +2511,32 @@ func TestMessageRenderDetailHeadline(t *testing.T) {
 	out := buf.String()
 	assert.Contains(t, out, "Weekly update", "detail should show subject as headline")
 	assert.Contains(t, out, "Here is the update", "detail should show HTML-stripped content")
+}
+
+func TestFormatRecurrence(t *testing.T) {
+	schedule := func(frequency string, extra map[string]any) map[string]any {
+		m := map[string]any{"frequency": frequency, "start_date": "2027-01-08"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	for want, val := range map[string]any{
+		"":                           nil,
+		"every day":                  schedule("every_day", nil),
+		"every Monday, Wednesday":    schedule("every_day", map[string]any{"days": []any{float64(1), float64(3)}}),
+		"every weekday":              schedule("every_weekday", nil),
+		"every week on Friday":       schedule("every_week", nil),
+		"every other week on Friday": schedule("every_other_week", nil),
+		"every 3 weeks on Friday until Jun 30, 2027": schedule("custom_week", map[string]any{"week_interval": float64(3), "end_date": "2027-06-30"}),
+		"every month on the 8th":                     schedule("every_day_of_month", nil),
+		"every month on the 1st Friday":              schedule("every_month", nil),
+		"every month on the last Friday":             schedule("every_month", map[string]any{"week_instance": float64(-1)}),
+		"every 2 months on the 22nd":                 schedule("custom_month", map[string]any{"month_interval": float64(2), "days": []any{float64(22)}}),
+		"every 2 months on the 2nd Friday":           schedule("custom_month", map[string]any{"month_interval": float64(2), "week_instance": float64(2), "days": []any{float64(5)}}),
+		"every year":                                 schedule("every_year", nil),
+		"every blue moon":                            schedule("every_blue_moon", nil),
+	} {
+		assert.Equal(t, want, FormatField(FieldSpec{Format: "recurrence"}, "repetition_schedule", val, NewLocale("en-US")))
+	}
 }

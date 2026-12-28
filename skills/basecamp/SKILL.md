@@ -112,11 +112,11 @@ The CLI is the command reference; this skill sets operating rules.
 5. Execute with an explicit output mode, then read structured errors and
    breadcrumbs before deciding what to do next.
 
-Do not load root help to confirm global flags documented here. For obvious Docs & Files requests, route
-straight to `files list`, `files download`, or `files uploads create` before
-trying parent or root help. A subcommand's `inherited_flags` is intentionally
-short; global flags such as `--agent`, `--jq`, `--profile`, and `--verbose` still
-apply where supported.
+Do not load root help to confirm global flags documented here. For Docs & Files,
+go straight to `files list`, `files show`, `files update`, `files download` or
+`files uploads create`. A subcommand's `inherited_flags` is intentionally short;
+global flags such as `--agent`, `--jq`, `--profile`, and `--verbose` still apply
+where supported.
 
 ## Non-negotiable rules
 
@@ -137,13 +137,20 @@ apply where supported.
   pass `--in <project>` or the scope shown by leaf help.
 - Use non-interactive output for agent work. Do not allow an ambiguous picker to
   block execution.
-- When a result reports content or description attachments, download and inspect
-  them; images often hold the task's context.
-- A move into another container prints the item's new ID; use it afterwards,
-  since the old ID stops taking writes. A copy prints its own ID. Never repeat a
-  copy: Basecamp files it in the background, so a copy that is still running or
-  lost its answer may already exist. Check with `basecamp filings show <id>`
-  or the hint it printed.
+- Inspect files attached to items or posted in chat and Ping lines, which often
+  hold context: `basecamp attachments download <id|url>`.
+- `basecamp move` and `basecamp copy` take any item's ID or URL. A move into
+  another container prints a new ID; use it, since the old one stops taking
+  writes. Never repeat a copy: it runs in the background, so one still running
+  or without an answer may already exist. Check with
+  `basecamp filings show <id>` or the hint it printed.
+- To edit a message or document (`files update`), pass `--content-version` with
+  the `content_version` of the read your new text was built from. Never read it
+  again just to get a version: a fresh one always matches, and the update then
+  overwrites whatever a person saved since. On a conflict nothing was saved:
+  read it again, rebuild your change on what is there now, and send that
+  read's version. Pass `--overwrite` instead only when asked to replace it
+  whatever it says now.
 - Follow the installed command's help over examples remembered from earlier CLI
   versions.
 - Before writing to Basecamp, run `basecamp instructions` and follow what it
@@ -174,8 +181,16 @@ provided; otherwise honor trusted local configuration.
 
 For paginated commands, inspect help before combining pagination flags. In
 general, `--limit N` caps an auto-paginated result, `--all` walks every page,
-and `--page N` requests one page, but individual endpoints can differ and
+and `--page N` requests one page (most lists accept only page 1), but individual endpoints can differ and
 mutually exclusive combinations are rejected.
+
+The account-wide `basecamp timeline` reads one day, even with `--all`. For a
+roundup of days or weeks, use `--since 4w --all` or
+`--since YYYY-MM-DD --until YYYY-MM-DD --all`: both days are included, up to
+three months apart. Busy accounts can have tens of thousands of events: run it
+without `--all` first; its `notice` says how many. If that's too many, read
+`--page 1`, `--page 2` and so on until one is empty. `--projects` and `--people`
+narrow it; `--in` and `--person` take no dates.
 
 Named identities use profiles. Select one with global `--profile <name>` or
 `BASECAMP_PROFILE=<name>`; do not silently switch profiles or default accounts.
@@ -186,7 +201,7 @@ A parsed URL can supply `account_id`, `project_id`, `recording_id`, and, when a
 fragment points at a comment, `comment_id`.
 
 ```bash
-basecamp url parse "https://3.basecamp.com/123/buckets/456/todos/789" --json
+basecamp url parse "https://3.basecamp.com/0000123/buckets/456/todos/789" --json
 ```
 
 For replies, fetch reply-ready context rather than posting to the fragment ID:
@@ -196,8 +211,8 @@ basecamp comments thread "<comment-url>" --json
 # Post to .data.reply_target.recording_id
 ```
 
-Use `comments show` when only the cheap reply target and mention atoms are
-needed; use `comments thread` when surrounding discussion matters.
+In a chat or ping, reply with `chat reply <line-id|url> "text"`. A line that is
+a reply carries the line it answers in `original`.
 
 ## Pings
 
@@ -317,13 +332,14 @@ with `--format html` where documented. Do not guess a `--title`, `--body`, or
 `--content` flag when help shows a positional argument.
 
 For multiline, non-ASCII, or shell-sensitive content, pass `-` in the documented
-content position and pipe stdin:
+content position or flag and pipe stdin:
 
 ```bash
 printf '%s\n' 'First line' '' 'Second line' |
   basecamp <leaf-command> <other-args> - --json
 ```
 
+For a file, end with `< body.md`; `@file` is not read.
 A pipe is never consumed implicitly. Only one input may read stdin in an
 invocation. Do not use shell-specific ANSI-C quoting such as `$'line 1\nline 2'`
 in portable commands.
@@ -417,6 +433,6 @@ and do not expand the user's requested scope.
 
 ## Schedule options
 
-`schedule create/update`: `--highlight=false` / `--join-url=""` clears; omitted
-flags preserve on update. Read join links as `join_url`. Create `--draft` saves
-unpublished; publish via the returned Basecamp link.
+`schedule create/update`: `--highlight=false` / `--join-url=""` clears; update
+keeps omitted flags. Read join links as `join_url`. Create: `--draft` stays
+unpublished; publish via its link; `--repeat "every week"`.

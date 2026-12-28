@@ -23,7 +23,7 @@ func TestProjectsLogoRemoveReadsProjectWithoutLogo(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		if r.Method == http.MethodGet && r.URL.Path == "/99999/projects/123" {
+		if r.Method == http.MethodGet && r.URL.Path == "/99999/projects/123.json" {
 			fmt.Fprint(w, `{"id":123,"name":"Launch","wallpaper":{"mode":"tile","url":"keep"}}`)
 			return
 		}
@@ -34,7 +34,7 @@ func TestProjectsLogoRemoveReadsProjectWithoutLogo(t *testing.T) {
 	app, buf := newRequestLevelApp(t, server.URL)
 	app.Config.ProjectID = "123"
 	require.NoError(t, executeCommand(NewProjectsCmd(), app, "logo", "remove"))
-	assert.Equal(t, []string{"DELETE /99999/projects/123/logo.json", "GET /99999/projects/123"}, calls)
+	assert.Equal(t, []string{"DELETE /99999/projects/123/logo.json", "GET /99999/projects/123.json"}, calls)
 	env := decodeWallpaperEnvelope(t, buf)
 	assert.Equal(t, "Logo removed", env.Summary)
 	assert.NotContains(t, env.Data, "logo")
@@ -54,7 +54,7 @@ func TestProjectsLogoSetUploadsAndReadsProject(t *testing.T) {
 		case r.Method == http.MethodPut && r.URL.Path == "/99999/projects/123/logo.json":
 			upload = parser.readUpload(r)
 			w.WriteHeader(http.StatusNoContent)
-		case r.Method == http.MethodGet && r.URL.Path == "/99999/projects/123":
+		case r.Method == http.MethodGet && r.URL.Path == "/99999/projects/123.json":
 			fmt.Fprintf(w, `{"id":123,"name":"Launch","description":"Keep me","logo":{"url":%q},"wallpaper":{"url":"wallpaper-url","mode":"tile"}}`, projectLogoURL)
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
@@ -66,7 +66,7 @@ func TestProjectsLogoSetUploadsAndReadsProject(t *testing.T) {
 	app.Flags.Project = "123"
 	path := writeWallpaperFile(t, "brand.png", 0)
 	require.NoError(t, executeCommand(NewProjectsCmd(), app, "logo", "set", path))
-	assert.Equal(t, []string{"PUT /99999/projects/123/logo.json", "GET /99999/projects/123"}, calls)
+	assert.Equal(t, []string{"PUT /99999/projects/123/logo.json", "GET /99999/projects/123.json"}, calls)
 	require.NotNil(t, upload)
 	assert.Equal(t, "logo", upload.field)
 	assert.Equal(t, "brand.png", upload.filename)
@@ -256,7 +256,7 @@ func TestProjectsLogoReadbackFailureReportsSuccessfulMutation(t *testing.T) {
 			assert.Equal(t, float64(123), env.Data["id"])
 			assert.Contains(t, env.Notice, "but fetching the latest project state failed")
 			assert.Equal(t, "basecamp projects show 123 --profile staging --account 99999", env.Breadcrumbs[0].Cmd)
-			assert.Equal(t, []string{method + " /99999/projects/123/logo.json", "GET /99999/projects/123"}, calls)
+			assert.Equal(t, []string{method + " /99999/projects/123/logo.json", "GET /99999/projects/123.json"}, calls)
 		})
 	}
 }

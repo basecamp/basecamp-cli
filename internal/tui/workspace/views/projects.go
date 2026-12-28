@@ -758,11 +758,10 @@ func (v *Projects) setBookmark(projectID int64, bookmarked bool) tea.Cmd {
 	return func() tea.Msg {
 
 		var err error
-		path := fmt.Sprintf("/projects/%d/star.json", projectID)
 		if bookmarked {
-			_, err = client.Post(ctx, path, nil)
+			err = client.Projects().Star(ctx, projectID)
 		} else {
-			_, err = client.Delete(ctx, path)
+			err = client.Projects().Unstar(ctx, projectID)
 		}
 
 		return workspace.ProjectBookmarkedMsg{

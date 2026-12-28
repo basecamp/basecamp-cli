@@ -200,8 +200,8 @@ func TestMeWithLaunchpadNoAccountConfigured(t *testing.T) {
 			EmailAddress: "test@example.com",
 		},
 		Accounts: []basecamp.AuthorizedAccount{
-			{Product: "bc3", ID: 111, Name: "Acme Corp", HREF: "https://3.basecampapi.com/111", AppHREF: "https://3.basecamp.com/111"},
-			{Product: "bc3", ID: 222, Name: "Test Inc", HREF: "https://3.basecampapi.com/222", AppHREF: "https://3.basecamp.com/222"},
+			{Product: "bc3", ID: 111, Name: "Acme Corp", HREF: "https://3.basecampapi.com/111", AppHREF: "https://3.basecamp.com/0000111"},
+			{Product: "bc3", ID: 222, Name: "Test Inc", HREF: "https://3.basecampapi.com/222", AppHREF: "https://3.basecamp.com/0000222"},
 			{Product: "bcx", ID: 333, Name: "Classic Account", HREF: "https://basecamp.com/333", AppHREF: "https://basecamp.com/333"}, // Should be filtered
 		},
 	}
@@ -270,8 +270,8 @@ func TestMeWithAccountConfigured(t *testing.T) {
 			EmailAddress: "test@example.com",
 		},
 		Accounts: []basecamp.AuthorizedAccount{
-			{Product: "bc3", ID: 111, Name: "Acme Corp", HREF: "https://3.basecampapi.com/111", AppHREF: "https://3.basecamp.com/111"},
-			{Product: "bc3", ID: 222, Name: "Test Inc", HREF: "https://3.basecampapi.com/222", AppHREF: "https://3.basecamp.com/222"},
+			{Product: "bc3", ID: 111, Name: "Acme Corp", HREF: "https://3.basecampapi.com/111", AppHREF: "https://3.basecamp.com/0000111"},
+			{Product: "bc3", ID: 222, Name: "Test Inc", HREF: "https://3.basecampapi.com/222", AppHREF: "https://3.basecamp.com/0000222"},
 		},
 	}
 
@@ -392,7 +392,7 @@ func TestMeWithBC3Token(t *testing.T) {
 			EmailAddress: "token@example.com",
 		},
 		Accounts: []basecamp.AuthorizedAccount{
-			{Product: "bc3", ID: 555, Name: "Token Corp", HREF: "https://3.basecampapi.com/555", AppHREF: "https://3.basecamp.com/555"},
+			{Product: "bc3", ID: 555, Name: "Token Corp", HREF: "https://3.basecampapi.com/555", AppHREF: "https://3.basecamp.com/0000555"},
 		},
 	}
 

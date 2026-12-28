@@ -730,7 +730,7 @@ func flattenAccountWideCards(groups []basecamp.BucketCardsGroup) []map[string]an
 				"id":      card.ID,
 				"title":   card.Title,
 				"project": group.Bucket.Name,
-				"status":  card.Status,
+				"status":  string(card.Status),
 				"due":     card.DueOn,
 			})
 		}
@@ -748,7 +748,7 @@ func flattenOverdueCards(cards []basecamp.Card) []map[string]any {
 		row := map[string]any{
 			"id":     card.ID,
 			"title":  card.Title,
-			"status": card.Status,
+			"status": string(card.Status),
 			"due":    card.DueOn,
 		}
 		if card.Bucket != nil {
@@ -782,7 +782,7 @@ func newCardsShowCmd() *cobra.Command {
 
 You can pass either a card ID or a Basecamp URL:
   basecamp cards show 789
-  basecamp cards show https://3.basecamp.com/123/buckets/456/card_tables/cards/789`,
+  basecamp cards show https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789`,
 		Args: cobra.ExactArgs(1),
 	}
 
@@ -1122,7 +1122,7 @@ Use - as the body argument to read the body from stdin:
 			}
 			breadcrumbs = append(breadcrumbs, output.Breadcrumb{
 				Action:      "list",
-				Cmd:         fmt.Sprintf("basecamp cards --in %s", resolvedProjectID),
+				Cmd:         fmt.Sprintf("basecamp cards list --in %s", resolvedProjectID),
 				Description: "List cards",
 			})
 
@@ -1336,7 +1336,7 @@ table that column is on.
 
 You can pass either a card ID or a Basecamp URL:
   basecamp cards move 789 --to "Done" --in my-project
-  basecamp cards move https://3.basecamp.com/123/buckets/456/card_tables/cards/789 --to "Done"
+  basecamp cards move https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789 --to "Done"
   basecamp cards move 789 --to "Done" --position 1 --in my-project
   basecamp cards move 789 --on-hold --in my-project
   basecamp cards move 789 --to 456 --on-hold --in my-project
@@ -1346,7 +1346,7 @@ You can pass either a card ID or a Basecamp URL:
 through a wormhole already on the card's card table. Pass a wormhole ID, or the
 URL of the destination column it targets:
   basecamp cards move 789 --to-wormhole 1069480287 --in my-project
-  basecamp cards move 789 --to-wormhole https://3.basecamp.com/123/buckets/456/card_tables/columns/999
+  basecamp cards move 789 --to-wormhole https://3.basecamp.com/0000123/buckets/456/card_tables/columns/999
 The teleport mints a new card id. The command waits for the card to land and
 shows it; if it is still teleporting when the wait runs out, basecamp cards show
 <old id> returns the card at its new id once it lands. A wormhole is a standing
@@ -1358,7 +1358,7 @@ Move… does, with no wormhole. The card lands in that table's Triage, or in Don
 if it is completed, under a new id; move it on with --to afterward:
   basecamp cards move 789 --to-project "Marketing"
   basecamp cards move 789 --to-project "Marketing" --to-card-table "Roadmap"
-  basecamp cards move 789 --to-card-table https://3.basecamp.com/123/buckets/456/card_tables/999
+  basecamp cards move 789 --to-card-table https://3.basecamp.com/0000123/buckets/456/card_tables/999
 --to-project alone needs a project with one card table. The command waits for
 Basecamp to finish the move and shows the card where it landed.`,
 		Args:    cobra.ExactArgs(1),
@@ -1547,7 +1547,7 @@ Basecamp to finish the move and shows the card where it landed.`,
 			if cardTableIDVal != "" {
 				breadcrumbs = append(breadcrumbs, output.Breadcrumb{
 					Action:      "list",
-					Cmd:         fmt.Sprintf("basecamp cards --in %s --card-table %s --column \"%s\"", resolvedProjectID, cardTableIDVal, targetColumn),
+					Cmd:         fmt.Sprintf("basecamp cards list --in %s --card-table %s --column \"%s\"", resolvedProjectID, cardTableIDVal, targetColumn),
 					Description: "List cards in column",
 				})
 			}
@@ -1760,11 +1760,12 @@ func findWormholeByDestinationColumn(wormholes []basecamp.Wormhole, columnID int
 		if wormhole.DestinationURL == nil {
 			continue
 		}
-		id, err := extractID(*wormhole.DestinationURL)
-		if err != nil {
+		// The destination is the server's own URL: only its path is read.
+		dest, _ := urlarg.ResolveServerURL(*wormhole.DestinationURL)
+		if dest == nil {
 			continue
 		}
-		if parsed, err := strconv.ParseInt(id, 10, 64); err == nil && parsed == columnID {
+		if parsed, err := strconv.ParseInt(dest.RecordingID, 10, 64); err == nil && parsed == columnID {
 			return wormhole
 		}
 	}
@@ -1799,7 +1800,7 @@ func parseColumnID(ref string) (int64, error) {
 	idStr := ref
 	if urlarg.IsURL(ref) {
 		parsed := urlarg.Parse(ref)
-		if parsed == nil || parsed.Type != "columns" || parsed.IsCollection {
+		if parsed == nil || parsed.Type != "columns" {
 			return invalid()
 		}
 		idStr = parsed.RecordingID
@@ -1839,49 +1840,7 @@ the new card.`,
 				"Never re-run a copy that reported in_progress: each run makes another copy; check an in_progress one with basecamp filings show <filing id>.",
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			filingSet := cmd.Flags().Changed("to-project") || cmd.Flags().Changed("to-card-table")
-			if filingSet {
-				if err := validateFilingFlags(toProject, toCardTable); err != nil {
-					return err
-				}
-			}
-
-			app := appctx.FromContext(cmd.Context())
-			scope := newFollowUpScope(app)
-			if err := ensureAccount(cmd, app); err != nil {
-				return err
-			}
-
-			ref, err := parseFilingRef(app, args[0], "card", "cards", "…/card_tables/cards/<id>")
-			if err != nil {
-				return err
-			}
-
-			var table *basecamp.CardTable
-			if filingSet {
-				if table, err = resolveFilingTable(cmd, app, toProject, toCardTable); err != nil {
-					return err
-				}
-			}
-
-			card, err := app.Account().Cards().Get(cmd.Context(), ref.id)
-			if err != nil {
-				return convertSDKError(err)
-			}
-			if err := requireFilableCard(card, ref.id); err != nil {
-				return err
-			}
-			if err := rejectProjectConflict(cmd, app, "card", *project, ref.project, card.Bucket.ID); err != nil {
-				return err
-			}
-
-			if table == nil {
-				if _, table, err = resolveCardTableForCard(cmd, app, strconv.FormatInt(card.Bucket.ID, 10), "", card); err != nil {
-					return err
-				}
-			}
-
-			return runFiling(cmd, app, scope, cardFiling(app, basecamp.FilingCopy, card, table, includeComments))
+			return copyCardToCardTable(cmd, args[0], *project, toProject, toCardTable, includeComments)
 		},
 	}
 
@@ -1889,6 +1848,54 @@ the new card.`,
 	cmd.Flags().BoolVar(&includeComments, "include-comments", false, "Copy the card's comments too")
 
 	return guardFilingFlags(cmd)
+}
+
+// copyCardToCardTable copies a card onto the card table that --to-project and
+// --to-card-table name, or with neither onto the card's own.
+func copyCardToCardTable(cmd *cobra.Command, arg, flagProject, toProject, toCardTable string, includeComments bool) error {
+	filingSet := cmd.Flags().Changed("to-project") || cmd.Flags().Changed("to-card-table")
+	if filingSet {
+		if err := validateFilingFlags(toProject, toCardTable); err != nil {
+			return err
+		}
+	}
+
+	app := appctx.FromContext(cmd.Context())
+	scope := newFollowUpScope(app)
+	if err := ensureAccount(cmd, app); err != nil {
+		return err
+	}
+
+	ref, err := parseFilingRef(app, arg, "card", "cards", "…/card_tables/cards/<id>")
+	if err != nil {
+		return err
+	}
+
+	var table *basecamp.CardTable
+	if filingSet {
+		if table, err = resolveFilingTable(cmd, app, toProject, toCardTable); err != nil {
+			return err
+		}
+	}
+
+	card, err := app.Account().Cards().Get(cmd.Context(), ref.id)
+	if err != nil {
+		return convertSDKError(err)
+	}
+	if err := requireFilableCard(card, ref.id); err != nil {
+		return err
+	}
+	if err := rejectProjectConflict(cmd, app, "card", flagProject, ref.project, card.Bucket.ID); err != nil {
+		return err
+	}
+
+	if table == nil {
+		if _, table, err = resolveCardTableForCard(cmd, app, strconv.FormatInt(card.Bucket.ID, 10), "", card); err != nil {
+			return err
+		}
+	}
+
+	return runFiling(cmd, app, scope, cardFiling(app, basecamp.FilingCopy, card, table, includeComments))
 }
 
 // addFilingDestinationFlags adds --to-project and --to-card-table, which name
@@ -2005,7 +2012,7 @@ func cardFiling(app *appctx.App, kind basecamp.FilingType, card *basecamp.Card, 
 		includeComments: includeComments,
 		destination:     fmt.Sprintf("card table %d (%s)", table.ID, table.Title),
 		showCmd:         "basecamp cards show",
-		lookFor:         copyLookFor(filingSource{id: card.ID, typ: "Kanban::Card", status: card.Status, title: card.Title}, filingTarget{id: table.ID, title: table.Title, appURL: table.AppURL, projectID: cardTableProjectID(table)}),
+		lookFor:         copyLookFor(filingSource{id: card.ID, typ: "Kanban::Card", status: string(card.Status), title: card.Title}, filingTarget{id: table.ID, title: table.Title, appURL: table.AppURL, projectID: cardTableProjectID(table)}),
 		read: func(ctx context.Context, id int64) (filedRecording, error) {
 			filed, err := app.Account().Cards().Get(ctx, id)
 			if err != nil {
@@ -2056,7 +2063,7 @@ func newCardsDoneCmd(project, cardTable *string) *cobra.Command {
 
 You can pass either a card ID or a Basecamp URL:
   basecamp cards done 789 --in my-project
-  basecamp cards done https://3.basecamp.com/123/buckets/456/card_tables/cards/789`,
+  basecamp cards done https://3.basecamp.com/0000123/buckets/456/card_tables/cards/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2320,7 +2327,7 @@ func newCardsColumnsCmd(project, cardTable *string) *cobra.Command {
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "cards",
-						Cmd:         fmt.Sprintf("basecamp cards --in %s --card-table %s --column <id>", resolvedProjectID, cardTableID),
+						Cmd:         fmt.Sprintf("basecamp cards list --in %s --card-table %s --column <id>", resolvedProjectID, cardTableID),
 						Description: "List cards in column",
 					},
 					output.Breadcrumb{
@@ -2367,7 +2374,7 @@ func newCardsColumnShowCmd() *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column show 789
-  basecamp cards column show https://3.basecamp.com/123/buckets/456/card_tables/columns/789`,
+  basecamp cards column show https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2587,13 +2594,13 @@ card table in another project.
 --position repositions it within its card table. You can pass either a column
 ID or a Basecamp URL:
   basecamp cards column move 789 --position 2 --in my-project
-  basecamp cards column move https://3.basecamp.com/123/buckets/456/card_tables/columns/789 --position 2
+  basecamp cards column move https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789 --position 2
 
 --to-project and --to-card-table move it, cards and all, onto another card
 table, as the web's Move… does. It lands under a new ID:
   basecamp cards column move 789 --to-project "Marketing"
   basecamp cards column move 789 --to-project "Marketing" --to-card-table "Roadmap"
-  basecamp cards column move 789 --to-card-table https://3.basecamp.com/123/buckets/999/card_tables/555
+  basecamp cards column move 789 --to-card-table https://3.basecamp.com/0000123/buckets/999/card_tables/555
 Only the columns you add move this way; Basecamp refuses Triage, Not now, Done
 and On hold, which every card table has.`,
 		Args: cobra.ExactArgs(1),
@@ -2755,7 +2762,7 @@ func columnFamily() filingFamily {
 			if err != nil {
 				return nil, filingSource{}, err
 			}
-			return c, filingSource{id: c.ID, typ: c.Type, status: c.Status, title: c.Title, bucket: c.Bucket, parent: c.Parent}, nil
+			return c, filingSource{id: c.ID, typ: c.Type, status: string(c.Status), title: c.Title, bucket: c.Bucket, parent: c.Parent}, nil
 		},
 		check: func(src filingSource) error {
 			if src.typ == standardColumnType {
@@ -2787,7 +2794,7 @@ func newCardsColumnWatchCmd() *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column watch 789 --in my-project
-  basecamp cards column watch https://3.basecamp.com/123/buckets/456/card_tables/columns/789`,
+  basecamp cards column watch https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2828,7 +2835,7 @@ func newCardsColumnUnwatchCmd() *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column unwatch 789 --in my-project
-  basecamp cards column unwatch https://3.basecamp.com/123/buckets/456/card_tables/columns/789`,
+  basecamp cards column unwatch https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2869,7 +2876,7 @@ func newCardsColumnOnHoldCmd(project *string) *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column on-hold 789 --in my-project
-  basecamp cards column on-hold https://3.basecamp.com/123/buckets/456/card_tables/columns/789`,
+  basecamp cards column on-hold https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2918,7 +2925,7 @@ func newCardsColumnNoOnHoldCmd(project *string) *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column no-on-hold 789 --in my-project
-  basecamp cards column no-on-hold https://3.basecamp.com/123/buckets/456/card_tables/columns/789`,
+  basecamp cards column no-on-hold https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2969,7 +2976,7 @@ func newCardsColumnColorCmd(project *string) *cobra.Command {
 
 You can pass either a column ID or a Basecamp URL:
   basecamp cards column color 789 --color blue --in my-project
-  basecamp cards column color https://3.basecamp.com/123/buckets/456/card_tables/columns/789 --color blue`,
+  basecamp cards column color https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789 --color blue`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no color flag
@@ -3116,7 +3123,7 @@ there directly.
 
 Pass the destination column as an ID or a Basecamp column URL:
   basecamp cards wormholes create --to-column 1069480051 --in my-project
-  basecamp cards wormholes create --to-column https://3.basecamp.com/123/buckets/456/card_tables/columns/789
+  basecamp cards wormholes create --to-column https://3.basecamp.com/0000123/buckets/456/card_tables/columns/789
 
 A card table holds at most four wormholes.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -3500,7 +3507,7 @@ func newCardsStepUpdateCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step update 789 "new title"
-  basecamp cards step update https://3.basecamp.com/123/buckets/456/card_tables/cards/steps/789 "new title"`,
+  basecamp cards step update https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789 "new title"`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no args
 			if len(args) == 0 {
@@ -3575,7 +3582,7 @@ func newCardsStepCompleteCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step complete 789 --in my-project
-  basecamp cards step complete https://3.basecamp.com/123/buckets/456/card_tables/cards/steps/789`,
+  basecamp cards step complete https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -3615,7 +3622,7 @@ func newCardsStepUncompleteCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step uncomplete 789 --in my-project
-  basecamp cards step uncomplete https://3.basecamp.com/123/buckets/456/card_tables/cards/steps/789`,
+  basecamp cards step uncomplete https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -3658,7 +3665,7 @@ func newCardsStepMoveCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step move 789 --card 456 --position 1 --in my-project
-  basecamp cards step move https://3.basecamp.com/123/buckets/456/card_tables/cards/steps/789 --card 456 --position 1`,
+  basecamp cards step move https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789 --card 456 --position 1`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no card flag
@@ -3723,7 +3730,7 @@ func newCardsStepDeleteCmd() *cobra.Command {
 
 You can pass either a step ID or a Basecamp URL:
   basecamp cards step delete 789 --in my-project
-  basecamp cards step delete https://3.basecamp.com/123/buckets/456/card_tables/cards/steps/789`,
+  basecamp cards step delete https://3.basecamp.com/0000123/buckets/456/card_tables/steps/789`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -3883,26 +3890,13 @@ func requireStandardColumn(cmd *cobra.Command, app *appctx.App, columnID int64, 
 }
 
 func listProjectCardTables(cmd *cobra.Command, app *appctx.App, projectID string) ([]projectCardTable, error) {
-	path := fmt.Sprintf("/projects/%s.json", projectID)
-	resp, err := app.Account().Get(cmd.Context(), path)
+	dock, err := getProjectDock(cmd.Context(), app, projectID)
 	if err != nil {
-		return nil, convertSDKError(err)
-	}
-
-	var project struct {
-		Dock []struct {
-			Name    string `json:"name"`
-			ID      int64  `json:"id"`
-			Title   string `json:"title"`
-			Enabled bool   `json:"enabled"`
-		} `json:"dock"`
-	}
-	if err := resp.UnmarshalData(&project); err != nil {
-		return nil, fmt.Errorf("failed to parse project: %w", err)
+		return nil, err
 	}
 
 	var cardTables []projectCardTable
-	for _, item := range project.Dock {
+	for _, item := range dock {
 		if item.Name == "kanban_board" {
 			cardTables = append(cardTables, projectCardTable{ID: item.ID, Title: item.Title, Enabled: item.Enabled})
 		}

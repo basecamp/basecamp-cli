@@ -32,7 +32,7 @@ func TestShowNativeItemAliases(t *testing.T) {
 				}
 				return 404, `{}`
 			}}
-			reqs, stdout, _, err := runShowCmdCapture(t, transport, output.FormatJSON, "https://3.basecamp.com/99999/buckets/456/"+tc.kind+"/789", "--no-comments")
+			reqs, stdout, _, err := runShowCmdCapture(t, transport, output.FormatJSON, "https://3.basecamp.com/0099999/buckets/456/"+tc.kind+"/789", "--no-comments")
 			require.NoError(t, err)
 			require.NotEmpty(t, reqs)
 			assert.True(t, strings.HasSuffix(reqs[len(reqs)-1], tc.endpoint))
@@ -43,7 +43,7 @@ func TestShowNativeItemAliases(t *testing.T) {
 }
 
 func TestRecordingTypeEndpointOccurrence(t *testing.T) {
-	data := map[string]any{"type": "Schedule::Entry::Occurrence", "parent": map[string]any{"id": json.Number("123")}, "url": "https://untrusted.example/99999/buckets/456/schedule_entries/123/occurrences/20261109.json"}
+	data := map[string]any{"type": "Schedule::Entry::Occurrence", "parent": map[string]any{"id": json.Number("123")}, "url": "https://untrusted.example/0099999/buckets/456/schedule_entries/123/occurrences/20261109.json"}
 	assert.Equal(t, "/schedule_entries/123/occurrences/20261109.json", recordingTypeEndpoint(data, "789"))
 	data["parent"] = map[string]any{"id": json.Number("999")}
 	assert.Empty(t, recordingTypeEndpoint(data, "789"))
@@ -63,9 +63,9 @@ func TestRecordingTypeEndpointOnHoldIsNotAColumn(t *testing.T) {
 func TestShowRefusesInvalidItemArguments(t *testing.T) {
 	for _, arg := range []string{
 		"https://example.com/99999/buckets/456/todos/789",
-		"https://3.basecamp.com/99999/buckets/456/uploads/789/versions/123",
-		"https://3.basecamp.com/99999/buckets/456/questions/789/answers/by/123",
-		"https://3.basecamp.com/99999/buckets/456/embeds/signed-id",
+		"https://3.basecamp.com/0099999/buckets/456/uploads/789/versions/123",
+		"https://3.basecamp.com/0099999/buckets/456/questions/789/answers/by/123",
+		"https://3.basecamp.com/0099999/buckets/456/embeds/signed-id",
 		"not-an-id", "-1", "+1", "0",
 	} {
 		t.Run(arg, func(t *testing.T) {
@@ -79,7 +79,7 @@ func TestShowRefusesInvalidItemArguments(t *testing.T) {
 
 func TestShowRejectsDifferentURLAccount(t *testing.T) {
 	transport := &showTrackingTransport{}
-	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/12345/buckets/456/todos/789")
+	reqs, err := runShowCmd(t, transport, "https://3.basecamp.com/0012345/buckets/456/todos/789")
 	require.Error(t, err)
 	assert.Empty(t, reqs)
 }
@@ -88,7 +88,7 @@ func TestShowRejectsWrongURLProject(t *testing.T) {
 	transport := &showTrackingTransport{responder: func(path string) (int, string) {
 		return 200, `{"id":789,"type":"Todo","bucket":{"id":999}}`
 	}}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/todos/789")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/todos/789")
 	require.Error(t, err)
 }
 
@@ -108,7 +108,7 @@ func TestShowRefetchCannotEraseWrongURLProject(t *testing.T) {
 				}
 				return 404, `{}`
 			}}
-			_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/"+route, "--no-comments")
+			_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/"+route, "--no-comments")
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "does not belong to the URL project")
 		})
@@ -132,7 +132,7 @@ func TestShowNestedURLRetainsSparseParent(t *testing.T) {
 					}
 					return 404, `{}`
 				}}
-				_, stdout, _, err := runShowCmdCapture(t, transport, output.FormatJSON, "https://3.basecamp.com/99999/buckets/456/"+route, "--no-comments")
+				_, stdout, _, err := runShowCmdCapture(t, transport, output.FormatJSON, "https://3.basecamp.com/0099999/buckets/456/"+route, "--no-comments")
 				if parentField != "" {
 					require.Error(t, err)
 					return
@@ -166,11 +166,14 @@ func TestShowChatContainerIsNotItsOwnParent(t *testing.T) {
 	transport := &showTrackingTransport{responder: func(path string) (int, string) {
 		return 200, `{"id":789,"type":"Chat::Transcript","bucket":{"id":456}}`
 	}}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/chats/789")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/chats/789")
 	require.NoError(t, err)
 }
 
-func TestShowAcceptsNumericallyEquivalentURLContext(t *testing.T) {
+// A zero-padded id is no spelling bc3 writes, and the resolver refuses it
+// rather than reading it as the number: stricter than the hand-written parser,
+// which compared ids numerically.
+func TestShowRefusesZeroPaddedURLContext(t *testing.T) {
 	for _, route := range []string{
 		"todos/789",
 		"inbox_forwards/00123/replies/789",
@@ -180,22 +183,26 @@ func TestShowAcceptsNumericallyEquivalentURLContext(t *testing.T) {
 			transport := &showTrackingTransport{responder: func(path string) (int, string) {
 				return 200, `{"id":789,"type":"Todo","parent":{"id":123},"bucket":{"id":456}}`
 			}}
-			_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/00456/"+route)
-			require.NoError(t, err)
+			reqs, _, _, err := runShowCmdCapture(t, transport, output.FormatJSON, "https://3.basecamp.com/0099999/buckets/00456/"+route)
+			require.Error(t, err)
+			assert.Empty(t, reqs)
 		})
 	}
 }
 
+// bc3 writes no zero-padded id, and the resolver reads one as no item, so an
+// occurrence URL spelled that way builds no endpoint (show then reads the
+// recording itself) rather than one for another entry.
 func TestRecordingTypeEndpointOccurrenceNumericParent(t *testing.T) {
-	data := map[string]any{"type": "Schedule::Entry::Occurrence", "parent": map[string]any{"id": json.Number("123")}, "url": "https://3.basecamp.com/99999/buckets/456/schedule_entries/00123/occurrences/20261109.json"}
-	assert.Equal(t, "/schedule_entries/00123/occurrences/20261109.json", recordingTypeEndpoint(data, "789"))
+	data := map[string]any{"type": "Schedule::Entry::Occurrence", "parent": map[string]any{"id": json.Number("123")}, "url": "https://3.basecamp.com/0099999/buckets/456/schedule_entries/00123/occurrences/20261109.json"}
+	assert.Empty(t, recordingTypeEndpoint(data, "789"))
 }
 
 func TestShowRejectsWrongForwardParent(t *testing.T) {
 	transport := &showTrackingTransport{responder: func(path string) (int, string) {
 		return 200, `{"id":789,"type":"Inbox::Reply","parent":{"id":999},"bucket":{"id":456}}`
 	}}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/inbox_forwards/123/replies/789")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/inbox_forwards/123/replies/789")
 	require.Error(t, err)
 }
 
@@ -203,7 +210,7 @@ func TestShowRejectsWrongChatParent(t *testing.T) {
 	transport := &showTrackingTransport{responder: func(path string) (int, string) {
 		return 200, `{"id":789,"type":"Chat::Lines::Text","parent":{"id":999},"bucket":{"id":456}}`
 	}}
-	_, err := runShowCmd(t, transport, "https://3.basecamp.com/99999/buckets/456/chats/123/lines/789")
+	_, err := runShowCmd(t, transport, "https://3.basecamp.com/0099999/buckets/456/chats/123/lines/789")
 	require.Error(t, err)
 }
 

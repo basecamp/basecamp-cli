@@ -39,13 +39,14 @@ them. A bare number is always a ping ID, never a person ID.
 Use 'basecamp pings list' to see your pings.
 Use 'basecamp pings start <person>' to open one, or find the one you already have.
 Use 'basecamp pings messages <ping>' and 'basecamp pings post <ping> "message"' to talk.`,
-		Annotations: map[string]string{"agent_notes": "A ping appears in 'pings list' once it has a message; one just started is not listed yet, but 'pings start' prints it\n'pings start' reuses an existing direct ping (and an existing group with the same people unless --new-group), so it also opens your ping with someone\nA bare number is a ping ID; pass a person by name or email\n@mentions in a ping post resolve among the people in that ping; use --content-type text/plain to bypass\nPings are not project chats: 'chat list --all' does not show them\nIn the API a ping is a circle (/circles, bucket type Circle)"},
+		Annotations: map[string]string{"agent_notes": "A ping appears in 'pings list' once it has a message; one just started is not listed yet, but 'pings start' prints it\n'pings start' reuses an existing direct ping (and an existing group with the same people unless --new-group), so it also opens your ping with someone\nA bare number is a ping ID; pass a person by name or email\n@mentions in a ping post resolve among the people in that ping; use --content-type text/plain to bypass\nSave the files posted in a message with 'basecamp attachments download <id|url>'\nPings are not project chats: 'chat list --all' does not show them\nIn the API a ping is a circle (/circles, bucket type Circle)"},
 	}
 
 	cmd.AddCommand(
 		newPingsListCmd(),
 		newPingsShowCmd(),
 		newPingsStartCmd(),
+		newPingsRecipientsCmd(),
 		newPingsMessagesCmd(),
 		newPingsPostCmd(&contentType),
 		newPingsUploadCmd(),
@@ -139,7 +140,7 @@ func newPingsShowCmd() *cobra.Command {
 
 <ping> is a ping ID, a ping URL, or a person (your direct ping with them).`,
 		Example: `  basecamp pings show 49282878
-  basecamp pings show https://app.basecamp.com/123/circles/49282878
+  basecamp pings show https://app.basecamp.com/0000123/circles/49282878
   basecamp pings show "Jason Fried"`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -291,7 +292,7 @@ with them, which is started if you do not have one yet.
 By default, messages are sent as plain text. Use --content-type text/html
 for rich text (HTML) messages.
 
-@mentions (@Name or @First.Last) resolve among the people in the ping and the
+@mentions (@Name, @First Last or @First.Last) resolve among the people in the ping and the
 content type is promoted to text/html when mentions are present.
 
 Use - as the message argument to read the message from stdin:
@@ -321,7 +322,7 @@ Use - as the message argument to read the message from stdin:
 			if err != nil {
 				return err
 			}
-			return postToChat(cmd, app, campfireID, messageContent, *contentType, attachFiles, pingMentionResolver(ping), pingNav(ping.ID))
+			return postToChat(cmd, app, campfireID, 0, messageContent, *contentType, attachFiles, pingMentionResolver(ping), pingNav(ping.ID))
 		},
 	}
 
@@ -459,7 +460,7 @@ func parsePingTarget(app *appctx.App, arg string) (pingTarget, error) {
 			return pingTarget{}, output.ErrUsageHint("expected a ping URL",
 				"Ping URLs look like https://app.basecamp.com/<account>/circles/<ping>")
 		}
-		if parsed.AccountID != "" && app.Config.AccountID != "" && parsed.AccountID != app.Config.AccountID {
+		if parsed.AccountID != "" && app.Config.AccountID != "" && !accountIDsEqual(parsed.AccountID, app.Config.AccountID) {
 			return pingTarget{}, output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", parsed.AccountID, app.Config.AccountID))
 		}
 		id, err := strconv.ParseInt(parsed.PingID, 10, 64)
@@ -483,7 +484,7 @@ func parsePingTarget(app *appctx.App, arg string) (pingTarget, error) {
 
 // resolvePing finds the Ping a target names.
 func resolvePing(ctx context.Context, app *appctx.App, target pingTarget, mode pingLookup) (*basecamp.Ping, error) {
-	if target.accountID != "" && target.accountID != app.Config.AccountID {
+	if target.accountID != "" && !accountIDsEqual(target.accountID, app.Config.AccountID) {
 		return nil, output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", target.accountID, app.Config.AccountID))
 	}
 	if target.id != 0 {
@@ -621,6 +622,9 @@ func pingMentionResolver(ping *basecamp.Ping) mentionResolver {
 	return func(_ context.Context, html string) (richtext.MentionResult, error) {
 		return resolveMentionsWith(html,
 			func(name string) (*names.Person, error) { return names.ResolveAmong(name, people) },
+			func(_ string, candidates []string) (*names.Person, int, error) {
+				return names.FullNameAmong(candidates, people)
+			},
 			func(id int64) (*names.Person, error) {
 				for i := range people {
 					if people[i].ID == id {

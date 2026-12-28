@@ -160,6 +160,31 @@ func TestScheduleUpdateDescriptionIsHTML(t *testing.T) {
 	assert.Contains(t, desc, "<strong>details</strong>")
 }
 
+// --notify=false is not sent (the SDK sends notify only when true), so on its
+// own it is no change, not an empty PUT Basecamp would refuse with a 400.
+func TestScheduleUpdateNotifyFalseAloneIsNoChange(t *testing.T) {
+	transport := &mockScheduleCreateTransport{}
+	app, _ := setupMessagesMockApp(t, transport)
+
+	cmd := NewScheduleCmd()
+	// noChanges shows help outside machine output, so no error here.
+	require.NoError(t, executeMessagesCommand(cmd, app, "update", "999", "--notify=false"))
+	assert.Nil(t, transport.capturedBody, "no update may be sent")
+}
+
+func TestScheduleUpdateNotifyFalseBesideAFieldSendsTheField(t *testing.T) {
+	transport := &mockScheduleCreateTransport{}
+	app, _ := setupMessagesMockApp(t, transport)
+
+	cmd := NewScheduleCmd()
+	err := executeMessagesCommand(cmd, app, "update", "999", "--summary", "Moved", "--notify=false")
+	require.NoError(t, err)
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(transport.capturedBody, &body))
+	assert.Equal(t, map[string]any{"summary": "Moved"}, body)
+}
+
 func TestScheduleCreateHasVisibleToClientsFlag(t *testing.T) {
 	cmd := NewScheduleCmd()
 	createCmd, _, err := cmd.Find([]string{"create"})
@@ -283,7 +308,7 @@ func TestScheduleShowOccurrenceURLExtractsDate(t *testing.T) {
 
 	cmd := NewScheduleCmd()
 	err := executeMessagesCommand(cmd, app, "show",
-		"https://3.basecamp.com/99999/buckets/456/schedule_entries/789/occurrences/20251229")
+		"https://3.basecamp.com/0099999/buckets/456/schedule_entries/789/occurrences/20251229")
 	require.NoError(t, err)
 
 	// Verify the occurrence endpoint was called, not the plain entry endpoint
@@ -304,7 +329,7 @@ func TestScheduleShowOccurrenceURLDateFlagTakesPrecedence(t *testing.T) {
 	cmd := NewScheduleCmd()
 	// --date flag should override the date from the URL
 	err := executeMessagesCommand(cmd, app, "show",
-		"https://3.basecamp.com/99999/buckets/456/schedule_entries/789/occurrences/20251229",
+		"https://3.basecamp.com/0099999/buckets/456/schedule_entries/789/occurrences/20251229",
 		"--date", "20260101")
 	require.NoError(t, err)
 
@@ -324,7 +349,7 @@ func TestScheduleShowPlainEntryURLNoOccurrence(t *testing.T) {
 
 	cmd := NewScheduleCmd()
 	err := executeMessagesCommand(cmd, app, "show",
-		"https://3.basecamp.com/99999/buckets/456/schedule_entries/789")
+		"https://3.basecamp.com/0099999/buckets/456/schedule_entries/789")
 	require.NoError(t, err)
 
 	var hitPlainEntry bool

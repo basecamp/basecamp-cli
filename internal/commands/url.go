@@ -1,10 +1,13 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/output"
@@ -68,11 +71,13 @@ func newURLParseCmd() *cobra.Command {
 		Short: "Parse a Basecamp URL",
 		Long: `Parse a Basecamp URL into its components.
 
-Supported URL patterns:
+Supported URL patterns (any single item the Basecamp API reads):
   https://3.basecamp.com/{account}/buckets/{bucket}/{type}/{id}
   https://3.basecamp.com/{account}/buckets/{bucket}/{type}/{id}#__recording_{comment}
   https://3.basecamp.com/{account}/buckets/{bucket}/card_tables/cards/{id}
-  https://3.basecamp.com/{account}/projects/{project}`,
+  https://3.basecamp.com/{account}/projects/{project}
+
+A list, a page, or an account's home names no single item and is refused.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -90,12 +95,19 @@ func runURLParse(app *appctx.App, url string) error {
 		)
 	}
 
-	parsed := urlarg.Parse(url)
-	if parsed == nil {
-		return output.ErrUsageHint(
-			fmt.Sprintf("Could not parse URL: %s", url),
-			"Expected Basecamp URL format",
-		)
+	parsed, err := urlarg.Resolve(url)
+	if err != nil {
+		var refusal *urlarg.RefusalError
+		if errors.As(err, &refusal) && refusal.Outcome == basecamp.ResolvedForeign {
+			return output.ErrUsageHint(
+				fmt.Sprintf("Not a Basecamp URL: %s", url),
+				"Expected URL like: https://3.basecamp.com/...",
+			)
+		}
+		if errors.As(err, &refusal) {
+			return output.ErrUsageHint(fmt.Sprintf("Could not parse URL: %s: %s", url, refusal.Error()), refusal.Hint())
+		}
+		return err
 	}
 
 	accountID := parsed.AccountID
@@ -168,16 +180,8 @@ func runURLParse(app *appctx.App, url string) error {
 		if occurrenceDate != "" {
 			summary += fmt.Sprintf(", occurrence %s", occurrenceDate)
 		}
-	} else if bucketID != "" {
-		if recordingType == "project" {
-			summary = fmt.Sprintf("Project #%s", bucketID)
-		} else {
-			summary = fmt.Sprintf("%s list in project #%s", typeCapitalized, bucketID)
-		}
-	} else if accountID != "" {
-		summary = fmt.Sprintf("Account #%s", accountID)
 	} else {
-		summary = "Basecamp URL"
+		summary = fmt.Sprintf("Project #%s", bucketID)
 	}
 
 	// Build breadcrumbs

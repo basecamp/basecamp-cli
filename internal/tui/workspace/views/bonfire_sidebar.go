@@ -475,7 +475,11 @@ func (b *BonfireSidebar) clampCursor() {
 func (b *BonfireSidebar) schedulePoll() tea.Cmd {
 	b.pollGen++
 	gen := b.pollGen
-	return tea.Tick(15*time.Second, func(time.Time) tea.Msg {
+	interval := b.digestPool.PollInterval()
+	if interval == 0 {
+		return nil
+	}
+	return tea.Tick(interval, func(time.Time) tea.Msg {
 		return data.PollMsg{Tag: "bonfire-sidebar", Gen: gen}
 	})
 }

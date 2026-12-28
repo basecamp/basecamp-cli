@@ -178,7 +178,7 @@ load test_helper
   create_credentials
   create_global_config '{"account_id": 99999}'
 
-  run basecamp subtasks delete https://3.basecamp.com/99999/buckets/89/todos/123 --force
+  run basecamp subtasks delete https://3.basecamp.com/0099999/buckets/89/todos/123 --force
   assert_failure
   assert_json_value '.code' 'usage'
   assert_output_contains "does not name a subtask"

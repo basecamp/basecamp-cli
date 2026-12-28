@@ -26,7 +26,7 @@ home page. Same as "Spotlight on project page" in Basecamp.
 
 You can pass either an ID or a Basecamp URL:
   basecamp spotlight 789
-  basecamp spotlight https://3.basecamp.com/123/buckets/456/messages/789
+  basecamp spotlight https://3.basecamp.com/0000123/buckets/456/messages/789
 
 Messages, documents, folders, files, cloud files, Google docs, to-do lists,
 to-dos, card table columns, cards, check-in questions and schedule entries can
@@ -84,7 +84,7 @@ template) home page. Same as "Remove Spotlight" in Basecamp.
 
 You can pass either an ID or a Basecamp URL:
   basecamp unspotlight 789
-  basecamp unspotlight https://3.basecamp.com/123/buckets/456/messages/789
+  basecamp unspotlight https://3.basecamp.com/0000123/buckets/456/messages/789
 
 A comment's URL (…#__recording_<id>) acts on the item the comment sits on.
 
@@ -150,7 +150,7 @@ func spotlightTarget(cmd *cobra.Command, app *appctx.App, arg string) (int64, er
 			return 0, spotlightUsage(cmd, "not a Basecamp URL", spotlightHint)
 		}
 		parsed := urlarg.Parse(arg)
-		if parsed == nil || parsed.IsCollection || !slices.Contains(spotlightKinds, parsed.Type) {
+		if parsed == nil || !slices.Contains(spotlightKinds, parsed.Type) {
 			return 0, spotlightUsage(cmd, "the URL names something else", spotlightHint)
 		}
 		// The URL's ID is the recurring event's, so acting on it would spotlight
@@ -169,7 +169,7 @@ func spotlightTarget(cmd *cobra.Command, app *appctx.App, arg string) (int64, er
 		switch {
 		case app.Config.AccountID == "":
 			app.Config.AccountID = urlAccountID
-		case urlAccountID != app.Config.AccountID:
+		case !accountIDsEqual(urlAccountID, app.Config.AccountID):
 			return 0, output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", urlAccountID, app.Config.AccountID))
 		}
 	}

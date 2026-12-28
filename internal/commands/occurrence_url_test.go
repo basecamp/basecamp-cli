@@ -21,9 +21,9 @@ import (
 // The series is entry 789. Its occurrence on 2026-10-22 is recording 1001,
 // and comment 555 sits on that occurrence.
 const (
-	occurrenceURL     = "https://3.basecamp.com/99999/buckets/123/schedule_entries/789/occurrences/20261022"
+	occurrenceURL     = "https://3.basecamp.com/0099999/buckets/123/schedule_entries/789/occurrences/20261022"
 	occurrenceEditURL = occurrenceURL + "/edit"
-	entryURL          = "https://3.basecamp.com/99999/buckets/123/schedule_entries/789"
+	entryURL          = "https://3.basecamp.com/0099999/buckets/123/schedule_entries/789"
 )
 
 const (
@@ -160,7 +160,7 @@ func TestEntryURLAndIDStillReachTheEntry(t *testing.T) {
 		want   []string
 		wantID []string // when the bare ID asks differently from the URL
 	}{
-		{refusedOccurrenceCases[0], []string{"GET /99999/schedule_entries/789", "PUT /99999/schedule_entries/789"}, nil},
+		{refusedOccurrenceCases[0], []string{"GET /99999/schedule_entries/789.json", "PUT /99999/schedule_entries/789.json"}, nil},
 		{refusedOccurrenceCases[1], []string{"PUT /99999/recordings/789/status/trashed.json"}, nil},
 		{refusedOccurrenceCases[2], []string{"PUT /99999/recordings/789/status/archived.json"}, nil},
 		{refusedOccurrenceCases[3], []string{"POST /99999/recordings/789/comments.json"}, nil},
@@ -198,7 +198,7 @@ func TestCommentFragmentOnOccurrenceURLNamesTheComment(t *testing.T) {
 		want []string
 	}{
 		{"comments update", NewCommentsCmd, []string{"update", commentURL, "edited"},
-			[]string{"PUT /99999/comments/555"}},
+			[]string{"PUT /99999/comments/555.json"}},
 		{"attachments list", NewAttachmentsCmd, []string{"list", commentURL},
 			[]string{"GET /99999/comments/555.json"}},
 		{"attachments list --type comment", NewAttachmentsCmd, []string{"list", commentURL, "--type", "comment"},
@@ -316,7 +316,7 @@ func TestScheduleShowOccurrenceURLReadsItsComments(t *testing.T) {
 
 			require.NoError(t, err, "requests: %v", requests)
 			assert.Equal(t, []string{
-				"GET /99999/schedule_entries/789/occurrences/20261022",
+				"GET /99999/schedule_entries/789/occurrences/20261022.json",
 				"GET /99999/recordings/1001/comments.json",
 				"GET /99999/projects/123.json",
 			}, requests)
@@ -357,7 +357,7 @@ func TestShowOccurrenceURLReadsItsComments(t *testing.T) {
 // project, where schedule show fails, and one with a comment fragment, which
 // show would read instead of the occurrence.
 func TestOccurrenceHintNamesAWorkingShowCommand(t *testing.T) {
-	const occurrence = "https://3.basecampapi.com/99999/schedule_entries/789/occurrences/20261022.json"
+	const occurrence = "https://3.basecampapi.com/0099999/schedule_entries/789/occurrences/20261022.json"
 	for _, target := range []string{occurrence, occurrence + "#__recording_555"} {
 		t.Run(target, func(t *testing.T) {
 			_, err := extractID(target)

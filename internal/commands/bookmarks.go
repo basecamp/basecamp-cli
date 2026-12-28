@@ -165,7 +165,7 @@ func flattenBookmarks(bookmarks []basecamp.Bookmark) []map[string]any {
 		row := map[string]any{
 			"id":            b.Recording.ID,
 			"title":         b.Recording.Title,
-			"type":          b.Recording.Type,
+			"type":          string(b.Recording.Type),
 			"bookmarked_at": b.CreatedAt,
 		}
 		if b.Recording.Bucket != nil {

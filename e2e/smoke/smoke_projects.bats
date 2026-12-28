@@ -63,3 +63,18 @@ setup_file() {
   assert_success
   assert_json_value '.ok' 'true'
 }
+
+@test "projects home returns the Home layout" {
+  run_smoke basecamp projects home --json
+  assert_success
+  assert_json_value '.ok' 'true'
+  assert_json_not_null '.data.projects'
+  assert_json_not_null '.data.ordered_root_bucket_ids'
+}
+
+@test "projects directory returns the account's projects" {
+  run_smoke basecamp projects directory --limit 5 --json
+  assert_success
+  assert_json_value '.ok' 'true'
+  assert_json_not_null '.data[0].id'
+}

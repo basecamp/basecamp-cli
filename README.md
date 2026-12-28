@@ -123,6 +123,8 @@ basecamp todos list --in 12345                    # Todos in a project
 basecamp todos create "Fix bug" --in 12345        # Create todo
 basecamp todos complete 67890                     # Complete todo
 basecamp cards done 67890 --in 12345              # Complete card (move to Done)
+basecamp move 67890 --to-project "Marketing"      # Move any item to another project
+basecamp copy 67890 --to-project "Marketing"      # Copy any item
 basecamp search "authentication"                  # Search across projects
 basecamp files list --in 12345                    # List docs & files
 basecamp cards list --in 12345                    # List cards (Kanban)
@@ -134,9 +136,9 @@ basecamp comments create 67890 "@Jane.Smith, done!"    # Comment with @mention
 ### Output Formats
 
 ```bash
-basecamp projects              # Styled output in terminal, JSON when piped
-basecamp projects --json       # JSON with envelope and breadcrumbs
-basecamp projects --quiet      # Raw JSON data only
+basecamp projects list              # Styled output in terminal, JSON when piped
+basecamp projects list --json       # JSON with envelope and breadcrumbs
+basecamp projects list --quiet      # Raw JSON data only
 ```
 
 ### JSON Envelope
@@ -523,6 +525,7 @@ basecamp mcp --domains projects,todos    # narrow the served surface (fails clos
 
 ~/.cache/basecamp/            # Ephemeral tool data
 ├── completion.json           #   Tab completion cache
+├── responses/                #   Cached API responses, deleted after 7 days unused
 └── resilience/               #   Circuit breaker state
 
 .basecamp/                    # Per-repo (committed to git)

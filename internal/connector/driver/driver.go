@@ -31,7 +31,7 @@
 //     distinguishable from a cancel by the agent's stop reason, so every
 //     refusal the driver made or observed is recorded once, through
 //     SessionConfig.Refusals, at the moment it is made or observed; it is
-//     reported as well as a Refusal on the prompt's result and as an update;
+//     reported as well as a RefusalError on the prompt's result and as an update;
 //     and a stop the connector did not ask for is never reported as
 //     TurnCanceled. See "Refusals" below.
 //  4. ErrNotStarted means no worker process ever existed. It is the only
@@ -302,13 +302,13 @@ const (
 type PromptResult struct {
 	Stop TurnStop
 	// Refusals are the permissions refused during the turn (invariant 3).
-	Refusals []Refusal
+	Refusals []RefusalError
 	// Usage is the turn's token use, where the agent reports it.
 	Usage Usage
 }
 
-// Refusal is one permission the policy refused.
-type Refusal struct {
+// RefusalError is one permission the policy refused.
+type RefusalError struct {
 	// ToolCallID is the agent's id for the call.
 	ToolCallID string
 	// Tool is the tool's name or ACP kind; never its input.
@@ -319,7 +319,7 @@ type Refusal struct {
 // it (see "Refusals" above). RecordRefusal must not block for long: a driver
 // calls it on the goroutine that reads the agent's stream.
 type RefusalRecorder interface {
-	RecordRefusal(ctx context.Context, r Refusal) error
+	RecordRefusal(ctx context.Context, r RefusalError) error
 }
 
 // Usage is token accounting.

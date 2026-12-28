@@ -1076,7 +1076,7 @@ func TestDetail_Trash_CampfireLineDeletesThroughItsCampfire(t *testing.T) {
 		t.Run("label "+label, func(t *testing.T) {
 			transport := &routeTransport{routes: map[string]stubReply{
 				"GET /99999/buckets/333/recordings/111.json": {http.StatusOK, pingLineJSON},
-				"DELETE /99999/chats/222/lines/111":          {http.StatusNoContent, ""},
+				"DELETE /99999/chats/222/lines/111.json":     {http.StatusNoContent, ""},
 			}}
 			v := loadedDetail(t, transport, 111, label)
 
@@ -1089,7 +1089,7 @@ func TestDetail_Trash_CampfireLineDeletesThroughItsCampfire(t *testing.T) {
 			result, ok := cmd().(trashResultMsg)
 			require.True(t, ok)
 			require.NoError(t, result.err)
-			assert.Equal(t, []string{"DELETE /99999/chats/222/lines/111"}, transport.writes())
+			assert.Equal(t, []string{"DELETE /99999/chats/222/lines/111.json"}, transport.writes())
 
 			_, done := v.Update(result)
 			assert.Equal(t, "Deleted", statusText(t, done))
@@ -1104,7 +1104,7 @@ func TestDetail_Trash_CampfireLineWithAFieldItCantRead(t *testing.T) {
 	require.NotEqual(t, pingLineJSON, unreadable)
 	transport := &routeTransport{routes: map[string]stubReply{
 		"GET /99999/buckets/333/recordings/111.json": {http.StatusOK, unreadable},
-		"DELETE /99999/chats/222/lines/111":          {http.StatusNoContent, ""},
+		"DELETE /99999/chats/222/lines/111.json":     {http.StatusNoContent, ""},
 	}}
 	v := loadedDetail(t, transport, 111, "Chat::Lines::Text")
 
@@ -1112,7 +1112,7 @@ func TestDetail_Trash_CampfireLineWithAFieldItCantRead(t *testing.T) {
 	result, ok := v.handleKey(runeKey('t'))().(trashResultMsg)
 	require.True(t, ok)
 	require.NoError(t, result.err)
-	assert.Equal(t, []string{"DELETE /99999/chats/222/lines/111"}, transport.writes())
+	assert.Equal(t, []string{"DELETE /99999/chats/222/lines/111.json"}, transport.writes())
 }
 
 // Anything else Detail opens through the generic recording read is trashed as

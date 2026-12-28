@@ -292,7 +292,7 @@ func TestCommentsShowSharedResolverSafety(t *testing.T) {
 
 	t.Run("plain recording URL rejected, zero requests", func(t *testing.T) {
 		transport := &showTrackingTransport{responderWithHeaders: showCommentResponder(comment)}
-		_, _, err := runCommentsShow(t, transport, output.FormatJSON, "https://3.basecamp.com/99999/buckets/1/todos/123")
+		_, _, err := runCommentsShow(t, transport, output.FormatJSON, "https://3.basecamp.com/0099999/buckets/1/todos/123")
 		require.Error(t, err)
 		var outErr *output.Error
 		require.True(t, errors.As(err, &outErr))
@@ -302,7 +302,7 @@ func TestCommentsShowSharedResolverSafety(t *testing.T) {
 
 	t.Run("account mismatch rejected, zero requests", func(t *testing.T) {
 		transport := &showTrackingTransport{responderWithHeaders: showCommentResponder(comment)}
-		url := "https://3.basecamp.com/88888/buckets/1/todos/123#__recording_456"
+		url := "https://3.basecamp.com/0088888/buckets/1/todos/123#__recording_456"
 		_, _, err := runCommentsShow(t, transport, output.FormatJSON, url)
 		require.Error(t, err)
 		var outErr *output.Error
@@ -325,8 +325,8 @@ func TestCommentsShowSharedResolverSafety(t *testing.T) {
 	t.Run("three valid forms resolve the same comment", func(t *testing.T) {
 		forms := []string{
 			"456",
-			"https://3.basecamp.com/99999/buckets/1/todos/123#__recording_456",
-			"https://3.basecamp.com/99999/buckets/1/comments/456",
+			"https://3.basecamp.com/0099999/buckets/1/todos/123#__recording_456",
+			"https://3.basecamp.com/0099999/buckets/1/comments/456",
 		}
 		for _, form := range forms {
 			transport := &showTrackingTransport{responderWithHeaders: showCommentResponder(comment)}
@@ -397,26 +397,26 @@ func TestCommentsShowInvalidIDBeforeAccountResolution(t *testing.T) {
 func TestCommentsShowAdoptsURLAccountWhenUnconfigured(t *testing.T) {
 	comment := `{"id":456,"type":"Comment","parent":{"id":123,"type":"Todo"},"creator":{"id":7,"name":"Jane"}}`
 	transport := &showTrackingTransport{responderWithHeaders: showCommentResponder(comment)}
-	url := "https://3.basecamp.com/77777/buckets/1/comments/456"
+	url := "https://3.basecamp.com/0077777/buckets/1/comments/456"
 	stdout, err := runCommentsShowAccount(t, transport, "", url)
 	require.NoError(t, err)
 
 	reqs := transport.getRequests()
 	require.Len(t, reqs, 1, "one Get, no extra calls")
-	assert.Contains(t, reqs[0], "/77777/", "the fetch must target the URL's account")
+	assert.Contains(t, reqs[0], "/0077777/", "the fetch must target the URL's account")
 
 	// The reply contract stays runnable in a fresh process: reply_target names
 	// the adopted account, and the reply breadcrumb spells out --account.
 	var env threadEnvelope
 	require.NoError(t, json.Unmarshal([]byte(stdout), &env))
-	assert.Equal(t, "77777", env.Data["reply_target"].(map[string]any)["account_id"])
+	assert.Equal(t, "0077777", env.Data["reply_target"].(map[string]any)["account_id"])
 	var replyCmd string
 	for _, b := range env.Breadcrumbs {
 		if b.Action == "reply" {
 			replyCmd = b.Cmd
 		}
 	}
-	assert.Contains(t, replyCmd, "--account 77777")
+	assert.Contains(t, replyCmd, "--account 0077777")
 }
 
 func TestCommentsShowRejectsZeroComment(t *testing.T) {

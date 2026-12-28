@@ -352,8 +352,8 @@ func TestTodosMoveRefusesAListInAnotherProjectInsteadOfReportingSuccess(t *testi
 func TestTodosMoveRefusesAListURLInAnotherProjectWithTheFilingCommand(t *testing.T) {
 	transport := &mockTodoFilingTransport{}
 	run := runTodoFilingCommand(t, transport, NewTodosCmd(), "position",
-		"https://3.basecamp.com/99999/buckets/123/todos/456", "--to", "1",
-		"--list", "https://3.basecamp.com/99999/buckets/999/todolists/901")
+		"https://3.basecamp.com/0099999/buckets/123/todos/456", "--to", "1",
+		"--list", "https://3.basecamp.com/0099999/buckets/999/todolists/901")
 	e := requireUsageRefusal(t, run, transport)
 
 	assert.Contains(t, e.Hint, "basecamp todos move 456 --to-project 999 --to-list 901")
@@ -554,7 +554,7 @@ func TestTodosCopySeveralToAnotherProjectNeverRetriesAFailedCopy(t *testing.T) {
 
 func TestTodosCopyIntoTheListItIsInIsAllowed(t *testing.T) {
 	transport := &mockTodoFilingTransport{}
-	run := runTodoFilingCommand(t, transport, NewTodosCmd(), "copy", "456", "--to-list", "https://3.basecamp.com/99999/buckets/123/todolists/310")
+	run := runTodoFilingCommand(t, transport, NewTodosCmd(), "copy", "456", "--to-list", "https://3.basecamp.com/0099999/buckets/123/todolists/310")
 	require.NoError(t, run.err)
 
 	assert.Equal(t, float64(310), transport.bodies[0]["filing_destination_id"])
@@ -563,7 +563,7 @@ func TestTodosCopyIntoTheListItIsInIsAllowed(t *testing.T) {
 func TestTodosCopyRefusesAListURLThatDisagreesWithToProject(t *testing.T) {
 	transport := &mockTodoFilingTransport{}
 	run := runTodoFilingCommand(t, transport, NewTodosCmd(), "copy", "456", "--to-project", "Solo",
-		"--to-list", "https://3.basecamp.com/99999/buckets/999/todolists/901")
+		"--to-list", "https://3.basecamp.com/0099999/buckets/999/todolists/901")
 	e := requireUsageRefusal(t, run, transport)
 
 	assert.Contains(t, e.Message, "--to-list URL is in project 999, but --to-project points at project 777")

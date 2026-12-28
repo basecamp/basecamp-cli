@@ -231,7 +231,7 @@ func TestFormatHTMLSendsEveryRichTextFieldExactly(t *testing.T) {
 		transport := &mockFilesUpdateTransport{}
 		app := showTestApp(t, transport)
 		app.Config.ProjectID = "456"
-		require.NoError(t, executeMessagesCommand(NewFilesCmd(), app, "update", "999", "--content", passthroughHTML, "--format", "html"))
+		require.NoError(t, executeMessagesCommand(NewFilesCmd(), app, "update", "999", "--content", passthroughHTML, "--format", "html", "--overwrite"))
 		assert.Equal(t, passthroughHTML, capturedField(t, transport.capturedBody, "content"))
 	})
 }

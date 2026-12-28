@@ -298,7 +298,11 @@ func (f *FrontPage) openSelected() tea.Cmd {
 func (f *FrontPage) schedulePoll() tea.Cmd {
 	f.pollGen++
 	gen := f.pollGen
-	return tea.Tick(15*time.Second, func(time.Time) tea.Msg {
+	interval := f.digestPool.PollInterval()
+	if interval == 0 {
+		return nil
+	}
+	return tea.Tick(interval, func(time.Time) tea.Msg {
 		return data.PollMsg{Tag: "frontpage", Gen: gen}
 	})
 }

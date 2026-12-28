@@ -33,7 +33,7 @@ func NewCommentsCmd() *cobra.Command {
 		Use:         "comments",
 		Short:       "List and manage comments",
 		Long:        "List, show, and update comments on items.",
-		Annotations: map[string]string{"agent_notes": "Comments are flat — reply to parent item, not to other comments\nURL fragments (#__recording_456) are comment IDs — comment on the parent recording_id, not the comment_id\nComments are on items (todos, messages, cards, etc.) — not on other comments\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First.Last for fuzzy matching"},
+		Annotations: map[string]string{"agent_notes": "Comments are flat — reply to parent item, not to other comments\nURL fragments (#__recording_456) are comment IDs — comment on the parent recording_id, not the comment_id\nComments are on items (todos, messages, cards, etc.) — not on other comments\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -311,7 +311,7 @@ func newCommentsShowCmd() *cobra.Command {
 
 You can pass either a comment ID or a Basecamp URL:
   basecamp comments show 789
-  basecamp comments show https://3.basecamp.com/123/buckets/456/todos/111#__recording_789`,
+  basecamp comments show https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>")
@@ -595,15 +595,18 @@ func runCommentsThread(cmd *cobra.Command, arg string, all bool, window int) err
 // plain-URL extractor would silently collapse it to a recording ID, which is
 // exactly the mistake this command must not make.
 func commentTriggerID(arg string) (id, accountID string, err error) {
-	parsed := urlarg.Parse(arg)
-	if parsed == nil {
+	if !urlarg.IsURL(arg) {
 		// Not a URL — treat as a bare comment ID (validated by ParseInt later).
 		return arg, "", nil
+	}
+	parsed, err := urlarg.Resolve(arg)
+	if err != nil {
+		return "", "", occurrenceUsage(err)
 	}
 	if parsed.CommentID != "" {
 		return parsed.CommentID, parsed.AccountID, nil
 	}
-	if parsed.Type == "comments" && parsed.RecordingID != "" && !parsed.IsCollection {
+	if parsed.Type == "comments" && parsed.RecordingID != "" {
 		return parsed.RecordingID, parsed.AccountID, nil
 	}
 	return "", "", output.ErrUsageHint(
@@ -649,7 +652,7 @@ func resolveCommentTrigger(cmd *cobra.Command, app *appctx.App, arg string) (int
 		switch {
 		case app.Config.AccountID == "":
 			app.Config.AccountID = urlAccountID
-		case urlAccountID != app.Config.AccountID:
+		case !accountIDsEqual(urlAccountID, app.Config.AccountID):
 			return 0, output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", urlAccountID, app.Config.AccountID))
 		}
 	}
@@ -679,7 +682,7 @@ func replyTarget(recordingID int64, accountID string) map[string]any {
 func fetchThreadParent(cmd *cobra.Command, app *appctx.App, parent *basecamp.Parent) (map[string]any, bool, error) {
 	parentIDStr := strconv.FormatInt(parent.ID, 10)
 	parentData := map[string]any{
-		"type": parent.Type,
+		"type": string(parent.Type),
 		"id":   parent.ID,
 		"url":  parent.URL,
 	}
@@ -687,7 +690,7 @@ func fetchThreadParent(cmd *cobra.Command, app *appctx.App, parent *basecamp.Par
 	if endpoint == "" {
 		ref := map[string]any{
 			"id":   parent.ID,
-			"type": parent.Type,
+			"type": string(parent.Type),
 			"url":  parent.URL,
 		}
 		if parent.Title != "" {
@@ -994,7 +997,7 @@ func newCommentsUpdateCmd() *cobra.Command {
 
 You can pass either a comment ID or a Basecamp URL:
   basecamp comments update 789 "new text"
-  basecamp comments update https://3.basecamp.com/123/buckets/456/todos/111#__recording_789 "new text"
+  basecamp comments update https://3.basecamp.com/0000123/buckets/456/todos/111#__recording_789 "new text"
 
 Use - as the content argument to read the updated content from stdin:
   basecamp comments update 789 - < body.md
@@ -1100,13 +1103,13 @@ The first argument is the item ID or URL to comment on.
 Comma-separated IDs add the same comment to multiple items:
   basecamp comments create 789 "Looks good!"
   basecamp comments create 789,012,345 "Looks good!"
-  basecamp comments create https://3.basecamp.com/123/buckets/456/todos/789 "Looks good!"
+  basecamp comments create https://3.basecamp.com/0000123/buckets/456/todos/789 "Looks good!"
 
 Content can be piped from stdin by passing - as the content argument:
   printf 'Looks good!' | basecamp comments create 789 -
 
-Content is Markdown, converted to HTML, and supports @mentions (@Name or
-@First.Last):
+Content is Markdown, converted to HTML, and supports @mentions (@Name,
+@First Last or @First.Last):
   basecamp comments create 789 "Hey @Jane.Smith, **please review**"
 
 To send HTML without Markdown conversion, pass --format html (@mentions and

@@ -31,6 +31,7 @@ type Hub struct {
 	accountID       string // tracks which account the realm belongs to
 	projectID       int64  // tracks which project the realm belongs to
 	terminalFocused bool   // persisted so new realms/pools inherit the state
+	idle            bool   // persisted so new realms/pools inherit the state
 	multi           *MultiStore
 	metrics         *PoolMetrics
 	roomStore       *RoomStore                     // optional; filters BonfireRooms when non-nil
@@ -155,10 +156,7 @@ func (h *Hub) EnsureProject(projectID int64) *Realm {
 	if h.account != nil {
 		parent = h.account.Context()
 	}
-	h.project = NewRealm(fmt.Sprintf("project:%d", projectID), parent)
-	if !h.terminalFocused {
-		h.project.SetTerminalFocused(false)
-	}
+	h.project = h.inheritState(NewRealm(fmt.Sprintf("project:%d", projectID), parent))
 	return h.project
 }
 
@@ -173,12 +171,20 @@ func (h *Hub) LeaveProject() {
 	}
 }
 
-// newRealm creates a realm parented to global, inheriting terminal focus state.
-// Must be called with h.mu held.
+// newRealm creates a realm parented to global, inheriting terminal focus
+// and idle state. Must be called with h.mu held.
 func (h *Hub) newRealm(name string) *Realm {
-	r := NewRealm(name, h.global.Context())
+	return h.inheritState(NewRealm(name, h.global.Context()))
+}
+
+// inheritState passes the hub's terminal focus and idle state to a new realm.
+// Must be called with h.mu held.
+func (h *Hub) inheritState(r *Realm) *Realm {
 	if !h.terminalFocused {
 		r.SetTerminalFocused(false)
+	}
+	if h.idle {
+		r.SetIdle(true)
 	}
 	return r
 }
@@ -196,6 +202,21 @@ func (h *Hub) SetTerminalFocused(focused bool) {
 	}
 	if h.project != nil {
 		h.project.SetTerminalFocused(focused)
+	}
+}
+
+// SetIdle propagates idle state to all active realms. While nobody is using
+// the TUI, poll intervals stretch to at least IdlePollInterval.
+func (h *Hub) SetIdle(idle bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.idle = idle
+	h.global.SetIdle(idle)
+	if h.account != nil {
+		h.account.SetIdle(idle)
+	}
+	if h.project != nil {
+		h.project.SetIdle(idle)
 	}
 }
 
@@ -720,12 +741,15 @@ func mapCardInfo(c basecamp.Card) CardInfo {
 }
 
 // ChatLines returns a project-scoped pool of chat lines with polling config.
-// The pool stores ChatLinesResult (lines + TotalCount) for pagination support.
-// Pagination (fetchOlderLines) and writes (sendLine) remain view-owned.
+// The pool stores ChatLinesResult (lines, TotalCount and the continuation to
+// older lines). A poll reads the first page and merges it (chatLinesPoller),
+// and a refresh rereads the whole window (RereadChatWindow); reading older lines (fetchOlderLines) and writes (sendLine) remain
+// view-owned.
 func (h *Hub) ChatLines(projectID, chatID int64) *Pool[ChatLinesResult] {
 	realm := h.EnsureProject(projectID)
 	key := fmt.Sprintf("chat-lines:%d:%d", projectID, chatID)
 	p := RealmPool(realm, key, func() *Pool[ChatLinesResult] {
+		poller := &chatLinesPoller{}
 		return NewPool(key, PoolConfig{
 			FreshTTL: 4 * time.Second, // expire before PollBase fires
 			StaleTTL: 5 * time.Minute, // serve stale during re-fetch
@@ -733,20 +757,7 @@ func (h *Hub) ChatLines(projectID, chatID int64) *Pool[ChatLinesResult] {
 			PollBg:   30 * time.Second,
 			PollMax:  2 * time.Minute,
 		}, func(ctx context.Context) (ChatLinesResult, error) {
-			client := h.accountClient()
-			result, err := client.Campfires().ListLines(ctx, chatID, nil)
-			if err != nil {
-				return ChatLinesResult{}, err
-			}
-			infos := mapChatLines(result.Lines)
-			// API returns newest-first; reverse for chronological display
-			for i, j := 0, len(infos)-1; i < j; i, j = i+1, j-1 {
-				infos[i], infos[j] = infos[j], infos[i]
-			}
-			return ChatLinesResult{
-				Lines:      infos,
-				TotalCount: result.Meta.TotalCount,
-			}, nil
+			return poller.poll(ctx, h.accountClient().Campfires(), chatID)
 		})
 	})
 	p.SetMetrics(h.metrics)
@@ -1084,51 +1095,56 @@ func (h *Hub) UpdateTodo(ctx context.Context, accountID string, projectID, todoI
 	return err
 }
 
-// ClearTodoDueOn clears the due date on a todo. Uses a raw Put to bypass
-// the SDK's omitempty on DueOn which prevents sending empty strings.
+// ClearTodoDueOn clears the due date on a todo through the SDK's Edit, which
+// sends only the dates it clears, as "": Basecamp keeps every field a to-do
+// PUT leaves out (bc3#15113). Update can't carry the clear, since "" is its
+// unset marker.
 func (h *Hub) ClearTodoDueOn(ctx context.Context, accountID string, projectID, todoID int64) error {
 	client := h.multi.ClientFor(accountID)
 	if client == nil {
 		return fmt.Errorf("no client for account %s", accountID)
 	}
-	path := fmt.Sprintf("/buckets/%d/todos/%d.json", projectID, todoID)
-	_, err := client.Put(ctx, path, map[string]any{"due_on": nil})
+	_, err := client.Todos().Edit(ctx, todoID, func(f *basecamp.TodoFields) error {
+		// Clearing due also clears starts, as todos update does: Basecamp
+		// takes a lone start date as the due date.
+		f.SetDueOn("")
+		f.SetStartsOn("")
+		return nil
+	})
 	return err
 }
 
-// ClearTodoAssignees clears all assignees on a todo. Uses a raw Put to bypass
-// the SDK's omitempty on AssigneeIDs which prevents sending empty slices.
+// ClearTodoAssignees clears all assignees on a todo, merge-safely as
+// ClearTodoDueOn does: a non-nil empty AssigneeIDs clears them.
 func (h *Hub) ClearTodoAssignees(ctx context.Context, accountID string, projectID, todoID int64) error {
 	client := h.multi.ClientFor(accountID)
 	if client == nil {
 		return fmt.Errorf("no client for account %s", accountID)
 	}
-	path := fmt.Sprintf("/buckets/%d/todos/%d.json", projectID, todoID)
-	_, err := client.Put(ctx, path, map[string]any{"assignee_ids": []int64{}})
+	_, err := client.Todos().Update(ctx, todoID, &basecamp.UpdateTodoRequest{AssigneeIDs: []int64{}})
 	return err
 }
 
-// ClearCardDueOn clears the due date on a card. Uses a raw Put to bypass
-// the SDK's omitempty on DueOn which prevents sending empty strings.
+// ClearCardDueOn clears the due date on a card: a pointer to "" is the SDK's
+// spelling of a clear.
 func (h *Hub) ClearCardDueOn(ctx context.Context, accountID string, projectID, cardID int64) error {
 	client := h.multi.ClientFor(accountID)
 	if client == nil {
 		return fmt.Errorf("no client for account %s", accountID)
 	}
-	path := fmt.Sprintf("/buckets/%d/card_tables/cards/%d.json", projectID, cardID)
-	_, err := client.Put(ctx, path, map[string]any{"due_on": nil})
+	cleared := ""
+	_, err := client.Cards().Update(ctx, cardID, &basecamp.UpdateCardRequest{DueOn: &cleared})
 	return err
 }
 
-// ClearCardAssignees clears all assignees on a card. Uses a raw Put to bypass
-// the SDK's omitempty on AssigneeIDs which prevents sending empty slices.
+// ClearCardAssignees clears all assignees on a card: a non-nil empty
+// AssigneeIDs clears them.
 func (h *Hub) ClearCardAssignees(ctx context.Context, accountID string, projectID, cardID int64) error {
 	client := h.multi.ClientFor(accountID)
 	if client == nil {
 		return fmt.Errorf("no client for account %s", accountID)
 	}
-	path := fmt.Sprintf("/buckets/%d/card_tables/cards/%d.json", projectID, cardID)
-	_, err := client.Put(ctx, path, map[string]any{"assignee_ids": []int64{}})
+	_, err := client.Cards().Update(ctx, cardID, &basecamp.UpdateCardRequest{AssigneeIDs: []int64{}})
 	return err
 }
 

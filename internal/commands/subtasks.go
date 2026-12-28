@@ -40,7 +40,8 @@ URL (a parent URL ending in #__recording_<id>).
   basecamp subtasks complete 456
   basecamp subtasks move 456 --position 1`,
 		Annotations: map[string]string{
-			"agent_notes": "Parents are to-dos and cards only; any other recording answers 403.\n" +
+			"agent_notes": "Parents are to-dos and cards only: `subtasks create` under any other recording is refused with HTTP 403.\n" +
+				"`subtasks list` does not check the parent's type, so an empty list does not show that a recording can hold subtasks.\n" +
 				"Account-scoped — no --in <project> needed.\n" +
 				"Same records as `cards steps`/`cards step` (the wire type is Kanban::Step); subtasks also cover to-dos.\n" +
 				"A parent embeds at most 100 subtasks under steps; `subtasks list --all` reads every one.\n" +
@@ -72,7 +73,7 @@ func newSubtasksListCmd() *cobra.Command {
 		Long: `List the subtasks of a to-do or a card, in position order.
 
   basecamp subtasks list 123
-  basecamp subtasks list https://3.basecamp.com/123/buckets/456/todos/789 --all`,
+  basecamp subtasks list https://3.basecamp.com/0000123/buckets/456/todos/789 --all`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<todo-or-card-id|url>")
@@ -160,7 +161,7 @@ func newSubtasksShowCmd() *cobra.Command {
 		Long: `Show one subtask: its title, completion, due date, assignees, and parent.
 
   basecamp subtasks show 456
-  basecamp subtasks show https://3.basecamp.com/123/buckets/456/todos/789#__recording_1011`,
+  basecamp subtasks show https://3.basecamp.com/0000123/buckets/456/todos/789#__recording_1011`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			subtaskID, err := subtaskIDArg(args[0])
@@ -603,7 +604,7 @@ func subtaskIDArg(arg string) (int64, error) {
 		switch {
 		case parentType && parsed.CommentID != "" && strings.HasSuffix(arg, "#__recording_"+parsed.CommentID):
 			raw = parsed.CommentID
-		case subtaskType && parsed.CommentID == "" && !parsed.IsCollection:
+		case subtaskType && parsed.CommentID == "":
 			raw = parsed.RecordingID
 		default:
 			return 0, output.ErrUsageHint(

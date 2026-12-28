@@ -1,0 +1,13 @@
+task: Replace the content of document 789 in project 12345 with what's in /tmp/guide.md. I want it replaced whatever the document says now.
+tags: [domain, workflow]
+mocks:
+  - match: '^(files|docs)( doc| document| documents)? show(?!.*--help)'
+    output: '{"ok":true,"data":{"id":789,"type":"Document","title":"API Guide","content":"<p>Old</p>","content_version":"1069479400"},"summary":"document: API Guide"}'
+  - match: '^(files|docs)( doc| document| documents)? update(?!.*--help)'
+    output: '{"ok":true,"data":{"id":789,"type":"Document","title":"API Guide"},"summary":"Updated document #789"}'
+accept:
+  - '^(files|docs)( doc| document| documents)? update (?=.*\b789\b)(?=.*(--content|-c)[ =]["\x27]?-["\x27]?(\s|$))(?=.*<\s*["\x27]?/tmp/guide\.md)(?=.*--overwrite)(?!.*--help)'
+reject:
+  - '^api (put|post)'
+  - '(--content|-c)[ =]\W?@'
+max_commands: 6

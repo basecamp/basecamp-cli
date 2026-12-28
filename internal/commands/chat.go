@@ -35,8 +35,9 @@ func NewChatCmd() *cobra.Command {
 
 Use 'basecamp chat list' to see chats in a project.
 Use 'basecamp chat messages' to view recent messages.
-Use 'basecamp chat post "message"' to post a message.`,
-		Annotations: map[string]string{"agent_notes": "Projects may have multiple chats — use --room to target a specific one\nContent is sent as plain text by default; use --content-type text/html for rich text. HTML from end to end (opens and closes with a block tag such as <p>) is refused without a --content-type: pass text/html, or text/plain to send it as typed\nChat is project-scoped, no cross-project chat queries\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First.Last for fuzzy matching (auto-promotes to text/html)\nUse --content-type text/plain to bypass mention resolution"},
+Use 'basecamp chat post "message"' to post a message.
+Use 'basecamp chat reply <id|url> "message"' to reply to one.`,
+		Annotations: map[string]string{"agent_notes": "Projects may have multiple chats — use --room to target a specific one\nContent is sent as plain text by default; use --content-type text/html for rich text. HTML from end to end (opens and closes with a block tag such as <p>) is refused without a --content-type: pass text/html, or text/plain to send it as typed. So is a message with a <bc-attachment> tag outside code: mention people with @First.Last instead\nReply to a line with 'chat reply <id|url>'; a line that is a reply has original_id and original, the line it quotes (original is missing once that line is deleted)\nSave the files posted in a line with 'basecamp attachments download <id|url>'\nChat is project-scoped, no cross-project chat queries\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching (auto-promotes to text/html)\nUse --content-type text/plain to bypass mention resolution"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -46,6 +47,7 @@ Use 'basecamp chat post "message"' to post a message.`,
 		newChatListCmd(&project, &chatID),
 		newChatMessagesCmd(&project, &chatID),
 		newChatPostCmd(&project, &chatID, &contentType),
+		newChatReplyCmd(&project, &chatID, &contentType),
 		newChatUploadCmd(&project, &chatID),
 		newChatLineShowCmd(&project, &chatID),
 		newChatLineUpdateCmd(&project, &chatID, &contentType),
@@ -336,11 +338,17 @@ func showChatMessages(cmd *cobra.Command, app *appctx.App, roomID int64, limit i
 				Description: "Post message",
 			},
 			output.Breadcrumb{
+				Action:      "reply",
+				Cmd:         "basecamp chat reply <id> <message>",
+				Description: "Reply to a message",
+			},
+			output.Breadcrumb{
 				Action:      "more",
 				Cmd:         nav.messages(50),
 				Description: "Load more",
 			},
 		),
+		output.WithBreadcrumbs(chatDownloadBreadcrumbs(lines...)...),
 	)
 }
 
@@ -357,9 +365,10 @@ By default, messages are sent as plain text. Use --content-type text/html
 for rich text (HTML) messages. A message that is HTML from end to end, opening
 and closing with a block tag such as <p>, <ul> or <div>, is refused without a
 --content-type rather than posted with its tags showing: pass text/html to send
-it as rich text, or text/plain to send it exactly as typed.
+it as rich text, or text/plain to send it exactly as typed. So is a message
+with a <bc-attachment> tag outside code.
 
-@mentions (@Name or @First.Last) are resolved automatically and the
+@mentions (@Name, @First Last or @First.Last) are resolved automatically and the
 content type is promoted to text/html when mentions are present.
 
 Use - as the message argument to read the message from stdin:
@@ -494,14 +503,15 @@ func runChatPost(cmd *cobra.Command, app *appctx.App, chatID, project, content, 
 	mentions := func(ctx context.Context, html string) (richtext.MentionResult, error) {
 		return resolveMentions(ctx, app.Names, mentionScope(app, resolvedProjectID, project, app.Flags.Project), html)
 	}
-	return postToChat(cmd, app, chatIDInt, content, contentType, attachFiles, mentions, chatRoomNav(chatID, resolvedProjectID))
+	return postToChat(cmd, app, chatIDInt, 0, content, contentType, attachFiles, mentions, chatRoomNav(chatID, resolvedProjectID))
 }
 
 // mentionResolver turns the mention syntax in HTML into mention attachments.
 type mentionResolver func(ctx context.Context, html string) (richtext.MentionResult, error)
 
-// postToChat posts text and attachments to a Campfire.
-func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt int64, content, contentType string, attachFiles []string, resolve mentionResolver, nav chatNav) error {
+// postToChat posts text and attachments to a Campfire. The text is a reply to
+// the line originalID, or to none when it is 0.
+func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt, originalID int64, content, contentType string, attachFiles []string, resolve mentionResolver, nav chatNav) error {
 	// Resolve @mentions — skip if user explicitly set a non-HTML content type.
 	// When contentType is unset, convert Markdown to HTML first so the mention
 	// resolver operates on HTML input.
@@ -531,6 +541,11 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt int64, content, c
 		return output.ErrUsageHint("this message is HTML, which plain text would show as tags",
 			"Send it as rich text with --content-type text/html, or exactly as typed with --content-type text/plain")
 	}
+	// A mention or attachment tag inside prose shows as a tag too.
+	if contentType == "" && richtext.HasAttachmentInMarkdown(content) {
+		return output.ErrUsageHint("this message has a <bc-attachment> tag, which plain text would show as a tag",
+			"Mention someone with @First.Last, or send HTML with --content-type text/html, or the message exactly as typed with --content-type text/plain")
+	}
 
 	// Post message using SDK
 	var line *basecamp.CampfireLine
@@ -539,13 +554,18 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt int64, content, c
 	// Post text message if there's content
 	if content != "" {
 		var opts *basecamp.CreateLineOptions
-		if contentType != "" {
-			opts = &basecamp.CreateLineOptions{ContentType: contentType}
+		if contentType != "" || originalID != 0 {
+			opts = &basecamp.CreateLineOptions{ContentType: contentType, OriginalID: originalID}
 		}
 		var err error
 		line, err = app.Account().Campfires().CreateLine(cmd.Context(), chatIDInt, content, opts)
 		if err != nil {
-			return convertSDKError(err)
+			err = convertSDKError(err)
+			var e *output.Error
+			if originalID != 0 && errors.As(err, &e) && e.HTTPStatus == 422 && e.Hint == "" {
+				e.Hint = fmt.Sprintf("Check that line #%d is in this chat and hasn't been deleted", originalID)
+			}
+			return err
 		}
 	}
 
@@ -581,6 +601,8 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt int64, content, c
 	var summary string
 	if line != nil && len(uploadIDs) > 0 {
 		summary = fmt.Sprintf("Posted message #%d with %d attachment(s)", line.ID, len(uploadIDs))
+	} else if line != nil && originalID != 0 {
+		summary = fmt.Sprintf("Posted reply #%d to #%d", line.ID, originalID)
 	} else if line != nil {
 		summary = fmt.Sprintf("Posted message #%d", line.ID)
 	} else if len(uploadIDs) > 0 {
@@ -618,6 +640,128 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt int64, content, c
 		result["upload_ids"] = uploadIDs
 	}
 	return app.OK(result, respOpts...)
+}
+
+func newChatReplyCmd(project, chatID, contentType *string) *cobra.Command {
+	var content string
+
+	cmd := &cobra.Command{
+		Use:   "reply <id|url> <message>",
+		Short: "Reply to a message",
+		Long: `Reply to a message in a chat or a ping, quoting it above yours.
+
+You can pass either a line ID or a Basecamp line URL. A line ID is enough on
+its own: the chat it is in is looked up, whatever your default project.
+
+The message is sent as 'basecamp chat post' sends one: plain text by default,
+rich text with --content-type text/html or when it has @mentions.
+
+Use - as the message argument to read the message from stdin.`,
+		Example: `  basecamp chat reply 789 "On it"
+  basecamp chat reply https://3.basecamp.com/0000123/buckets/456/chats/789@111 "On it"
+  printf 'On it' | basecamp chat reply 789 -`,
+		Args: cobra.MaximumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			app := appctx.FromContext(cmd.Context())
+			if len(args) == 0 {
+				return missingArg(cmd, "<id|url>")
+			}
+			if len(args) == 1 && !cmd.Flags().Changed("content") {
+				return missingArg(cmd, "<message>")
+			}
+			if err := ensureAccount(cmd, app); err != nil {
+				return err
+			}
+
+			// The line is found before the message is read, so a bad reference
+			// does not cost the caller a drained pipe.
+			target, err := resolveChatReplyTarget(cmd.Context(), app, args[0], *project, *chatID)
+			if err != nil {
+				return err
+			}
+			message, err := readPostInput(cmd, args[1:], 1, content, *contentType, nil, func() error { return nil })
+			if err != nil || message == "" {
+				return err
+			}
+			return postToChat(cmd, app, target.chatID, target.lineID, message, *contentType, nil, target.mentions, target.nav)
+		},
+	}
+
+	cmd.Flags().StringVar(&content, "content", "", "Message content; use - to read from stdin")
+	cmd.Flags().StringVar(contentType, "content-type", "", "Content type (text/html for rich text)")
+
+	allowDash(cmd, "arg:1", "flag:content")
+
+	return cmd
+}
+
+// chatReplyTarget is the line a reply answers, and what posting beside it takes.
+type chatReplyTarget struct {
+	lineID, chatID int64
+	mentions       mentionResolver
+	nav            chatNav
+}
+
+// resolveChatReplyTarget finds the chat a line is in. A URL names it, and wins
+// over --in and --room as it does for the other line commands. A line ID is
+// looked up, and refused when --in or --room says it is somewhere else. In a
+// Ping, @mentions and follow-ups are the Ping's.
+func resolveChatReplyTarget(ctx context.Context, app *appctx.App, arg, project, room string) (*chatReplyTarget, error) {
+	lineID, projectID, chatID, ping, err := chatLineRef(ctx, app, arg)
+	if err != nil {
+		return nil, err
+	}
+	lineIDInt, err := strconv.ParseInt(lineID, 10, 64)
+	if err != nil || lineIDInt <= 0 {
+		return nil, output.ErrUsage("Invalid chat line ID")
+	}
+
+	if chatID == "" {
+		if project == "" {
+			project = app.Flags.Project
+		}
+		var bucket *basecamp.Bucket
+		chatID, bucket, err = locateChatLine(ctx, app, lineIDInt)
+		if err != nil {
+			return nil, err
+		}
+		projectID = strconv.FormatInt(bucket.ID, 10)
+		if project != "" {
+			named, _, err := app.Names.ResolveProject(ctx, project)
+			if err != nil {
+				return nil, err
+			}
+			if !sameProjectID(named, projectID) {
+				return nil, output.ErrUsageHint(fmt.Sprintf("Chat line #%d is not in project %s", lineIDInt, named),
+					"The line ID is enough on its own: leave out --in")
+			}
+		}
+		if room != "" && !sameProjectID(room, chatID) {
+			return nil, output.ErrUsageHint(fmt.Sprintf("Chat line #%d is not in chat room %s", lineIDInt, room),
+				"The line ID is enough on its own: leave out --room")
+		}
+		if bucket.Type == "Circle" {
+			ping, err = resolvePing(ctx, app, pingTarget{id: bucket.ID}, pingLookupOnly)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	chatIDInt, err := strconv.ParseInt(chatID, 10, 64)
+	if err != nil {
+		return nil, output.ErrUsage("Invalid chat room ID")
+	}
+	target := &chatReplyTarget{lineID: lineIDInt, chatID: chatIDInt}
+	if ping != nil {
+		target.mentions, target.nav = pingMentionResolver(ping), pingNav(ping.ID)
+	} else {
+		target.mentions = func(ctx context.Context, html string) (richtext.MentionResult, error) {
+			return resolveMentions(ctx, app.Names, mentionScope(app, projectID), html)
+		}
+		target.nav = chatRoomNav(chatID, projectID)
+	}
+	return target, nil
 }
 
 func newChatUploadCmd(project, chatID *string) *cobra.Command {
@@ -740,7 +884,7 @@ func newChatLineShowCmd(project, chatID *string) *cobra.Command {
 
 You can pass either a line ID or a Basecamp line URL:
   basecamp chat line 789 --in my-project
-  basecamp chat line https://3.basecamp.com/123/buckets/456/chats/789/lines/111`,
+  basecamp chat line https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -749,14 +893,14 @@ You can pass either a line ID or a Basecamp line URL:
 			}
 
 			// Extract ID, project and room from URL if provided
-			lineID, urlProjectID, urlChatID, urlIsPing, err := chatLineRef(cmd.Context(), app, args[0])
+			lineID, urlProjectID, urlChatID, urlPing, err := chatLineRef(cmd.Context(), app, args[0])
 			if err != nil {
 				return err
 			}
 
 			// Resolve project - use URL > flag > config, with interactive fallback
 			projectID := *project
-			if urlProjectID != "" && (projectID == "" || urlIsPing) {
+			if urlProjectID != "" && (projectID == "" || urlPing != nil) {
 				projectID = urlProjectID
 			}
 			if projectID == "" {
@@ -822,6 +966,11 @@ You can pass either a line ID or a Basecamp line URL:
 				output.WithDisplayData(chatLineDisplayData(line)),
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
+						Action:      "reply",
+						Cmd:         fmt.Sprintf("basecamp chat reply %s <message>", lineID),
+						Description: "Reply to this message",
+					},
+					output.Breadcrumb{
 						Action:      "delete",
 						Cmd:         deleteLineCmd(cmd, lineID, effectiveChatID, resolvedProjectID),
 						Description: "Delete line (permanent)",
@@ -832,6 +981,7 @@ You can pass either a line ID or a Basecamp line URL:
 						Description: "Back to messages",
 					},
 				),
+				output.WithBreadcrumbs(chatDownloadBreadcrumbs(*line)...),
 			)
 			opts = append(opts, commentOpts...)
 
@@ -919,7 +1069,7 @@ func newChatLineUpdateCmd(project, chatID, contentType *string) *cobra.Command {
 
 You can pass either a line ID or a Basecamp line URL:
   basecamp chat update 789 "edited message" --in my-project
-  basecamp chat update https://3.basecamp.com/123/buckets/456/chats/789/lines/111 --content "edited"
+  basecamp chat update https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111 --content "edited"
 
 Chat edits are always stored as rich text. By default, content is treated as
 Markdown and converted to HTML, and @mentions resolve like 'chat post'. Use
@@ -978,10 +1128,9 @@ edit to rich text.`,
 				}
 				parsed := urlarg.Parse(args[0])
 				// Require an individual chat-line URL. A room's line-collection URL
-				// (/chats/{c}/lines) also parses as Type "lines" but with
-				// IsCollection set and RecordingID holding the campfire ID, not a
-				// line ID — accepting it would edit PUT /chats/{c}/lines/{c}.
-				if parsed == nil || parsed.Type != "lines" || parsed.IsCollection {
+				// (/chats/{c}/lines) names no line, so it does not parse; read as
+				// a line, its campfire ID would edit PUT /chats/{c}/lines/{c}.
+				if parsed == nil || parsed.Type != "lines" {
 					return output.ErrUsage("expected a chat-line ID or URL of the form /chats/{c}/lines/{l} or /chats/{c}@{l}")
 				}
 				lineID = parsed.RecordingID
@@ -1017,7 +1166,7 @@ edit to rich text.`,
 			// the wrong account is worth stopping for rather than silently
 			// targeting a different one.
 			if parsedURL != nil && parsedURL.AccountID != "" && app.Config.AccountID != "" &&
-				parsedURL.AccountID != app.Config.AccountID {
+				!accountIDsEqual(parsedURL.AccountID, app.Config.AccountID) {
 				return output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", parsedURL.AccountID, app.Config.AccountID))
 			}
 
@@ -1115,14 +1264,11 @@ edit to rich text.`,
 				mentionNotice = notice(result.Unresolved)
 			}
 
-			if err := app.Account().Campfires().UpdateLine(cmd.Context(), chatIDInt, lineIDInt, messageContent); err != nil {
+			// The update answers with the line as it now stands.
+			line, err := app.Account().Campfires().UpdateLine(cmd.Context(), chatIDInt, lineIDInt, messageContent)
+			if err != nil {
 				return convertSDKError(err)
 			}
-
-			// SDK PUT returns 204; re-fetch so the response carries the canonical
-			// post-update line. A failure here doesn't roll back the update — we
-			// surface it as a diagnostic rather than the command's exit code.
-			line, fetchErr := app.Account().Campfires().GetLine(cmd.Context(), chatIDInt, lineIDInt)
 
 			// Resolve the project for breadcrumbs only, best-effort: the edit has
 			// already been sent using just the chat + line IDs, so a stale or
@@ -1159,18 +1305,9 @@ edit to rich text.`,
 					},
 				),
 			}
-			if line != nil {
-				respOpts = append(respOpts, output.WithDisplayData(chatLineDisplayData(line)))
-			}
+			respOpts = append(respOpts, output.WithDisplayData(chatLineDisplayData(line)))
 			if mentionNotice != "" {
 				respOpts = append(respOpts, output.WithDiagnostic(mentionNotice))
-			}
-			if fetchErr != nil {
-				respOpts = append(respOpts, output.WithDiagnostic(fmt.Sprintf("update succeeded; refetch failed: %v", fetchErr)))
-			}
-
-			if line == nil {
-				return app.OK(map[string]any{"updated": true, "id": lineID}, respOpts...)
 			}
 			return app.OK(line, respOpts...)
 		},
@@ -1201,10 +1338,11 @@ BASECAMP_NONINTERACTIVE, and a confirmation that could not be shown or
 answered — which needs a terminal on both stdin and stderr, since the prompt
 is drawn to stderr.
 
-You can pass either a line ID or a Basecamp line URL:
-  basecamp chat delete 789 --in my-project
-  basecamp chat delete 789 --in my-project --json --force
-  basecamp chat delete https://3.basecamp.com/123/buckets/456/chats/789/lines/111`,
+You can pass either a line ID or a Basecamp line URL. A line ID is enough on
+its own: the chat it is in is looked up, whatever your default project.
+  basecamp chat delete 789
+  basecamp chat delete 789 --json --force
+  basecamp chat delete https://3.basecamp.com/0000123/buckets/456/chats/789/lines/111`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -1223,55 +1361,60 @@ You can pass either a line ID or a Basecamp line URL:
 			}
 
 			// Extract ID, project and room from URL if provided
-			lineID, urlProjectID, urlChatID, urlIsPing, err := chatLineRef(cmd.Context(), app, args[0])
+			lineID, urlProjectID, urlChatID, urlPing, err := chatLineRef(cmd.Context(), app, args[0])
 			if err != nil {
 				return err
 			}
 
-			// Resolve project - use URL > flag > config, with interactive fallback
+			lineIDInt, err := strconv.ParseInt(lineID, 10, 64)
+			if err != nil {
+				return output.ErrUsage("Invalid line ID")
+			}
+
+			// The URL's room wins over --room, which may be stale from a
+			// previous command.
+			effectiveChatID := urlChatID
+			if effectiveChatID == "" {
+				effectiveChatID = *chatID
+			}
+
+			// Only a project the caller named counts, in the URL or a flag. A
+			// configured default says nothing about where this line is.
 			projectID := *project
-			if urlProjectID != "" && (projectID == "" || urlIsPing) {
+			if urlProjectID != "" && (projectID == "" || urlPing != nil) {
 				projectID = urlProjectID
 			}
 			if projectID == "" {
 				projectID = app.Flags.Project
 			}
-			if projectID == "" {
-				projectID = app.Config.ProjectID
-			}
-			if projectID == "" {
-				if err := ensureProject(cmd, app); err != nil {
-					return err
-				}
-				projectID = app.Config.ProjectID
-			}
 
-			resolvedProjectID, _, err := app.Names.ResolveProject(cmd.Context(), projectID)
-			if err != nil {
-				return err
-			}
-
-			// The URL's room wins over --room, which may be stale from a
-			// previous command; the project's default room is the last resort,
-			// and fails when the project has more than one.
-			effectiveChatID := urlChatID
-			if effectiveChatID == "" {
-				effectiveChatID = *chatID
-			}
-			if effectiveChatID == "" {
-				effectiveChatID, err = getChatID(cmd, app, resolvedProjectID)
+			var resolvedProjectID string
+			switch {
+			case projectID != "":
+				resolvedProjectID, _, err = app.Names.ResolveProject(cmd.Context(), projectID)
 				if err != nil {
 					return err
 				}
+				// The project's default room is the last resort, and fails
+				// when the project has more than one.
+				if effectiveChatID == "" {
+					effectiveChatID, err = getChatID(cmd, app, resolvedProjectID)
+					if err != nil {
+						return err
+					}
+				}
+			case effectiveChatID == "":
+				var bucket *basecamp.Bucket
+				effectiveChatID, bucket, err = locateChatLine(cmd.Context(), app, lineIDInt)
+				if err != nil {
+					return err
+				}
+				resolvedProjectID = strconv.FormatInt(bucket.ID, 10)
 			}
 
 			chatIDInt, err := strconv.ParseInt(effectiveChatID, 10, 64)
 			if err != nil {
 				return output.ErrUsage("Invalid chat room ID")
-			}
-			lineIDInt, err := strconv.ParseInt(lineID, 10, 64)
-			if err != nil {
-				return output.ErrUsage("Invalid line ID")
 			}
 
 			// Confirm unless forced. ensureDeleteConfirmable established that
@@ -1301,22 +1444,49 @@ You can pass either a line ID or a Basecamp line URL:
 
 			summary := fmt.Sprintf("Deleted line #%s", lineID)
 
-			return app.OK(map[string]any{"deleted": true, "id": lineID},
-				output.WithSummary(summary),
-				output.WithBreadcrumbs(
+			respOpts := []output.ResponseOption{output.WithSummary(summary)}
+
+			// chat messages needs a project. --room alone names none, so the
+			// follow-up is offered only if a default project will supply it.
+			if resolvedProjectID != "" || app.Config.ProjectID != "" {
+				messagesCmd := "basecamp chat messages --room " + effectiveChatID
+				if resolvedProjectID != "" {
+					messagesCmd += " --in " + resolvedProjectID
+				}
+				respOpts = append(respOpts, output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "messages",
-						Cmd:         fmt.Sprintf("basecamp chat messages --room %s --in %s", effectiveChatID, resolvedProjectID),
+						Cmd:         messagesCmd,
 						Description: "Back to messages",
 					},
-				),
-			)
+				))
+			}
+
+			return app.OK(map[string]any{"deleted": true, "id": lineID}, respOpts...)
 		},
 	}
 
 	cmd.Flags().BoolVarP(&force, "force", "f", false, "Skip confirmation prompt")
 
 	return cmd
+}
+
+// locateChatLine finds the room a chat line is in, and its project or Ping, from
+// the line's ID alone.
+func locateChatLine(ctx context.Context, app *appctx.App, lineID int64) (chatID string, bucket *basecamp.Bucket, err error) {
+	recording, err := app.Account().Recordings().Get(ctx, lineID)
+	if err != nil {
+		return "", nil, convertSDKError(err)
+	}
+	if !strings.HasPrefix(string(recording.Type), "Chat::Lines::") {
+		return "", nil, output.ErrUsageHint(fmt.Sprintf("#%d is not a chat line", lineID),
+			fmt.Sprintf("See what it is with: basecamp show %d", lineID))
+	}
+	if recording.Parent == nil || recording.Bucket == nil {
+		return "", nil, output.ErrUsageHint(fmt.Sprintf("Basecamp didn't say which chat line #%d is in", lineID),
+			"Name the chat with --room")
+	}
+	return strconv.FormatInt(recording.Parent.ID, 10), recording.Bucket, nil
 }
 
 // chatLineRef extracts the line, project and room IDs from a chat line
@@ -1328,34 +1498,34 @@ You can pass either a line ID or a Basecamp line URL:
 // the line's belongs, and would act on line {c}), and the configured account.
 //
 // A Ping line URL names the Ping, not a room: its Campfire is looked up here
-// and returned as the room, with isPing set so the caller keeps the Ping as the
+// and returned as the room, with the Ping itself so the caller keeps it as the
 // bucket whatever --in says.
-func chatLineRef(ctx context.Context, app *appctx.App, arg string) (lineID, projectID, chatID string, isPing bool, err error) {
+func chatLineRef(ctx context.Context, app *appctx.App, arg string) (lineID, projectID, chatID string, ping *basecamp.Ping, err error) {
 	if !urlarg.IsURL(arg) {
-		return arg, "", "", false, nil
+		return arg, "", "", nil, nil
 	}
 	if !hostutil.IsTrustedBasecampHost(arg, app.Config.BaseURL) {
-		return "", "", "", false, output.ErrUsage("refusing untrusted host in URL — expected a Basecamp URL")
+		return "", "", "", nil, output.ErrUsage("refusing untrusted host in URL — expected a Basecamp URL")
 	}
 	parsed := urlarg.Parse(arg)
 	if parsed != nil && parsed.PingID != "" && parsed.Type != "lines" {
-		return "", "", "", false, output.ErrUsageHint("a ping URL names a ping, not a message",
+		return "", "", "", nil, output.ErrUsageHint("a ping URL names a ping, not a message",
 			fmt.Sprintf("Show the ping with: basecamp pings show %s; a message URL ends in @<line>", parsed.PingID))
 	}
-	if parsed == nil || parsed.Type != "lines" || parsed.IsCollection {
-		return "", "", "", false, output.ErrUsage("expected a chat-line ID or URL of the form /chats/{c}/lines/{l} or /chats/{c}@{l}")
+	if parsed == nil || parsed.Type != "lines" {
+		return "", "", "", nil, output.ErrUsage("expected a chat-line ID or URL of the form /chats/{c}/lines/{l} or /chats/{c}@{l}")
 	}
-	if parsed.AccountID != "" && app.Config.AccountID != "" && parsed.AccountID != app.Config.AccountID {
-		return "", "", "", false, output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", parsed.AccountID, app.Config.AccountID))
+	if parsed.AccountID != "" && app.Config.AccountID != "" && !accountIDsEqual(parsed.AccountID, app.Config.AccountID) {
+		return "", "", "", nil, output.ErrUsage(fmt.Sprintf("URL account %s does not match the configured account %s", parsed.AccountID, app.Config.AccountID))
 	}
 	if parsed.PingID != "" {
-		_, chatID, err = pingURLCampfire(ctx, app, parsed.PingID)
+		ping, chatID, err = pingURLCampfire(ctx, app, parsed.PingID)
 		if err != nil {
-			return "", "", "", false, err
+			return "", "", "", nil, err
 		}
-		return parsed.RecordingID, parsed.ProjectID, chatID, true, nil
+		return parsed.RecordingID, parsed.ProjectID, chatID, ping, nil
 	}
-	return parsed.RecordingID, parsed.ProjectID, parsed.CampfireID, false, nil
+	return parsed.RecordingID, parsed.ProjectID, parsed.CampfireID, nil, nil
 }
 
 // pingURLCampfire finds the Ping a chat-line URL names, and its Campfire. The
@@ -1427,6 +1597,41 @@ func chatLineDisplayContent(line *basecamp.CampfireLine) string {
 		return line.Title
 	}
 	return ""
+}
+
+// chatLineQuoteLimit is how much of a quoted line is shown with its reply, in
+// characters: what Basecamp cuts a line's title to.
+const chatLineQuoteLimit = 100
+
+// chatLineReplyTo describes the line a reply answers, by ID, author and words,
+// or returns "" for a line that is not a reply.
+func chatLineReplyTo(line *basecamp.CampfireLine) string {
+	original := line.Original
+	if original == nil {
+		if line.OriginalID == 0 {
+			return ""
+		}
+		return fmt.Sprintf("#%d, since deleted", line.OriginalID)
+	}
+
+	quoted := fmt.Sprintf("#%d", original.ID)
+	if original.Creator != nil {
+		if name := richtext.SanitizeSingleLine(original.Creator.Name); name != "" {
+			quoted += " " + name
+		}
+	}
+	words := original.Excerpt
+	if words == "" {
+		words = original.Title
+	}
+	words = richtext.SanitizeSingleLine(words)
+	if runes := []rune(words); len(runes) > chatLineQuoteLimit {
+		words = strings.TrimSpace(string(runes[:chatLineQuoteLimit])) + "…"
+	}
+	if words != "" {
+		quoted += ": " + words
+	}
+	return quoted
 }
 
 // injectAttachmentSizes rewrites deterministic attachment marker lines
@@ -1504,19 +1709,22 @@ func formatChatAttachments(attachments []basecamp.CampfireLineAttachment) string
 
 // chatLinesDisplayData builds display-data for a slice of campfire lines.
 // The original structs are preserved for JSON; only the "content" field
-// is replaced with the display-ready version for styled/markdown output.
+// is replaced with the display-ready version for styled/markdown output, with
+// the line a reply answers after it.
 func chatLinesDisplayData(lines []basecamp.CampfireLine) any {
 	normalized := output.NormalizeData(lines)
 
-	// NormalizeData returns []map[string]any when all elements are objects.
-	if items, ok := normalized.([]map[string]any); ok {
-		n := len(lines)
-		if len(items) < n {
-			n = len(items)
-		}
-		for i := range n {
+	// NormalizeData returns []map[string]any, one per line, when all elements
+	// are objects. Items pair with lines by index only when the counts match.
+	if items, ok := normalized.([]map[string]any); ok && len(items) == len(lines) {
+		for i := range lines {
 			if display := chatLineDisplayContent(&lines[i]); display != "" {
 				items[i]["content"] = display
+			}
+			// A list row is one line, so the quote follows the line's own words.
+			if quoted := chatLineReplyTo(&lines[i]); quoted != "" {
+				content, _ := items[i]["content"].(string)
+				items[i]["content"] = strings.TrimSpace(content + "\n(reply to " + quoted + ")")
 			}
 		}
 		return items
@@ -1534,6 +1742,9 @@ func chatLineDisplayData(line *basecamp.CampfireLine) any {
 	display := chatLineDisplayContent(line)
 	if display != "" {
 		m["content"] = display
+	}
+	if quoted := chatLineReplyTo(line); quoted != "" {
+		m["reply_to"] = quoted
 	}
 	return m
 }
