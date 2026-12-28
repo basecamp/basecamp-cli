@@ -19,7 +19,12 @@ import (
 
 // savedProjectTransport has project 200, with a to-do set and a message board,
 // and no project 100.
-type savedProjectTransport struct{ paths []string }
+type savedProjectTransport struct {
+	paths []string
+	// pings answers a Ping lookup with this status and body instead of a 404.
+	pingStatus int
+	pingBody   string
+}
 
 func (s *savedProjectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	s.paths = append(s.paths, req.URL.Path)
@@ -27,7 +32,15 @@ func (s *savedProjectTransport) RoundTrip(req *http.Request) (*http.Response, er
 	if strings.HasSuffix(req.URL.Path, "/projects/200") || strings.HasSuffix(req.URL.Path, "/projects/200.json") {
 		status, body = http.StatusOK, `{"id":200,"name":"Here","dock":[
 			{"name":"message_board","id":201,"enabled":true},
-			{"name":"todoset","id":202,"enabled":true}]}`
+			{"name":"todoset","id":202,"enabled":true},
+			{"name":"kanban_board","id":203,"enabled":true},
+			{"name":"chat","id":204,"enabled":true}]}`
+	}
+	if strings.Contains(req.URL.Path, "/circles/") && s.pingStatus != 0 {
+		status, body = s.pingStatus, s.pingBody
+	}
+	if strings.Contains(req.URL.Path, "/buckets/200/card_tables/203/wormholes") {
+		status, body = http.StatusCreated, `{"id":1,"title":"Elsewhere"}`
 	}
 	return &http.Response{
 		StatusCode: status,
@@ -162,6 +175,56 @@ func TestMissingSavedProjectForgetsItsSavedTodolist(t *testing.T) {
 	assert.Empty(t, todolist)
 	assert.Equal(t, "200", projectID)
 	assert.Equal(t, []string{"100"}, *asked)
+}
+
+// A chat lookup tries the ID as a Ping too. Pings being turned off settles that
+// it isn't one; a lookup that failed another way leaves it unknown.
+func TestMissingSavedProjectWithChatLooksPastPingsTurnedOff(t *testing.T) {
+	const off = `{"error":"Pings have been disabled"}`
+	cases := map[string]struct {
+		status    int
+		body      string
+		picker    bool
+		wantAsked int
+		wantErr   string
+	}{
+		"turned off":              {403, off, true, 1, ""},
+		"turned off, no picker":   {403, off, false, 0, "Pings have been disabled"},
+		"refused for the account": {403, `{"error":"Nope"}`, true, 0, "Nope"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			cmd, app, _, asked := savedProjectSetup(t, "100", "local")
+			app.SDK = newDockTestApp(t, &savedProjectTransport{pingStatus: tc.status, pingBody: tc.body}).SDK
+			canPickProject = func(*appctx.App) bool { return tc.picker }
+			projectID := "100"
+
+			chatID, err := getChatID(cmd, app, &projectID)
+			assert.Len(t, *asked, tc.wantAsked)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "204", chatID)
+			assert.Equal(t, "200", projectID)
+		})
+	}
+}
+
+func TestWormholeIsCreatedInThePickedProject(t *testing.T) {
+	_, app, _, _ := savedProjectSetup(t, "100", "local")
+	transport := &savedProjectTransport{}
+	app.SDK = newDockTestApp(t, transport).SDK
+	app.Names = names.NewResolver(app.SDK, nil, app.Config.AccountID)
+
+	cmd := NewCardsCmd()
+	cmd.SetErr(io.Discard)
+	cmd.SetContext(appctx.WithApp(t.Context(), app))
+	cmd.SetArgs([]string{"wormholes", "create", "--to-column", "9"})
+	require.NoError(t, cmd.Execute())
+	last := transport.paths[len(transport.paths)-1]
+	assert.Contains(t, last, "/buckets/200/card_tables/203/wormholes")
 }
 
 // Canceling ends the command: the lookups nest, and none may ask again.

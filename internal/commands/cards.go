@@ -3142,14 +3142,14 @@ A card table holds at most four wormholes.`,
 				return err
 			}
 
-			bucketID, err := strconv.ParseInt(resolvedProjectID, 10, 64)
-			if err != nil {
-				return output.ErrUsage("Project ID must be numeric")
-			}
-
 			cardTableID, err := getCardTableID(cmd, app, &resolvedProjectID, *cardTable)
 			if err != nil {
 				return err
+			}
+
+			bucketID, err := strconv.ParseInt(resolvedProjectID, 10, 64)
+			if err != nil {
+				return output.ErrUsage("Project ID must be numeric")
 			}
 
 			cardTableIDInt, err := strconv.ParseInt(cardTableID, 10, 64)

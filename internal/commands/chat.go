@@ -1550,13 +1550,25 @@ func pingURLCampfire(ctx context.Context, app *appctx.App, pingID string) (*base
 // getChatID retrieves the chat ID from a project's dock, handling multi-dock projects.
 func getChatID(cmd *cobra.Command, app *appctx.App, projectID *string) (string, error) {
 	var chatID string
-	err := withSavedProjectFallback(cmd, app, projectID, func(projectID string) (err error) {
-		chatID, err = getDockToolID(cmd.Context(), app, projectID, "chat", "", "chat room", "room")
-		if err != nil {
-			chatID, err = pingCampfireID(cmd.Context(), app, projectID, err)
+	var offErr error // Pings are turned off, so the ID can only be a project's
+	err := withSavedProjectFallback(cmd, app, projectID, func(projectID string) error {
+		offErr = nil
+		id, projectErr := getDockToolID(cmd.Context(), app, projectID, "chat", "", "chat room", "room")
+		if projectErr == nil {
+			chatID = id
+			return nil
 		}
+		id, err := pingCampfireID(cmd.Context(), app, projectID, projectErr)
+		if pingsTurnedOff(err) {
+			offErr = err
+			return projectErr
+		}
+		chatID = id
 		return err
 	})
+	if offErr != nil && isNotFound(err) {
+		return "", offErr
+	}
 	return chatID, err
 }
 
