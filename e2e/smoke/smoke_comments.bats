@@ -67,8 +67,14 @@ setup_file() {
   local comment_id
   comment_id=$(<"$id_file")
 
+  run_smoke basecamp comments show "$comment_id" -p "$QA_PROJECT" --json
+  assert_success
+  assert_json_not_null '.data.content_version'
+  local version
+  version=$(echo "$output" | jq -r '.data.content_version')
+
   run_smoke basecamp comments update "$comment_id" \
-    "Updated smoke comment $(date +%s)" -p "$QA_PROJECT" --json
+    "Updated smoke comment $(date +%s)" --content-version "$version" -p "$QA_PROJECT" --json
   assert_success
   assert_json_value '.ok' 'true'
 }

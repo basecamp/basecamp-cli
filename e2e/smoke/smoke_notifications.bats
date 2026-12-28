@@ -13,6 +13,13 @@ setup_file() {
   assert_json_value '.ok' 'true'
 }
 
+@test "notifications list --unread returns every unread" {
+  run_smoke basecamp notifications list --unread --json
+  assert_success
+  assert_json_value '.ok' 'true'
+  assert_json_value '.data | type' 'array'
+}
+
 @test "notifications read rejects unknown ID" {
   run_smoke basecamp notifications read 999999 --json
   assert_failure
