@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -34,7 +35,7 @@ Use 'basecamp schedule entries' to list schedule entries.
 Use 'basecamp schedule create' to create new entries.
 
 For a cross-project view of your upcoming schedule, use 'basecamp reports schedule'.`,
-		Annotations: map[string]string{"agent_notes": "A project usually has one schedule but can have several: with one, commands find it; with several, they refuse and list the schedule IDs, so pass --schedule <id> (move and copy take --to-schedule <id>)\nRecurring events: use --date on show to get a specific occurrence\nschedule settings --include-due makes todo/card due dates appear on the schedule\nNatural dates work for --starts-at: tomorrow, next monday"},
+		Annotations: map[string]string{"agent_notes": "A project usually has one schedule but can have several: with one, commands find it; with several, they refuse and list the schedule IDs, so pass --schedule <id> (move and copy take --to-schedule <id>)\nRecurring events: use --date on show to get a specific occurrence; update refuses a recurring event, so edit it in Basecamp; create one with --repeat \"every week\", --repeat-until <date>\nschedule settings --include-due makes todo/card due dates appear on the schedule\nNatural dates work for --starts-at: tomorrow, next monday"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -262,7 +263,7 @@ func newScheduleEntryShowCmd() *cobra.Command {
 
 You can pass either an entry ID or a Basecamp URL:
   basecamp schedule show 789
-  basecamp schedule show https://3.basecamp.com/123/buckets/456/schedule_entries/789`,
+  basecamp schedule show https://3.basecamp.com/0000123/buckets/456/schedule_entries/789`,
 		Args: cobra.ExactArgs(1),
 	}
 
@@ -285,8 +286,9 @@ You can pass either an entry ID or a Basecamp URL:
 func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurrenceDate string, cf *commentFlags) error {
 	// Extract ID and occurrence date from URL if provided. The entry is read
 	// by its account-wide ID, so no project is needed.
-	if parsed := urlarg.Parse(entryID); parsed != nil {
-		if parsed.RecordingID == "" {
+	if urlarg.IsURL(entryID) {
+		parsed := urlarg.Parse(entryID)
+		if parsed == nil || parsed.RecordingID == "" {
 			return output.ErrUsageHint(
 				"This URL does not point to a schedule entry",
 				"Paste a schedule entry URL or pass an entry ID",
@@ -298,7 +300,10 @@ func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurren
 		}
 	}
 
-	entryIDInt, _ := strconv.ParseInt(entryID, 10, 64)
+	entryIDInt, err := strconv.ParseInt(entryID, 10, 64)
+	if err != nil || entryIDInt <= 0 {
+		return output.ErrUsage("Invalid schedule entry ID")
+	}
 
 	// Use SDK method for specific occurrences of recurring entries
 	if occurrenceDate != "" {
@@ -316,7 +321,7 @@ func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurren
 		}
 
 		// The occurrence is a recording of its own, with its own comments.
-		// The API cannot update it, so there is no update breadcrumb.
+		// schedule update refuses it, so there is no update breadcrumb.
 		occurrenceID := strconv.FormatInt(entry.ID, 10)
 		enrichment := fetchCommentsForRecording(cmd.Context(), app, occurrenceID, cf)
 		data, commentOpts := enrichment.apply(entry, "")
@@ -367,15 +372,25 @@ func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurren
 	data, commentOpts := enrichment.apply(entry, "")
 	summary := fmt.Sprintf("%s: %s -> %s", title, entry.StartsAt.Format("2006-01-02 15:04"), entry.EndsAt.Format("2006-01-02 15:04"))
 
+	next := output.Breadcrumb{
+		Action:      "update",
+		Cmd:         fmt.Sprintf("basecamp schedule update %s --summary \"...\" --project %s", entryID, recordProject(entry.Bucket)),
+		Description: "Update entry",
+	}
+	if isRecurring(entry) {
+		// schedule update refuses a recurring event; its occurrences can be read.
+		next = output.Breadcrumb{
+			Action:      "occurrence",
+			Cmd:         fmt.Sprintf("basecamp schedule show %s --date <YYYYMMDD>", entryID),
+			Description: "View one occurrence",
+		}
+	}
+
 	opts := make([]output.ResponseOption, 0, 2+len(commentOpts))
 	opts = append(opts,
 		output.WithSummary(summary),
 		output.WithBreadcrumbs(
-			output.Breadcrumb{
-				Action:      "update",
-				Cmd:         fmt.Sprintf("basecamp schedule update %s --summary \"...\" --project %s", entryID, recordProject(entry.Bucket)),
-				Description: "Update entry",
-			},
+			next,
 			output.Breadcrumb{
 				Action:      "entries",
 				Cmd:         scheduleEntriesCmd(cmd.Context(), app, entry),
@@ -403,7 +418,7 @@ func scheduleEntriesCmd(ctx context.Context, app *appctx.App, entry *basecamp.Sc
 			return list
 		}
 		var err error
-		if schedule, err = seriesSchedule(ctx, app, entry.Bucket, entry.Parent.ID, entry.Status); err != nil || schedule == nil {
+		if schedule, err = seriesSchedule(ctx, app, entry.Bucket, entry.Parent.ID, string(entry.Status)); err != nil || schedule == nil {
 			return list
 		}
 	}
@@ -416,18 +431,28 @@ func newScheduleCreateCmd(project, scheduleID *string) *cobra.Command {
 	var endsAt string
 	var description string
 	var allDay bool
+	var highlight bool
+	var joinURL string
 	var notify bool
 	var participants string
 	var subscribe string
 	var noSubscribe bool
 	var attachFiles []string
 	var visibleToClients bool
+	var draft bool
+	var repeat scheduleRepeatFlags
 
 	cmd := &cobra.Command{
 		Use:   "create <summary>",
 		Short: "Create a schedule entry",
-		Long:  "Create a new entry in the project schedule.",
-		Args:  cobra.MaximumNArgs(1),
+		Long: `Create a published entry in the project schedule. Use --draft to save an unpublished draft, then open its link in Basecamp to edit and publish it.
+
+Use --repeat to make the event repeat, and --repeat-until to end it:
+  basecamp schedule create "Weekly sync" --starts-at 2027-06-04T09:00:00-05:00 --ends-at 2027-06-04T09:30:00-05:00 --repeat "every week" --in my-project
+  basecamp schedule create "Payday" --starts-at 2027-06-15 --ends-at 2027-06-15 --all-day --repeat "every month" --repeat-until 2027-12-31 --in my-project
+
+--starts-at and --ends-at are the first occurrence, and the pattern has to match its day. A timed event keeps its local time across clock changes in your Basecamp time zone, or in --time-zone. Once created, a repeating event is changed in Basecamp, not with schedule update.`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			entrySummary := summary
 			if len(args) > 0 {
@@ -452,6 +477,10 @@ func newScheduleCreateCmd(project, scheduleID *string) *cobra.Command {
 				return err
 			}
 
+			if err := repeat.validate(cmd, startsAt, endsAt, allDay); err != nil {
+				return err
+			}
+
 			if err := rejectSubscribeConflict(cmd.Flags().Changed("subscribe"), noSubscribe, subscribe); err != nil {
 				return err
 			}
@@ -473,11 +502,12 @@ func newScheduleCreateCmd(project, scheduleID *string) *cobra.Command {
 			}
 
 			app := appctx.FromContext(cmd.Context())
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
 
-			return runScheduleCreate(cmd, app, *project, *scheduleID, entrySummary, startsAt, endsAt, description, allDay, notify, visibleToClients, participants, subscribe, noSubscribe, attachFiles)
+			return runScheduleCreate(cmd, app, scope, *project, *scheduleID, entrySummary, startsAt, endsAt, description, allDay, notify, visibleToClients, draft, highlight, joinURL, participants, subscribe, noSubscribe, attachFiles, repeat)
 		},
 	}
 
@@ -490,6 +520,8 @@ func newScheduleCreateCmd(project, scheduleID *string) *cobra.Command {
 	cmd.Flags().StringVar(&description, "description", "", "Detailed description; use - to read from stdin")
 	cmd.Flags().StringVar(&description, "desc", "", "Description (alias)")
 	cmd.Flags().BoolVar(&allDay, "all-day", false, "Mark as all-day event")
+	cmd.Flags().BoolVar(&highlight, "highlight", false, "Highlight the entry on the schedule (false removes the highlight)")
+	cmd.Flags().StringVar(&joinURL, "join-url", "", "Join link for the event (empty clears it; returned as join_url)")
 	cmd.Flags().BoolVar(&notify, "notify", false, "Notify participants")
 	cmd.Flags().StringVar(&participants, "participants", "", "Comma-separated person IDs")
 	cmd.Flags().StringVar(&participants, "people", "", "Person IDs (alias)")
@@ -499,12 +531,24 @@ func newScheduleCreateCmd(project, scheduleID *string) *cobra.Command {
 	cmd.Flags().BoolVar(&noSubscribe, "no-subscribe", false, "Don't subscribe anyone else (silent, no notifications)")
 	cmd.Flags().StringArrayVar(&attachFiles, "attach", nil, "Attach file (repeatable)")
 	cmd.Flags().BoolVar(&visibleToClients, "visible-to-clients", false, "Make the schedule entry visible to clients on the project (omit for the server default; client-authenticated callers always post client-visible)")
+	cmd.Flags().BoolVar(&draft, "draft", false, "Save an unpublished draft (open its link in Basecamp to edit and publish)")
+
+	repeat.register(cmd)
 
 	addRichTextFormatFlag(cmd)
 	return cmd
 }
 
-func runScheduleCreate(cmd *cobra.Command, app *appctx.App, project, scheduleID, summary, startsAt, endsAt, description string, allDay, notify, visibleToClients bool, participants, subscribe string, noSubscribe bool, attachFiles []string) error {
+func runScheduleCreate(cmd *cobra.Command, app *appctx.App, scope followUpScope, project, scheduleID, summary, startsAt, endsAt, description string, allDay, notify, visibleToClients, draft, highlight bool, joinURL, participants, subscribe string, noSubscribe bool, attachFiles []string, repeat scheduleRepeatFlags) error {
+	req := &basecamp.CreateScheduleEntryRequest{
+		StartsAt: startsAt,
+		EndsAt:   endsAt,
+		AllDay:   &allDay,
+	}
+	if err := repeat.apply(cmd, app, req); err != nil {
+		return err
+	}
+
 	// Resolve subscription flags early (fail fast on bad input)
 	subs, err := applySubscribeFlags(cmd.Context(), app.Names, subscribe, cmd.Flags().Changed("subscribe"), noSubscribe)
 	if err != nil {
@@ -567,14 +611,21 @@ func runScheduleCreate(cmd *cobra.Command, app *appctx.App, project, scheduleID,
 	}
 
 	// Build request
-	req := &basecamp.CreateScheduleEntryRequest{
-		Summary:       summary,
-		StartsAt:      startsAt,
-		EndsAt:        endsAt,
-		Description:   description,
-		AllDay:        &allDay,
-		Notify:        notify,
-		Subscriptions: subs,
+	status := "active"
+	if draft {
+		status = "drafted"
+	}
+	req.Status = &status
+	req.Summary = summary
+	req.Description = description
+	req.Notify = notify
+	req.Subscriptions = subs
+
+	if cmd.Flags().Changed("highlight") {
+		req.Highlighted = &highlight
+	}
+	if cmd.Flags().Changed("join-url") {
+		req.URL = &joinURL
 	}
 
 	// Set client visibility only when the flag was provided. Omitting it uses the
@@ -603,25 +654,49 @@ func runScheduleCreate(cmd *cobra.Command, app *appctx.App, project, scheduleID,
 		return convertSDKError(err)
 	}
 
-	resultSummary := fmt.Sprintf("Created schedule entry #%d: %s", entry.ID, summary)
+	kind := "schedule entry"
+	if entry.RecurrenceSchedule != nil {
+		kind = "repeating schedule entry"
+	}
+	resultSummary := fmt.Sprintf("Created %s #%d: %s", kind, entry.ID, summary)
+	scopeArgs := scope.args(app.Config.AccountID)
+	crumbs := []output.Breadcrumb{{
+		Action:      "show",
+		Cmd:         fmt.Sprintf("basecamp schedule show %d --project %s%s", entry.ID, resolvedProjectID, scopeArgs),
+		Description: "View entry",
+	}}
+	if draft {
+		resultSummary = fmt.Sprintf("Created draft %s #%d: %s", kind, entry.ID, summary)
+	} else {
+		crumbs = append(crumbs, output.Breadcrumb{
+			Action:      "entries",
+			Cmd:         fmt.Sprintf("basecamp schedule entries --project %s --schedule %d%s", resolvedProjectID, scheduleIDInt, scopeArgs),
+			Description: "View all entries",
+		})
+	}
 
 	respOpts := []output.ResponseOption{
 		output.WithSummary(resultSummary),
-		output.WithBreadcrumbs(
-			output.Breadcrumb{
-				Action:      "show",
-				Cmd:         fmt.Sprintf("basecamp schedule show %d --project %s", entry.ID, resolvedProjectID),
-				Description: "View entry",
-			},
-			output.Breadcrumb{
-				Action:      "entries",
-				Cmd:         fmt.Sprintf("basecamp schedule entries --project %s", resolvedProjectID),
-				Description: "View all entries",
-			},
-		),
+		output.WithBreadcrumbs(crumbs...),
 	}
-	if mentionNotice != "" {
-		respOpts = append(respOpts, output.WithDiagnostic(mentionNotice))
+	diagnostic := mentionNotice
+	// Basecamp answers a pattern with fewer than two dates before its end by
+	// creating the event without it. checkRepeatUntil catches that first, but
+	// Basecamp has the last word, so say so rather than report success alone.
+	if req.RecurrenceSchedule != nil && entry.RecurrenceSchedule == nil {
+		diagnostic = strings.TrimSpace("Created, but it doesn't repeat: Basecamp dropped the repeat. Don't create it again; edit the event in Basecamp to make it repeat. " + diagnostic)
+	}
+	notice := diagnostic
+	if draft {
+		notice = strings.TrimSpace(fmt.Sprintf("Unpublished. Open %s in Basecamp to edit and publish this draft. %s", entry.AppURL, diagnostic))
+	}
+	if diagnostic != "" {
+		if app.Output.EffectiveFormat() == output.FormatQuiet {
+			notice = diagnostic
+		}
+		respOpts = append(respOpts, output.WithDiagnostic(notice))
+	} else if notice != "" {
+		respOpts = append(respOpts, output.WithNotice(notice))
 	}
 	return app.OK(entry, respOpts...)
 }
@@ -632,6 +707,8 @@ func newScheduleUpdateCmd(project *string) *cobra.Command {
 	var endsAt string
 	var description string
 	var allDay bool
+	var highlight bool
+	var joinURL string
 	var notify bool
 	var participants string
 	var attachFiles []string
@@ -643,7 +720,9 @@ func newScheduleUpdateCmd(project *string) *cobra.Command {
 
 You can pass either an entry ID or a Basecamp URL:
   basecamp schedule update 789 --summary "new title" --in my-project
-  basecamp schedule update https://3.basecamp.com/123/buckets/456/schedule_entries/789 --summary "new title"`,
+  basecamp schedule update https://3.basecamp.com/0000123/buckets/456/schedule_entries/789 --summary "new title"
+
+This command can't update a recurring event: edit it in Basecamp.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -688,9 +767,11 @@ You can pass either an entry ID or a Basecamp URL:
 				return err
 			}
 
+			scope := newFollowUpScope(app)
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
+			scopeArgs := scope.args(app.Config.AccountID)
 
 			// Resolve project - use URL > flag > config, with interactive fallback
 			projectID := *project
@@ -719,6 +800,15 @@ You can pass either an entry ID or a Basecamp URL:
 			req := &basecamp.UpdateScheduleEntryRequest{}
 			hasChanges := false
 
+			if cmd.Flags().Changed("highlight") {
+				req.Highlighted = &highlight
+				hasChanges = true
+			}
+			if cmd.Flags().Changed("join-url") {
+				req.URL = &joinURL
+				hasChanges = true
+			}
+
 			if summary != "" {
 				req.Summary = basecamp.Ptr(summary)
 				hasChanges = true
@@ -732,8 +822,22 @@ You can pass either an entry ID or a Basecamp URL:
 				hasChanges = true
 			}
 			var mentionNotice string
+			html := ""
 			if description != "" {
-				html := richTextToHTML(cmd, description)
+				html = richTextToHTML(cmd, description)
+			}
+			// Attachments and a description's local images upload before the
+			// update is sent, so an entry that can't be updated is refused first.
+			if len(attachFiles) > 0 || hasImgTag(html) {
+				read, readErr := app.Account().Schedules().GetEntry(cmd.Context(), entryIDInt)
+				if readErr != nil {
+					return convertSDKError(readErr)
+				}
+				if refusal := scheduleUpdateRefusal(entryIDInt, read, scopeArgs); refusal != nil {
+					return refusal
+				}
+			}
+			if description != "" {
 				html, err = resolveLocalImages(cmd, app, html)
 				if err != nil {
 					return err
@@ -761,8 +865,11 @@ You can pass either an entry ID or a Basecamp URL:
 				req.AllDay = &allDay
 				hasChanges = true
 			}
-			if cmd.Flags().Changed("notify") {
-				req.Notify = basecamp.Ptr(notify)
+			// Notify is a directive, not a field, and the SDK sends it only
+			// when true: --notify=false alone would be an empty update, which
+			// Basecamp refuses with a 400.
+			if cmd.Flags().Changed("notify") && notify {
+				req.Notify = basecamp.Ptr(true)
 				hasChanges = true
 			}
 			if participants != "" {
@@ -780,7 +887,8 @@ You can pass either an entry ID or a Basecamp URL:
 			}
 
 			// Handle attachments when no description text provided —
-			// fetch the current description so we append rather than replace
+			// fetch the current description so we append rather than replace,
+			// once the uploads are done so an edit made meanwhile is kept
 			if description == "" && len(attachFiles) > 0 {
 				refs, attachErr := uploadAttachments(cmd, app, attachFiles)
 				if attachErr != nil {
@@ -800,7 +908,7 @@ You can pass either an entry ID or a Basecamp URL:
 
 			entry, err := app.Account().Schedules().UpdateEntry(cmd.Context(), entryIDInt, req)
 			if err != nil {
-				return convertSDKError(err)
+				return scheduleUpdateError(cmd.Context(), app, entryIDInt, scopeArgs, err)
 			}
 
 			resultSummary := fmt.Sprintf("Updated schedule entry #%s", entryID)
@@ -831,6 +939,8 @@ You can pass either an entry ID or a Basecamp URL:
 	cmd.Flags().StringVar(&description, "description", "", "Detailed description; use - to read from stdin")
 	cmd.Flags().StringVar(&description, "desc", "", "Description (alias)")
 	cmd.Flags().BoolVar(&allDay, "all-day", false, "Mark as all-day event")
+	cmd.Flags().BoolVar(&highlight, "highlight", false, "Highlight the entry on the schedule (false removes the highlight)")
+	cmd.Flags().StringVar(&joinURL, "join-url", "", "Join link for the event (empty clears it; returned as join_url)")
 	cmd.Flags().BoolVar(&notify, "notify", false, "Notify participants")
 	cmd.Flags().StringVar(&participants, "participants", "", "Comma-separated person IDs")
 	cmd.Flags().StringVar(&participants, "people", "", "Person IDs (alias)")
@@ -906,7 +1016,7 @@ func newScheduleSettingsCmd(project, scheduleID *string) *cobra.Command {
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
 						Action:      "show",
-						Cmd:         fmt.Sprintf("basecamp schedule --project %s", resolvedProjectID),
+						Cmd:         fmt.Sprintf("basecamp schedule info --project %s", resolvedProjectID),
 						Description: "View schedule",
 					},
 				),
@@ -947,7 +1057,7 @@ var scheduleMoveHelp = filingHelp{
 web's Move… does. A recurring event moves as a whole, every occurrence with it.
 
   basecamp schedule move 789 --to-project "Marketing"
-  basecamp schedule move https://3.basecamp.com/123/buckets/456/schedule_entries/789 --to-project "Marketing"
+  basecamp schedule move https://3.basecamp.com/0000123/buckets/456/schedule_entries/789 --to-project "Marketing"
   basecamp schedule move 789 --to-schedule 1069479999
 
 --to-project alone needs a project with one schedule; add --to-schedule when it
@@ -1013,6 +1123,51 @@ func scheduleEntryFamily() filingFamily {
 	}
 }
 
+// isRecurring reports whether an event's read is of a recurring event, which
+// Basecamp answers with one of its occurrences.
+func isRecurring(entry *basecamp.ScheduleEntry) bool {
+	return entry.RecurrenceSchedule != nil || entry.Type == occurrenceType
+}
+
+// scheduleUpdateRefusal says why the event asked for can't be updated, from
+// what its read answered: an occurrence when it recurs, or the event at its
+// new ID when it moved. It is nil when the read is the event's own. scopeArgs
+// is the followUpScope flags for the command a hint names.
+func scheduleUpdateRefusal(entryID int64, read *basecamp.ScheduleEntry, scopeArgs string) error {
+	switch {
+	case isRecurring(read):
+		appURL := read.AppURL
+		if read.Type == occurrenceType && read.Parent != nil && read.Parent.AppURL != "" {
+			appURL = read.Parent.AppURL // the event's own page rather than one occurrence's
+		}
+		hint := "Edit it in Basecamp"
+		if appURL != "" {
+			hint += ": " + appURL
+		}
+		return output.ErrUsageHint(
+			fmt.Sprintf("Schedule entry #%d is a recurring event, which this command can't update", entryID), hint)
+	case read.ID != entryID:
+		return output.ErrUsageHint(
+			fmt.Sprintf("Schedule entry #%d has moved and is now #%d", entryID, read.ID),
+			fmt.Sprintf("Update it by its new ID: basecamp schedule update %d --project %s%s", read.ID, recordProject(read.Bucket), scopeArgs))
+	}
+	return nil
+}
+
+// scheduleUpdateError explains an UpdateEntry failure. The SDK refuses, with a
+// usage error and before it writes anything, an event whose read is not its
+// own; a second read says which of the two it is.
+func scheduleUpdateError(ctx context.Context, app *appctx.App, entryID int64, scopeArgs string, err error) error {
+	if sdkErr, ok := errors.AsType[*basecamp.Error](err); ok && sdkErr.Code == basecamp.CodeUsage {
+		if read, readErr := app.Account().Schedules().GetEntry(ctx, entryID); readErr == nil {
+			if refusal := scheduleUpdateRefusal(entryID, read, scopeArgs); refusal != nil {
+				return refusal
+			}
+		}
+	}
+	return convertSDKError(err)
+}
+
 // occurrenceType is what Basecamp answers a recurring event's read with: it
 // redirects to an occurrence, whose parent is the event.
 const occurrenceType = "Schedule::Entry::Occurrence"
@@ -1026,14 +1181,14 @@ func getScheduleEntryForFiling(ctx context.Context, app *appctx.App, id int64) (
 	if err != nil {
 		return nil, filingSource{}, err
 	}
-	src := filingSource{id: e.ID, typ: e.Type, status: e.Status, title: e.Summary, bucket: e.Bucket, parent: e.Parent}
+	src := filingSource{id: e.ID, typ: e.Type, status: string(e.Status), title: e.Summary, bucket: e.Bucket, parent: e.Parent}
 	if e.Type != occurrenceType || e.Parent == nil {
 		return e, src, nil
 	}
 
 	src.id, src.typ, src.parent = e.Parent.ID, "Schedule::Entry", nil
 	if e.Bucket != nil {
-		if src.parent, err = seriesSchedule(ctx, app, e.Bucket, src.id, e.Status); err != nil {
+		if src.parent, err = seriesSchedule(ctx, app, e.Bucket, src.id, string(e.Status)); err != nil {
 			return nil, filingSource{}, err
 		}
 	}

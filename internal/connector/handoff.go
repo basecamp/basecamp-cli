@@ -21,7 +21,9 @@ import (
 // stdout as an event line, and is done with it. Whoever reads the lines,
 // usually the person's own Claude session through the basecamp-connect skill,
 // does the work and replies. The connector starts no worker, and the boost is
-// the one thing it posts.
+// the one thing it posts. With a session queue (HandoffOptions.Session) the
+// request is kept for the session to take instead of written, and stdout
+// says only that it is queued (session_queue.go).
 
 // HandoffLine is one trusted request, as the reader gets it. It is the
 // instruction a worker used to pull, written out: the agent's own mention
@@ -85,6 +87,10 @@ type HandoffLine struct {
 
 	Content          string    `json:"content"`
 	ContentUpdatedAt time.Time `json:"content_updated_at"`
+	// AskedAt is when the request was made. One made while the connector was
+	// down is handed off late (HandoffOptions.CatchUp), and its reader checks
+	// that nobody dealt with it in the meantime.
+	AskedAt time.Time `json:"asked_at"`
 }
 
 // HandoffAsk is an ask's title and content. Title is empty for a comment or a
@@ -118,14 +124,16 @@ const (
 	// ReasonUnreadable: the request's record had no content to hand off, so
 	// nothing was written.
 	ReasonUnreadable = "unreadable"
-	// ReasonBeforeThisRun: the request was made before this run started.
-	// Nobody was there to take it, and it is not run late.
+	// ReasonBeforeThisRun: the request was made longer before this run
+	// started than the run catches up on (HandoffOptions.CatchUp), or an
+	// earlier run admitted it and whoever it rests on stands differently in
+	// connect.json now. It is not run late.
 	ReasonBeforeThisRun = "before_this_run"
 )
 
-// HandoffGrace is how long before the run started a request may have been
-// made and still be handed off: a mention written a moment before the
-// session started is still meant for it.
+// HandoffGrace is how long before the run started a request may always have
+// been made and still be handed off, whatever CatchUp says: a mention written
+// a moment before the session started is still meant for it.
 const HandoffGrace = time.Minute
 
 // HandoffOptions configure RunHandoff.
@@ -145,6 +153,15 @@ type HandoffOptions struct {
 	Logger  *slog.Logger
 	// Started is when the run started. Zero means now.
 	Started time.Time
+	// CatchUp is how long before Started a request may have been made and
+	// still be handed off, so what was asked while the connector was down is
+	// answered. Less than HandoffGrace means HandoffGrace.
+	CatchUp time.Duration
+	// Policy is the run's admission policy, for a request an earlier run
+	// admitted and did not hand off: it is caught up on only while the people
+	// its verdict rested on stand where they did (Policy.Fingerprint).
+	// Served's projects replace the policy's own.
+	Policy admission.Policy
 	// Interval is how often admitted records are looked for. Zero means
 	// DefaultHandoffInterval.
 	Interval time.Duration
@@ -153,6 +170,21 @@ type HandoffOptions struct {
 	// turns the acknowledgement off.
 	AckContent string
 	Booster    Booster
+	// Deliver takes each request after its line is written and before its
+	// record is closed, for a run that does the work itself (the runner)
+	// rather than leaving the line to whoever reads stdout. It returns once
+	// it has kept the request, so a record is closed only for a request that
+	// survives a crash. One written and not yet kept when the connector
+	// crashed is handed off again by the next start, where Deliver keeps it
+	// once. That start has to come within CatchUp of the request, as for any
+	// record: an older one is not run late. Nil delivers nowhere.
+	Deliver func(ctx context.Context, line HandoffLine) error
+	// Session keeps each request for a session to read instead of writing
+	// its line (--session-queue): the record becomes session_pending, a
+	// "queued" line without its content goes to Lines, and the session reads
+	// the request line itself from the queue. Nil writes the request line,
+	// as before. It and Deliver are never both set.
+	Session *SessionQueue
 }
 
 // Booster boosts a recording as the agent and returns the boost's id.
@@ -185,6 +217,8 @@ func RunHandoff(ctx context.Context, opts HandoffOptions) error {
 		return errors.New("connector: the handoff needs somewhere to write")
 	case opts.AgentID <= 0:
 		return errors.New("connector: the handoff needs the agent's Person id")
+	case opts.Session != nil && opts.Deliver != nil:
+		return errors.New("connector: the handoff keeps requests for a session or delivers them to a runner, not both")
 	}
 	if opts.Started.IsZero() {
 		opts.Started = time.Now()
@@ -232,38 +266,72 @@ func handOffReady(ctx context.Context, opts HandoffOptions) error {
 		if len(records) == 0 {
 			return nil
 		}
+		policy := opts.Policy
+		policy.Projects = served
 		for _, record := range records {
-			if err := handOff(ctx, opts, record); err != nil {
+			if err := handOff(ctx, opts, policy, record); err != nil {
 				return err
 			}
 		}
 	}
 }
 
-// handOff writes one record and closes it. A record made before the run
-// started is closed without being written.
-func handOff(ctx context.Context, opts HandoffOptions, record Record) error {
-	if record.CreatedAt.Before(opts.Started.Add(-HandoffGrace)) {
-		opts.log().Info("connector: a request from before this run started is not handed off", "event_id", record.ID, "created_at", record.CreatedAt)
-		return opts.Ledger.SetState(ctx, record.ID, StateDiscarded, ReasonBeforeThisRun)
+// tooLate is why record, made before this run started, is not handed off now;
+// empty when it is.
+//
+// A request this run admitted was judged under the trust that holds now, so
+// only its age counts. One an earlier run admitted was judged under what held
+// then, and somebody may have been taken off the allowlist while the connector
+// was down: past HandoffGrace it goes out only if its people still stand where
+// they did. A record admitted before verdicts kept that is closed, as any was.
+func (o HandoffOptions) tooLate(policy admission.Policy, record Record) string {
+	switch {
+	case !record.CreatedAt.Before(o.Started.Add(-HandoffGrace)):
+		return ""
+	case record.CreatedAt.Before(o.Started.Add(-o.CatchUp)):
+		return "it was made before what this run catches up on"
 	}
-	goes, err := opts.Ledger.isGo(ctx, record.ID)
+	d := record.Decision
+	if d.DecidedAt != nil && !d.DecidedAt.Before(o.Started) {
+		return ""
+	}
+	if d.PolicyFingerprint != policy.Fingerprint(record.BucketID, admission.Trigger(d.Trigger), d.PolicyPeople...) {
+		return "an earlier run admitted it, and who may give the agent work has changed since"
+	}
+	return ""
+}
+
+// handOff writes one record and closes it, or keeps it for a session. A
+// record made too long before the run started is closed without being written.
+func handOff(ctx context.Context, opts HandoffOptions, policy admission.Policy, record Record) error {
+	if why := opts.tooLate(policy, record); why != "" {
+		if err := opts.Ledger.SetState(ctx, record.ID, StateDiscarded, ReasonBeforeThisRun); err != nil {
+			return err
+		}
+		opts.log().Info("connector: a request from before this run started is not handed off", "event_id", record.ID, "created_at", record.CreatedAt, "because", why)
+		return nil
+	}
+	line, err := opts.Ledger.requestLine(ctx, record, opts.AgentID)
 	if err != nil {
 		return err
 	}
-	line, err := handoffLine(record, opts.AgentID, goes)
-	if err != nil {
+	if err := line.err; err != nil {
 		// Closed under its own reason, not handed_off: nothing was written.
 		// Returning the error instead would stop the connector on every
 		// start, for one record.
 		opts.log().Warn("connector: a request could not be handed off", "event_id", record.ID, "error", err)
 		return opts.Ledger.SetState(ctx, record.ID, StateDiscarded, ReasonUnreadable)
 	}
-	if line.Ack, err = acknowledge(ctx, opts, record); err != nil {
+	ack, err := acknowledge(ctx, opts, record)
+	if err != nil {
 		return err
 	}
-	// A hold can land while the boost is in flight. A record it moved is not
-	// handed off; its ack stays recorded for a later redispatch to reuse.
+	// A record that moved while it was acknowledged is not handed off. No
+	// hold moves one today: `connect --hold` sets the marker as a run starts,
+	// before any part runs, and `shadow promote` needs the connector stopped.
+	// A hold that could land beside a running handoff would need more than
+	// this re-check, which a hold between it and the close gets past: that
+	// record is left held, and the close from held is refused.
 	current, ok, err := opts.Ledger.Get(ctx, record.ID)
 	if err != nil {
 		return err
@@ -272,11 +340,17 @@ func handOff(ctx context.Context, opts HandoffOptions, record Record) error {
 		opts.log().Info("connector: a request that changed state while it was acknowledged is not handed off", "event_id", record.ID, "state", current.State)
 		return nil
 	}
-	// A reader that predates ack boosts whenever acknowledge says so, which
-	// would put a second boost beside the connector's.
-	line.Acknowledge = line.Acknowledge && line.Ack == nil
-	if err := opts.Lines.WriteLine(line); err != nil {
+	if opts.Session != nil {
+		return opts.Session.keep(ctx, opts.Lines, current)
+	}
+	request := line.acknowledged(ack)
+	if err := opts.Lines.WriteLine(request); err != nil {
 		return fmt.Errorf("connector: hand off event %d: %w", record.ID, err)
+	}
+	if opts.Deliver != nil {
+		if err := opts.Deliver(ctx, request); err != nil {
+			return fmt.Errorf("connector: deliver event %d: %w", record.ID, err)
+		}
 	}
 	return opts.Ledger.SetState(ctx, record.ID, StateDiscarded, ReasonHandedOff)
 }
@@ -295,8 +369,8 @@ func acknowledge(ctx context.Context, opts HandoffOptions, record Record) (*Hand
 	}
 	// A boost already given is the acknowledgement even if boosting has since
 	// been turned off: without it on the line, the reader would boost again.
-	if ack, ok, err := opts.Ledger.ack(ctx, record.ID); err != nil || ok {
-		return &ack, err
+	if ack, err := opts.Ledger.recordedAck(ctx, record); err != nil || ack != nil {
+		return ack, err
 	}
 	if opts.AckContent == "" || opts.Booster == nil {
 		return nil, nil
@@ -316,6 +390,48 @@ func acknowledge(ctx context.Context, opts HandoffOptions, record Record) (*Hand
 	recordCtx, cancelRecord := context.WithTimeout(context.WithoutCancel(ctx), AckTimeout)
 	defer cancelRecord()
 	if err := opts.Ledger.recordAck(recordCtx, record.ID, ack); err != nil {
+		return nil, err
+	}
+	return &ack, nil
+}
+
+// pendingLine is a record's request line before its acknowledgement is
+// known, or why it has none.
+type pendingLine struct {
+	line HandoffLine
+	err  error
+}
+
+// requestLine is the request line of a record, from what the ledger holds
+// of it: its snapshot and whether it is a go. One that cannot be read is no
+// error here but the line's own: the record is closed over it, not the run.
+func (l *Ledger) requestLine(ctx context.Context, record Record, agentID int64) (pendingLine, error) {
+	goes, err := l.isGo(ctx, record.ID)
+	if err != nil {
+		return pendingLine{}, err
+	}
+	line, err := handoffLine(record, agentID, goes)
+	return pendingLine{line: line, err: err}, nil
+}
+
+// acknowledged is the line with the boost that acknowledged it, if any. A
+// reader that predates ack boosts whenever acknowledge says so, which would
+// put a second boost beside the connector's.
+func (p pendingLine) acknowledged(ack *HandoffAck) HandoffLine {
+	line := p.line
+	line.Ack = ack
+	line.Acknowledge = line.Acknowledge && ack == nil
+	return line
+}
+
+// recordedAck is the boost the ledger recorded acknowledging record, nil
+// when none was, or when the record is not one to acknowledge.
+func (l *Ledger) recordedAck(ctx context.Context, record Record) (*HandoffAck, error) {
+	if !record.Decision.Acknowledge {
+		return nil, nil
+	}
+	ack, ok, err := l.ack(ctx, record.ID)
+	if err != nil || !ok {
 		return nil, err
 	}
 	return &ack, nil
@@ -381,6 +497,7 @@ func handoffLine(record Record, agentID int64, goes bool) (HandoffLine, error) {
 		// control sequences from Basecamp's text reach it.
 		Content:          richtext.SanitizeTerminal(StripMentionsOf(snapshot.Content, agentID)),
 		ContentUpdatedAt: snapshot.UpdatedAt,
+		AskedAt:          record.CreatedAt,
 	}, nil
 }
 

@@ -37,6 +37,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -92,6 +93,10 @@ type File struct {
 	// file that keeps the default still opens in a CLI that predates the
 	// key.
 	AckBoost *AckBoost `json:"ack_boost,omitempty"`
+	// CatchUp is how far back a starting connector picks up requests made
+	// while it was down (--catch-up). Absent means the default, written only
+	// when it is not, for the same reason as AckBoost.
+	CatchUp *CatchUp `json:"catch_up,omitempty"`
 
 	// The Legacy fields are the settings of a connector that ran its own
 	// workers: which driver and coding agent, how many at once, for how
@@ -172,6 +177,77 @@ func (a AckBoost) Validate() error {
 	if n := utf8.RuneCountInString(a.Content); n > AckContentMax {
 		return fmt.Errorf("the acknowledgement boost is %d characters, and a boost holds at most %d", n, AckContentMax)
 	}
+	return nil
+}
+
+// CatchUp is a length of time written as people type it ("4h", "30m", "0").
+type CatchUp time.Duration
+
+// DefaultCatchUp is how far back a starting connector catches up unless
+// connect.json says otherwise.
+const DefaultCatchUp = 4 * time.Hour
+
+// MaxCatchUp is the longest a connector can be set to catch up on. A start
+// reads everything the agent can see since then before it hears anything new.
+const MaxCatchUp = 7 * 24 * time.Hour
+
+// CatchingUp is how far back this file's connector catches up, the default
+// when it names nothing.
+func (f File) CatchingUp() CatchUp {
+	if f.CatchUp == nil {
+		return CatchUp(DefaultCatchUp)
+	}
+	return *f.CatchUp
+}
+
+// ParseCatchUp reads a duration such as "4h" or "90m"; "0" turns catching up
+// off.
+func ParseCatchUp(s string) (CatchUp, error) {
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return 0, fmt.Errorf("%q is not a length of time such as 4h or 30m", s)
+	}
+	return CatchUp(d), CatchUp(d).Validate()
+}
+
+// Validate refuses a length of time no connector can catch up on.
+func (c CatchUp) Validate() error {
+	if c < 0 || time.Duration(c) > MaxCatchUp {
+		return fmt.Errorf("%s is not between 0 (off) and %s", c, CatchUp(MaxCatchUp))
+	}
+	return nil
+}
+
+// String is c without the zero units time.Duration writes after it: 4h, not
+// 4h0m0s.
+func (c CatchUp) String() string {
+	if c == 0 {
+		return "0"
+	}
+	s := time.Duration(c).String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
+}
+
+// MarshalJSON implements json.Marshaler.
+func (c CatchUp) MarshalJSON() ([]byte, error) { return json.Marshal(c.String()) }
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (c *CatchUp) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("catch_up must be a length of time in quotes, such as \"4h\": %w", err)
+	}
+	v, err := ParseCatchUp(s)
+	if err != nil {
+		return fmt.Errorf("catch_up: %w", err)
+	}
+	*c = v
 	return nil
 }
 
@@ -284,6 +360,9 @@ func (f File) Validate() error {
 	if err := f.Ack().Validate(); err != nil {
 		return fmt.Errorf("connect.json ack_boost: %w", err)
 	}
+	if err := f.CatchingUp().Validate(); err != nil {
+		return fmt.Errorf("connect.json catch_up: %w", err)
+	}
 	return nil
 }
 
@@ -296,12 +375,12 @@ func Parse(data []byte) (File, error) {
 	// admission's, not setup's own: one walk, so the reader that authorizes
 	// and the reader that refuses cannot disagree about what a key says.
 	if err := admission.CheckCanonicalKeys(data); err != nil {
-		return File{}, fmt.Errorf("parse connect.json: %w", err)
+		return File{}, fmt.Errorf("parse connect.json: %w", suggestKey(data, locate(data, err)))
 	}
 	// admission.Project refuses a malformed entry itself, so both readers
 	// fail closed. This runs first only to name the project in the message:
-	// a map value's own error cannot say which key it came from, and
-	// connect.json is a file an operator edits by hand.
+	// a map value's own error cannot say which key it came from, and a
+	// person may have typed into the file.
 	if err := refuseMalformedProjects(data); err != nil {
 		return File{}, fmt.Errorf("parse connect.json: %w", err)
 	}
@@ -309,10 +388,13 @@ func Parse(data []byte) (File, error) {
 	dec.DisallowUnknownFields()
 	var f File
 	if err := dec.Decode(&f); err != nil {
-		return File{}, fmt.Errorf("parse connect.json: %w", err)
+		return File{}, fmt.Errorf("parse connect.json: %w", suggestKey(data, locate(data, err)))
 	}
+	end := dec.InputOffset()
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return File{}, errors.New("parse connect.json: trailing data after the object")
+		// What follows the object starts at its first byte that is not space.
+		rest := bytes.TrimLeft(data[end:], " \t\r\n")
+		return File{}, fmt.Errorf("parse connect.json: %w", positioned(data, len(data)-len(rest), errors.New("trailing data after the object")))
 	}
 	// Read, and forgotten: see LegacyWorktrees and admission.Project's
 	// LegacyPath. Both keys are in every connect.json written before the
@@ -363,7 +445,10 @@ func refuseMalformedProjects(data []byte) error {
 		}
 		var p admission.Project
 		if err := json.Unmarshal(entry, &p); err != nil {
-			return fmt.Errorf("project %s: %w", id, err)
+			// The entry's own offsets count from the entry: place them in
+			// the file, by the entry's path.
+			path := []string{"projects", id}
+			return fmt.Errorf("project %s: %w", id, suggestKey(data, locateIn(data, path, err), path...))
 		}
 	}
 	return nil
@@ -442,4 +527,25 @@ func save(path string, f File) error {
 func isAccountID(s string) bool {
 	n, err := strconv.ParseUint(s, 10, 64)
 	return err == nil && n > 0 && strconv.FormatUint(n, 10) == s
+}
+
+// MoveAside renames the connect.json at path to connect.json.broken-<time>
+// beside it, and returns the new path: how setup sets a profile up afresh
+// without deleting what was there. The caller holds the profile's setup lock.
+// A name already taken (two resets in one second) is never overwritten.
+func MoveAside(path string, now time.Time) (string, error) {
+	base := path + ".broken-" + now.UTC().Format("20060102T150405Z")
+	aside := base
+	for i := 2; ; i++ {
+		if _, err := os.Lstat(aside); errors.Is(err, os.ErrNotExist) {
+			break
+		} else if err != nil {
+			return "", fmt.Errorf("could not move %s aside: %w", path, err)
+		}
+		aside = fmt.Sprintf("%s-%d", base, i)
+	}
+	if err := os.Rename(path, aside); err != nil {
+		return "", fmt.Errorf("could not move %s aside: %w", path, err)
+	}
+	return aside, nil
 }

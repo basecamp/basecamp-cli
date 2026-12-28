@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -23,9 +24,9 @@ const spotlightPath = "/99999/recordings/456/spotlight.json"
 // comments cannot be spotlighted.
 var spotlightArgs = []string{
 	"456",
-	"https://app.basecamp.com/99999/buckets/123/messages/456",
-	"https://app.basecamp.com/99999/buckets/123/recordings/456",
-	"https://app.basecamp.com/99999/buckets/123/messages/456#__recording_789",
+	"https://app.basecamp.com/0099999/buckets/123/messages/456",
+	"https://app.basecamp.com/0099999/buckets/123/recordings/456",
+	"https://app.basecamp.com/0099999/buckets/123/messages/456#__recording_789",
 }
 
 func TestSpotlightPostsTheRecording(t *testing.T) {
@@ -92,12 +93,12 @@ func TestSpotlightRefusesANonRecordingArgument(t *testing.T) {
 	for name, newCmd := range cmds {
 		for _, arg := range []string{
 			"abc",
-			"https://app.basecamp.com/99999/projects/123",
+			"https://app.basecamp.com/0099999/projects/123",
 			"https://evil.example/99999/buckets/123/messages/456",
-			"https://app.basecamp.com/99999/buckets/123/todolists/456/todos",
-			"https://app.basecamp.com/99999/people/456",
-			"https://app.basecamp.com/99999/buckets/123/schedule_entries/456/occurrences/20261022",
-			"https://app.basecamp.com/88888/buckets/123/messages/456",
+			"https://app.basecamp.com/0099999/buckets/123/todolists/456/todos",
+			"https://app.basecamp.com/0099999/people/456",
+			"https://app.basecamp.com/0099999/buckets/123/schedule_entries/456/occurrences/20261022",
+			"https://app.basecamp.com/0088888/buckets/123/messages/456",
 		} {
 			t.Run(name+" "+arg, func(t *testing.T) {
 				app, transport := setupRecordingTestApp(t)
@@ -113,6 +114,12 @@ func TestSpotlightRefusesANonRecordingArgument(t *testing.T) {
 	}
 }
 
+// urlAccountPath is a stub path in the account the test URLs name,
+// 0099999: an account adopted from a URL is its slug as written.
+func urlAccountPath(path string) string {
+	return strings.Replace(path, "/99999/", "/0099999/", 1)
+}
+
 // With no account configured, the URL's account is the one acted on, and the
 // follow-ups carry it so they run in a fresh process.
 func TestSpotlightAdoptsTheURLAccount(t *testing.T) {
@@ -123,13 +130,13 @@ func TestSpotlightAdoptsTheURLAccount(t *testing.T) {
 	}{
 		"spotlight": {
 			newCmd:   NewSpotlightCmd,
-			route:    stubRoute{method: http.MethodPost, path: spotlightPath, status: http.StatusCreated, body: `{"id":456}`},
-			followUp: "basecamp unspotlight 456 --account 99999",
+			route:    stubRoute{method: http.MethodPost, path: urlAccountPath(spotlightPath), status: http.StatusCreated, body: `{"id":456}`},
+			followUp: "basecamp unspotlight 456 --account 0099999",
 		},
 		"unspotlight": {
 			newCmd:   NewUnspotlightCmd,
-			route:    stubRoute{method: http.MethodDelete, path: spotlightPath, status: http.StatusNoContent},
-			followUp: "basecamp spotlight 456 --account 99999",
+			route:    stubRoute{method: http.MethodDelete, path: urlAccountPath(spotlightPath), status: http.StatusNoContent},
+			followUp: "basecamp spotlight 456 --account 0099999",
 		},
 	}
 	for name, c := range cmds {
@@ -139,12 +146,12 @@ func TestSpotlightAdoptsTheURLAccount(t *testing.T) {
 			buf := captureSpotlightOutput(app)
 
 			require.NoError(t, executeRecordingCommand(c.newCmd(), app,
-				"https://app.basecamp.com/99999/buckets/123/messages/456"))
+				"https://app.basecamp.com/0099999/buckets/123/messages/456"))
 
 			calls := transport.recorded()
 			require.Len(t, calls, 1)
 			assert.Equal(t, c.route.method, calls[0].Method)
-			assert.Equal(t, spotlightPath, calls[0].Path)
+			assert.Equal(t, c.route.path, calls[0].Path)
 
 			var followUps []string
 			for _, b := range decodeSpotlightEnvelope(t, buf).Breadcrumbs {
@@ -160,7 +167,7 @@ func TestSpotlightAdoptsTheURLAccount(t *testing.T) {
 // again, so the follow-up names the active profile however it was chosen. An
 // account that came from the URL or --account is named as well.
 func TestSpotlightFollowUpCarriesTheProfileAndAccount(t *testing.T) {
-	const itemURL = "https://app.basecamp.com/99999/buckets/123/messages/456"
+	const itemURL = "https://app.basecamp.com/0099999/buckets/123/messages/456"
 	cases := map[string]struct {
 		activeProfile string
 		accountSource string
@@ -180,12 +187,12 @@ func TestSpotlightFollowUpCarriesTheProfileAndAccount(t *testing.T) {
 		},
 		"no profile, account from the URL": {
 			arg:      itemURL,
-			followUp: "basecamp unspotlight 456 --account 99999",
+			followUp: "basecamp unspotlight 456 --account 0099999",
 		},
 		"profile, account from the URL": {
 			activeProfile: "staging",
 			arg:           itemURL,
-			followUp:      "basecamp unspotlight 456 --profile staging --account 99999",
+			followUp:      "basecamp unspotlight 456 --profile staging --account 0099999",
 		},
 		"profile, account from --account": {
 			activeProfile: "staging",
@@ -198,6 +205,8 @@ func TestSpotlightFollowUpCarriesTheProfileAndAccount(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			app, _ := setupRecordingTestApp(t, stubRoute{
 				method: http.MethodPost, path: spotlightPath, status: http.StatusCreated, body: `{"id":456}`,
+			}, stubRoute{
+				method: http.MethodPost, path: urlAccountPath(spotlightPath), status: http.StatusCreated, body: `{"id":456}`,
 			})
 			app.Config.ActiveProfile = c.activeProfile
 			app.Config.Sources = map[string]string{}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -61,6 +62,9 @@ type API interface {
 	Forwards() *basecamp.ForwardsService
 	Todolists() *basecamp.TodolistsService
 	Todos() *basecamp.TodosService
+
+	// Embeds for the URLs in rich text (see richtext.go).
+	Embeds() *basecamp.EmbedsService
 }
 
 // The CLI hands its account-scoped client straight to New.
@@ -92,6 +96,12 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 	if composite, ok := compositeHandlers[dom.Name()+"."+op.Action]; ok {
 		return composite(ctx, d.api, full, params)
 	}
+	// Rich text becomes HTML before mentions are folded into it: the mention
+	// markup goes inside the first block, which Markdown doesn't have yet.
+	notes, err := convertRichText(ctx, d.api, full, params)
+	if err != nil {
+		return gateway.ErrorResult("%v", err), nil
+	}
 	// A model operation may still carry a composite parameter, consumed
 	// here rather than sent: mentions on messages.create_comment.
 	if err := expandMentions(ctx, d.api, dom.Name(), op.Action, params); err != nil {
@@ -104,6 +114,15 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 		return d.dispatchFeed(ctx, full, params), nil
 	}
 
+	result, err := d.request(ctx, full, params)
+	if err != nil {
+		return nil, err
+	}
+	return withNotes(result, notes), nil
+}
+
+// request sends a model operation and renders Basecamp's answer.
+func (d dispatcher) request(ctx context.Context, full *catalog.Operation, params map[string]any) (*mcp.CallToolResult, error) {
 	path, body, err := buildRequest(full, params)
 	if err != nil {
 		return gateway.ErrorResult("%v", err), nil
@@ -111,6 +130,12 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 
 	resp, err := d.call(ctx, full.Method, path, body)
 	if err != nil {
+		if apiErr, ok := errors.AsType[*basecamp.Error](err); ok &&
+			full.ID == "ReplaceScheduleEntry" && apiErr.HTTPStatus >= 300 && apiErr.HTTPStatus < 400 {
+			// Basecamp redirects a recurring event's update to one of its
+			// occurrences, and the SDK follows no redirect of a write.
+			return gateway.ErrorResult("%v. Nothing was changed. If the event recurs, that is why: this action can't update a recurring event, so edit it in Basecamp", err), nil
+		}
 		return gateway.ErrorResult("%v", err), nil
 	}
 	if data := bytes.TrimSpace(resp.Data); len(data) == 0 || bytes.Equal(data, []byte("null")) {
@@ -184,6 +209,12 @@ func (d dispatcher) call(ctx context.Context, method, path string, body any) (*b
 // path parameters, stray parameters, and non-scalar path or query values are
 // errors pointing at the describe action.
 func buildRequest(op *catalog.Operation, params map[string]any) (string, any, error) {
+	if op.Action == "ungroup_todolist_group" {
+		if err := refuseUngroupIntoItself(params); err != nil {
+			return "", nil, err
+		}
+	}
+
 	consumed := map[string]bool{}
 
 	path := op.Path
@@ -253,7 +284,13 @@ func buildRequest(op *catalog.Operation, params map[string]any) (string, any, er
 	}
 
 	if len(query) > 0 {
-		path += "?" + query.Encode()
+		// A template may carry a fixed query of its own
+		// (todolists/{id}.json?ungroup=true); the parameters join it.
+		separator := "?"
+		if strings.Contains(path, "?") {
+			separator = "&"
+		}
+		path += separator + query.Encode()
 	}
 	if len(body) == 0 && (op.Body == nil || !op.BodyRequired) {
 		return path, nil, nil
@@ -280,6 +317,42 @@ func bodyAllows(op *catalog.Operation, name string) bool {
 		return !isBool || allowed
 	}
 	return false
+}
+
+// refuseUngroupIntoItself stops a group's to-dos being moved to the group they
+// are already in, which Basecamp would trash with them in it. Basecamp reads an
+// ID leniently (" 456", "456x"), so a parent_id that isn't a plain one is
+// refused too, rather than sent on as some other record's.
+func refuseUngroupIntoItself(params map[string]any) error {
+	parent, ok := params["parent_id"]
+	if !ok {
+		return nil
+	}
+
+	parentID, err := recordID(parent)
+	if err != nil {
+		return fmt.Errorf("parameter \"parent_id\": %w", err)
+	}
+	groupID, err := recordID(params["groupId"])
+	if err != nil {
+		return fmt.Errorf("parameter \"groupId\": %w", err)
+	}
+	if parentID == groupID {
+		return fmt.Errorf("parent_id names the group being ungrouped: name another to-do list or group, or leave it out to use the list that holds the group")
+	}
+	return nil
+}
+
+func recordID(value any) (int64, error) {
+	text, err := scalarString(value)
+	if err != nil {
+		return 0, err
+	}
+	id, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, fmt.Errorf("must be an ID, got %q", text)
+	}
+	return id, nil
 }
 
 // scalarString renders a JSON-decoded path or query value for the wire.

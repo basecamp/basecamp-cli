@@ -86,8 +86,10 @@ func (t *mockScheduleCreateTransport) RoundTrip(req *http.Request) (*http.Respon
 		} else if strings.Contains(req.URL.Path, "/schedule_entries/") {
 			// UpdateEntry is a merge-safe composite since SDK v0.13.0: it GETs
 			// the entry first and refuses one missing required fields, so the
-			// stub must serve a complete entry rather than `{}`.
-			body = `{"id": 999, "summary": "Event", "starts_at": "2026-03-04T09:00:00Z", "ends_at": "2026-03-04T09:30:00Z", "all_day": false, "participants": []}`
+			// stub must serve a complete entry rather than `{}`. Populated
+			// options and distinct API/join URLs catch accidental overwrites
+			// during unrelated edits.
+			body = `{"id": 999, "summary": "Event", "starts_at": "2026-03-04T09:00:00Z", "ends_at": "2026-03-04T09:30:00Z", "all_day": false, "participants": [], "url": "https://3.basecampapi.com/99999/buckets/123/schedule_entries/999.json", "join_url": "https://meet.example.com/existing", "highlighted": true}`
 		} else {
 			body = `{}`
 		}
@@ -156,6 +158,31 @@ func TestScheduleUpdateDescriptionIsHTML(t *testing.T) {
 	desc, ok := body["description"].(string)
 	require.True(t, ok)
 	assert.Contains(t, desc, "<strong>details</strong>")
+}
+
+// --notify=false is not sent (the SDK sends notify only when true), so on its
+// own it is no change, not an empty PUT Basecamp would refuse with a 400.
+func TestScheduleUpdateNotifyFalseAloneIsNoChange(t *testing.T) {
+	transport := &mockScheduleCreateTransport{}
+	app, _ := setupMessagesMockApp(t, transport)
+
+	cmd := NewScheduleCmd()
+	// noChanges shows help outside machine output, so no error here.
+	require.NoError(t, executeMessagesCommand(cmd, app, "update", "999", "--notify=false"))
+	assert.Nil(t, transport.capturedBody, "no update may be sent")
+}
+
+func TestScheduleUpdateNotifyFalseBesideAFieldSendsTheField(t *testing.T) {
+	transport := &mockScheduleCreateTransport{}
+	app, _ := setupMessagesMockApp(t, transport)
+
+	cmd := NewScheduleCmd()
+	err := executeMessagesCommand(cmd, app, "update", "999", "--summary", "Moved", "--notify=false")
+	require.NoError(t, err)
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(transport.capturedBody, &body))
+	assert.Equal(t, map[string]any{"summary": "Moved"}, body)
 }
 
 func TestScheduleCreateHasVisibleToClientsFlag(t *testing.T) {
@@ -281,7 +308,7 @@ func TestScheduleShowOccurrenceURLExtractsDate(t *testing.T) {
 
 	cmd := NewScheduleCmd()
 	err := executeMessagesCommand(cmd, app, "show",
-		"https://3.basecamp.com/99999/buckets/456/schedule_entries/789/occurrences/20251229")
+		"https://3.basecamp.com/0099999/buckets/456/schedule_entries/789/occurrences/20251229")
 	require.NoError(t, err)
 
 	// Verify the occurrence endpoint was called, not the plain entry endpoint
@@ -302,7 +329,7 @@ func TestScheduleShowOccurrenceURLDateFlagTakesPrecedence(t *testing.T) {
 	cmd := NewScheduleCmd()
 	// --date flag should override the date from the URL
 	err := executeMessagesCommand(cmd, app, "show",
-		"https://3.basecamp.com/99999/buckets/456/schedule_entries/789/occurrences/20251229",
+		"https://3.basecamp.com/0099999/buckets/456/schedule_entries/789/occurrences/20251229",
 		"--date", "20260101")
 	require.NoError(t, err)
 
@@ -322,7 +349,7 @@ func TestScheduleShowPlainEntryURLNoOccurrence(t *testing.T) {
 
 	cmd := NewScheduleCmd()
 	err := executeMessagesCommand(cmd, app, "show",
-		"https://3.basecamp.com/99999/buckets/456/schedule_entries/789")
+		"https://3.basecamp.com/0099999/buckets/456/schedule_entries/789")
 	require.NoError(t, err)
 
 	var hitPlainEntry bool

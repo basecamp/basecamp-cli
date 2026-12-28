@@ -61,10 +61,9 @@ type Snapshot struct {
 	// Role is whose request this is: an operator's or a participant's.
 	Role Role `json:"role,omitempty"`
 	// Owner says the operator connect.json names asked, in words they wrote:
-	// they mentioned the agent, wrote to it in their direct Ping, or assigned
-	// it a recording they wrote. A
-	// comment on a followed thread, a completion and a boost are never the
-	// owner's word; an operator's go on a declared ask is a separate
+	// they mentioned the agent, wrote to it in their direct Ping or an opted-in
+	// Campfire, or assigned it a recording they wrote. A comment on a followed
+	// thread, a completion and a boost are never the owner's word; an operator's go on a declared ask is a separate
 	// approval (AskRecordingID) and does not make one. Someone named with --allow is an operator but never the
 	// owner, and neither is the owner bringing in someone else's words: an
 	// allowlisted person's to-do the owner moves in is that person's.
@@ -125,6 +124,16 @@ type Verdict struct {
 	RecordingURL string
 	// Snapshot is set on an admitted verdict only.
 	Snapshot *Snapshot
+	// PolicyPeople are the people the verdict's trust rested on: the
+	// performer, the requester, and the author of the words it trusted, when
+	// someone wrote them. A set, sorted.
+	PolicyPeople []int64
+	// PolicyFingerprint is Policy.Fingerprint of where PolicyPeople stood,
+	// for the event's bucket and the verdict's trigger, in the policy this
+	// decision ran against, served projects as they were read for it. Both
+	// are empty on a verdict with no trigger. A request kept for a session is
+	// let through only while the fingerprint is unchanged.
+	PolicyFingerprint string
 
 	// AskRecordingID is set on an admitted boost the operator gave, on the
 	// agent's own recording: the ask that boost would be the go for, if the
@@ -322,6 +331,23 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 	}
 
 	policy := a.policyNow()
+	// authorID is whoever wrote the words the verdict trusted, when someone
+	// did: one of the people the verdict rests on, as the performer and the
+	// requester are.
+	var authorID int64
+	defer func() {
+		// Only a verdict with a trigger can be kept for a session, and its
+		// people and trigger are settled only once the rules have run.
+		if out.Trigger == "" {
+			return
+		}
+		people := []int64{ev.Performer(), out.RequesterID}
+		if authorID > 0 {
+			people = append(people, authorID)
+		}
+		out.PolicyPeople = sortedIDs(people)
+		out.PolicyFingerprint = policy.Fingerprint(out.BucketID, out.Trigger, out.PolicyPeople...)
+	}()
 	gate := Gate(ev, policy, a.matrix)
 	if gate.Discarded() {
 		if policy.ProjectsUnknown && gate.Reason == ReasonNoRoute {
@@ -330,8 +356,8 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 			// discarded: a discard is the one outcome repairing the file
 			// cannot reverse, and a blocked record can still be run. It
 			// comes round on the blocked schedule until the file is back,
-			// with no window (NextBlockedRetry), and a person may run
-			// `basecamp connect redispatch <id>` sooner.
+			// with no window (NextBlockedRetry), so repairing the file is
+			// all a person needs to do.
 			return v.end(StateBlocked, ReasonConfigUnreadable), nil
 		}
 		// Every other gate discard turns on the trust set, the matrix or the
@@ -369,8 +395,11 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 
 	// Where the line was said decides whose word counts, so it is settled
 	// before anyone's trust is read: a Ping has no members to ask about.
+	// A boost outside a served project passed the gate only to be asked
+	// about here (Rule.HeardInPings): it is heard in a Ping alone.
+	_, served := policy.served(ev.BucketID)
 	var ping *basecamp.Ping
-	if _, served := policy.served(ev.BucketID); !served && ev.EventType == eventChatLineCreated {
+	if !served && (ev.EventType == eventChatLineCreated || boostID > 0) {
 		var reason Reason
 		if ping, reason, err = d.pingOf(ctx, ev.BucketID); err != nil {
 			return Verdict{}, err
@@ -390,6 +419,11 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 			// discards its event in any bucket connect.json does not serve.
 			return v.end(StateDiscarded, ReasonUntrustedPerformer), nil
 		}
+	}
+	if boostID > 0 && !served && ping == nil {
+		// A project connect.json does not serve. Never blocked: a holding
+		// reply to a boost answers nobody.
+		return v.end(StateDiscarded, ReasonNoRoute), nil
 	}
 	if gate.InPing && ping == nil {
 		// Trusted only in a Ping, and the bucket is none the agent is in.
@@ -428,7 +462,7 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 		}
 		// The boost names the boosted recording's type, which the pointer
 		// does not: the summary read routes by it.
-		ref.RecordingType = boost.Recording.Type
+		ref.RecordingType = string(boost.Recording.Type)
 	}
 	err = d.retry(ctx, func() error {
 		var err error
@@ -471,10 +505,15 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 		state  State
 		reason Reason
 	)
-	if ping != nil {
+	switch {
+	case ping != nil && boost != nil:
+		rule, state, reason = a.matchPingBoost(summary, shape)
+	case ping != nil:
 		rule, author, state, reason = a.matchPing(summary, ping, gate.Role)
-	} else if rule, author, state, reason, err = d.match(ctx, ev, policy, gate, summary); err != nil {
-		return Verdict{}, err
+	default:
+		if rule, author, state, reason, err = d.match(ctx, ev, policy, gate, summary); err != nil {
+			return Verdict{}, err
+		}
 	}
 	if state != "" {
 		return v.end(state, reason), nil
@@ -486,6 +525,7 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 	// is, and bringing them in does not lend them more.
 	v.Role = gate.Role
 	if author != "" {
+		authorID = summary.Creator.ID
 		v.Role = least(v.Role, author)
 		if author == RoleParticipant {
 			// The requester is who the role was settled on: a member's
@@ -526,14 +566,15 @@ func (a *Admitter) Decide(ctx context.Context, ev Event) (out Verdict, err error
 		UpdatedAt: summary.UpdatedAt,
 		Role:      v.Role,
 		// Only a request the owner made, in words the owner wrote: a mention,
-		// or an assignment of a recording they wrote. A comment on a thread
-		// the agent follows asks it nothing, a completion is context, and an
-		// assigned recording someone else wrote is that person's words. A
+		// a direct Ping or opted-in Campfire line, or an assignment of a recording
+		// they wrote. A comment on a thread the agent follows asks it nothing,
+		// a completion is context, and an assigned recording someone else wrote
+		// is that person's words. A
 		// boost is never Owner either, even the operator's go on a declared
 		// ask (AskRecordingID): Owner is the owner's word on the connector
 		// itself, and a go approves only what its ask names, never that.
 		Owner: v.Role == RoleOperator && ev.Performer() == policy.Trust.OperatorID &&
-			(rule.Trigger == TriggerMentioned || rule.Trigger == TriggerAssigned || rule.Trigger == TriggerPinged) &&
+			(rule.Trigger == TriggerMentioned || rule.Trigger == TriggerAssigned || rule.Trigger == TriggerPinged || rule.Trigger == TriggerCampfire) &&
 			summary.Creator.ID == policy.Trust.OperatorID,
 	}
 	if summary.Bucket != nil && ping == nil {
@@ -575,6 +616,17 @@ func (a *decision) match(ctx context.Context, ev Event, policy Policy, gate Gate
 				continue
 			}
 			author, state, reason, err := a.authorTrusted(ctx, ev, summary, gate.Agent)
+			if err != nil || state != "" {
+				return Rule{}, "", state, reason, err
+			}
+			return rule, author, "", "", nil
+
+		case TriggerCampfire:
+			project, served := policy.served(ev.BucketID)
+			if !served || summary.CampfireID <= 0 || !slices.Contains(project.ListenCampfires, summary.CampfireID) {
+				continue
+			}
+			author, state, reason, err := a.authorTrusted(ctx, ev, summary, false)
 			if err != nil || state != "" {
 				return Rule{}, "", state, reason, err
 			}
@@ -693,6 +745,18 @@ func (a *Admitter) matchPing(summary *basecamp.RecordingSummary, ping *basecamp.
 		return rulePinged, role, "", ""
 	}
 	return Rule{}, "", StateDiscarded, ReasonNotAddressed
+}
+
+// matchPingBoost decides what a boost in a Ping is to the agent. The booster
+// was an operator at the gate, or a participant connect.json lets into this
+// Ping, and wrote the boost (readBoost): it is a reply when the boosted line
+// is the agent's own, as a boost on the agent's comment is in a project.
+// A boost on anyone else's line in a Ping says nothing to the agent.
+func (a *Admitter) matchPingBoost(summary *basecamp.RecordingSummary, shape shape) (Rule, State, Reason) {
+	if shape == shapeChatLine && summary.Creator.ID == a.policy.AgentID {
+		return ruleBoosted, "", ""
+	}
+	return Rule{}, StateDiscarded, ReasonNotAddressed
 }
 
 // direct reports whether the Ping is the agent and the writer alone. People

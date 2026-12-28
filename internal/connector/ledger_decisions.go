@@ -190,11 +190,11 @@ func (l *Ledger) redispatch(ctx context.Context, eventID int64, by string, serve
 	// reported success and left the record for a dispatcher that will refuse
 	// to launch it is worse than one that refuses here (Copilot on #765).
 	//
-	// served is a reading its caller took under connect.json's own lock and
-	// holds until this commits (`connect redispatch`'s authorizedRedispatch,
-	// in internal/commands), so an unserve lands wholly before that read or
-	// wholly after this write. This checks the set it was given; the caller
-	// is what makes the set current.
+	// This checks the set it was given; the caller is what makes the set
+	// current, by reading it under connect.json's own lock and holding the
+	// lock until this commits, so an unserve lands wholly before that read
+	// or wholly after this write. `connect redispatch` did, and it went with
+	// the worker side (#815); nothing outside tests calls this now.
 	dispatchable := !record.ContentDropped && len(record.Decision.Snapshot) > 0 &&
 		record.Decision.Served && slices.Contains(served, record.BucketID) &&
 		record.Decision.ConversationKey != ""
@@ -208,6 +208,8 @@ func (l *Ledger) redispatch(ctx context.Context, eventID int64, by string, serve
 		return RedispatchResult{}, refuse(fmt.Sprintf("is %s: it is live, and runs without one", record.State))
 	case StateDiscarded:
 		return RedispatchResult{}, refuse(fmt.Sprintf("is discarded (%s)", record.Reason))
+	case StateSessionPending:
+		return RedispatchResult{}, refuse("is kept for a session, which takes it with basecamp connect next; a person discards it")
 
 	case StateCompleted:
 		switch {
@@ -371,9 +373,9 @@ type DiscardResult struct {
 	Canceled int `json:"canceled_messages"`
 }
 
-// Discard closes a held, blocked or unknown record without running it, as
-// discarded(by_operator), and records who decided. Anything else is refused
-// with ErrDecisionRefused.
+// Discard closes a held, blocked or unknown record, or one kept for a
+// session, without running it, as discarded(by_operator), and records who
+// decided. Anything else is refused with ErrDecisionRefused.
 func (l *Ledger) Discard(ctx context.Context, eventID int64, by string) (DiscardResult, error) {
 	if strings.TrimSpace(by) == "" {
 		return DiscardResult{}, errors.New("connector: a discard records who decided")
@@ -417,7 +419,7 @@ func (l *Ledger) discard(ctx context.Context, eventID int64, by string) (Discard
 		if !task.found || task.outcome != OutcomeUnknown {
 			return DiscardResult{}, refuse(fmt.Sprintf("completed with outcome %q; only an unknown outcome is discarded", task.outcome))
 		}
-	case StateHeld, StateBlocked:
+	case StateHeld, StateBlocked, StateSessionPending:
 	default:
 		return DiscardResult{}, refuse(fmt.Sprintf("is %s: only a held, blocked or unknown record is discarded", record.State))
 	}
@@ -431,7 +433,7 @@ func (l *Ledger) discard(ctx context.Context, eventID int64, by string) (Discard
 		return DiscardResult{}, err
 	}
 	moved, err := l.move(ctx, tx, transition{id: eventID, state: StateDiscarded, reason: ReasonByOperator,
-		from: []RecordState{StateHeld, StateBlocked, StateCompleted}, byOperator: true,
+		from: []RecordState{StateHeld, StateBlocked, StateCompleted, StateSessionPending}, byOperator: true,
 		set: []assignment{{column: "redispatch_decision", value: nil}}})
 	if err != nil {
 		return DiscardResult{}, err

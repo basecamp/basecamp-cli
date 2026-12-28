@@ -36,7 +36,7 @@ func TestMessagetypesListHitsBucketScopedPath(t *testing.T) {
 func TestMessagetypesShowHitsBucketScopedPath(t *testing.T) {
 	app, transport := setupRecordingTestApp(t, projectsRoute(), stubRoute{
 		method: http.MethodGet,
-		path:   "/99999/buckets/123/categories/456",
+		path:   "/99999/buckets/123/categories/456.json",
 		status: http.StatusOK,
 		body:   messageTypeJSON,
 	})
@@ -46,7 +46,7 @@ func TestMessagetypesShowHitsBucketScopedPath(t *testing.T) {
 
 	last := transport.last(t)
 	assert.Equal(t, http.MethodGet, last.Method)
-	assert.Equal(t, "/99999/buckets/123/categories/456", last.Path)
+	assert.Equal(t, "/99999/buckets/123/categories/456.json", last.Path)
 }
 
 func TestMessagetypesCreateHitsBucketScopedPath(t *testing.T) {
@@ -69,7 +69,7 @@ func TestMessagetypesCreateHitsBucketScopedPath(t *testing.T) {
 func TestMessagetypesUpdateHitsBucketScopedPath(t *testing.T) {
 	app, transport := setupRecordingTestApp(t, projectsRoute(), stubRoute{
 		method: http.MethodPut,
-		path:   "/99999/buckets/123/categories/456",
+		path:   "/99999/buckets/123/categories/456.json",
 		status: http.StatusOK,
 		body:   messageTypeJSON,
 	})
@@ -80,13 +80,13 @@ func TestMessagetypesUpdateHitsBucketScopedPath(t *testing.T) {
 
 	last := transport.last(t)
 	assert.Equal(t, http.MethodPut, last.Method)
-	assert.Equal(t, "/99999/buckets/123/categories/456", last.Path)
+	assert.Equal(t, "/99999/buckets/123/categories/456.json", last.Path)
 }
 
 func TestMessagetypesDeleteHitsBucketScopedPath(t *testing.T) {
 	app, transport := setupRecordingTestApp(t, projectsRoute(), stubRoute{
 		method: http.MethodDelete,
-		path:   "/99999/buckets/123/categories/456",
+		path:   "/99999/buckets/123/categories/456.json",
 		status: http.StatusNoContent,
 		body:   "",
 	})
@@ -96,7 +96,7 @@ func TestMessagetypesDeleteHitsBucketScopedPath(t *testing.T) {
 
 	last := transport.last(t)
 	assert.Equal(t, http.MethodDelete, last.Method)
-	assert.Equal(t, "/99999/buckets/123/categories/456", last.Path)
+	assert.Equal(t, "/99999/buckets/123/categories/456.json", last.Path)
 }
 
 // Validation must run before project resolution: a usage error should surface

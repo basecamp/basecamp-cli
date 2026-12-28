@@ -101,6 +101,11 @@ type Manager struct {
 	proxyOnce sync.Once
 	proxyEnv  *proxyEnvState
 
+	// allowPrivate is oauthAllowPrivateEnv as privateOptIn read it, once,
+	// under allowPrivateOnce.
+	allowPrivateOnce sync.Once
+	allowPrivate     bool
+
 	// Warnf receives transport-policy warnings (a proxy ignored for OAuth
 	// traffic, a malformed opt-out value). Test seam; nil means stderr.
 	Warnf func(format string, args ...any)
@@ -268,6 +273,23 @@ func (m *Manager) AccessToken(ctx context.Context) (string, error) {
 	return m.storedAccessToken(ctx, "Not authenticated for")
 }
 
+// heldOnlyKey marks a request that may use only the credential this process
+// already holds (WithHeldCredentialOnly).
+type heldOnlyKey struct{}
+
+// errNothingHeld refuses a held-only token when no fresh credential is held.
+var errNothingHeld = errors.New("no credential held for a request that may not read or renew one")
+
+// WithHeldCredentialOnly marks ctx so its token comes only from the credential
+// this process already read or wrote: no credential-store or keyring read and
+// no renewal. With nothing held, or a token due for renewal, the token is
+// refused and the request is never sent. It is for requests that ride along
+// after a command's own, such as the feedback detection, so they cannot stall
+// on a keyring or renew a token for themselves.
+func WithHeldCredentialOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, heldOnlyKey{}, true)
+}
+
 // StoredAccessToken returns a valid access token from the credential store,
 // renewing it if needed. Unlike AccessToken, this ignores the BASECAMP_TOKEN
 // environment variable and always uses stored OAuth credentials.
@@ -300,6 +322,13 @@ func (m *Manager) storedAccessToken(ctx context.Context, missing string) (string
 	defer m.mu.Unlock()
 
 	credKey := m.credentialKey()
+	if heldOnly, _ := ctx.Value(heldOnlyKey{}).(bool); heldOnly {
+		held := m.store.heldCredential(credKey)
+		if held == nil || needsRenewal(held) {
+			return "", errNothingHeld
+		}
+		return m.servableToken(credKey, held)
+	}
 	creds, err := m.store.LoadContext(ctx, credKey)
 	if err != nil {
 		if held := m.heldWhileKeyringStalls(ctx, credKey, err); held != nil {
@@ -533,10 +562,26 @@ const localClockLayout = "Jan 2 3:04 PM MST"
 // how an error happens to be phrased.
 func invalidGrant(err error) (string, bool) {
 	var refusal *basecamp.Error
-	if errors.As(err, &refusal) && refusal.OAuthError == "invalid_grant" {
+	if errors.As(err, &refusal) && refusal.OAuthError == "invalid_grant" &&
+		(refusal.HTTPStatus == http.StatusBadRequest || refusal.HTTPStatus == http.StatusUnauthorized) {
 		return refusal.OAuthErrorDescription, true
 	}
 	return "", false
+}
+
+// refreshFailure is a refresh that failed without a verdict on the login. A
+// server fault is one to retry whatever its body says: the SDK reads an
+// invalid_grant in it as a refusal, which would end a running connector.
+func refreshFailure(err error) error {
+	failure := wrapOAuthError("token refresh failed", err)
+	var e *output.Error
+	if errors.As(failure, &e) && e.HTTPStatus >= http.StatusInternalServerError {
+		if e.Code == output.CodeAuth {
+			e.Hint = "" // the sign-in remedy
+		}
+		e.Code, e.Retryable = output.CodeAPI, true
+	}
+	return failure
 }
 
 // invalidClient reports whether a refresh was refused with invalid_client:
@@ -559,6 +604,11 @@ func (m *Manager) errNewerCredential(oauthType string) *output.Error {
 	e.Hint = "Run: basecamp upgrade (or, to keep this version, log in again with it: " + command + ")"
 	return e
 }
+
+// ErrLoginRefused marks a BC5 refresh refused with invalid_grant: the
+// session expired or was revoked. Launchpad's same error can mean a
+// recoverable OAuth-client mismatch, so it does not carry this cause.
+var ErrLoginRefused = errors.New("the login's refresh token was refused")
 
 // forgetRefusedGrant deletes the stored credential only while it still
 // carries the refresh token the server just refused. Two processes used to
@@ -748,7 +798,7 @@ func (m *Manager) refreshCredential(ctx context.Context, origin string, creds *C
 		}
 		desc, dead := invalidGrant(err)
 		if !dead {
-			return wrapOAuthError("token refresh failed", err)
+			return refreshFailure(err)
 		}
 		// The grant is gone for good, so the credential is forgotten now
 		// rather than re-tried by every later command: Basecamp's abuse
@@ -782,7 +832,11 @@ func (m *Manager) refreshCredential(ctx context.Context, origin string, creds *C
 		if reused && inContainer() {
 			msg += ". " + containerLoginAdvice
 		}
-		return m.errAuth(msg)
+		refused := m.errAuth(msg)
+		if creds.OAuthType == oauthTypeBC5 {
+			refused.Cause = ErrLoginRefused
+		}
+		return refused
 	}
 
 	creds.AccessToken = token.AccessToken
@@ -1515,6 +1569,9 @@ func (m *Manager) discoverOAuth(ctx context.Context, log func(string)) (*discove
 	if res.IsFallback() {
 		if res.FallbackReason == oauth.FallbackResourceDiscoveryFailed {
 			log(fmt.Sprintf("warning: OAuth discovery failed for %s, using Launchpad fallback", origin))
+			if hint := m.privateBaseURLHint(ctx, origin); hint != "" {
+				log("hint: " + hint)
+			}
 		}
 		lpURL, lpErr := m.launchpadURL()
 		if lpErr != nil {

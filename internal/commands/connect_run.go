@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -26,6 +29,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/connector"
 	"github.com/basecamp/basecamp-cli/internal/connector/admission"
 	"github.com/basecamp/basecamp-cli/internal/connector/ndjson"
+	"github.com/basecamp/basecamp-cli/internal/connector/runner"
 	"github.com/basecamp/basecamp-cli/internal/connector/setup"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
@@ -43,6 +47,12 @@ type connectRunFlags struct {
 	// --pings=false is a choice, not the flag's absence.
 	pingsSet   bool
 	noPingsSet bool
+	// runner turns on the runner: the connector does the work itself.
+	runner connectRunnerFlags
+	// sessionQueue keeps each request for a session to take with
+	// `basecamp connect next`, instead of printing it. It is this start's
+	// alone: nothing keeps it for the next.
+	sessionQueue bool
 }
 
 func addConnectRunFlags(cmd *cobra.Command, f *connectRunFlags) {
@@ -55,6 +65,8 @@ func addConnectRunFlags(cmd *cobra.Command, f *connectRunFlags) {
 	fl.BoolVar(&f.shadow, "shadow", false, "Admit and log in an isolated state directory; dispatch and post nothing")
 	fl.Int64Var(&f.since, "since", 0, "Enter the feed just after this event id, whatever the ledger holds")
 	fl.BoolVar(&f.hold, "hold", false, "Set this profile's durable hold: intake and admission run, nothing is dispatched or posted until release, and earlier records wait for review")
+	fl.BoolVar(&f.sessionQueue, "session-queue", false, "Keep each request for a session to take with basecamp connect next, and ack, instead of printing it; stdout then says only which event is queued")
+	addConnectRunnerFlags(cmd, &f.runner)
 }
 
 func connectStateHome() (string, error) {
@@ -214,7 +226,30 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 	case errors.Is(err, os.ErrNotExist):
 		return output.ErrUsageHint(fmt.Sprintf("Profile %q is not set up as a connector", name), "Run: basecamp connect setup -P "+shellQuote(name))
 	case err != nil:
-		return output.ErrUsage("connect.json cannot be used: " + err.Error())
+		return output.ErrUsageHint("connect.json cannot be used: "+setup.ErrorText(err), connectResetHint(name))
+	}
+	// Which coding agents do the work, when the run does it itself: settled
+	// before anything is read from Basecamp, so a mistyped agent or one that
+	// is not installed ends the start rather than the first request.
+	if f.sessionQueue {
+		// A shadow keeps nothing for anyone, and a runner takes the requests
+		// itself: a queue beside either would never be read, or be read
+		// twice.
+		switch {
+		case f.shadow:
+			return output.ErrUsage("A shadow run hands nothing off, so it keeps no session queue: drop --shadow or --session-queue")
+		case f.runner.requested():
+			return output.ErrUsage("--session-queue keeps requests for a session, and the flags that have the connector do the work give them to an orchestrator: pass one or the other (--orchestrator and --worker, their -model and -effort, --permissions, --max-workers, --run)")
+		}
+	}
+	var start connectRunnerStart
+	if f.runner.requested() {
+		if f.shadow {
+			return output.ErrUsage("A shadow run hands nothing off, so it has no orchestrator: drop --shadow, or the flags that have the connector do the work (--orchestrator and --worker, their -model and -effort, --permissions, --max-workers, --run)")
+		}
+		if start, err = connectRunnerSettle(f.runner, connectRunnerConfigPath(path)); err != nil {
+			return err
+		}
 	}
 
 	account, err := connectAccount(app, name)
@@ -271,7 +306,7 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 		return output.ErrAuth(fmt.Sprintf("Profile %q holds no credential", name))
 	}
 
-	tokens := &managerTokens{mgr: app.Auth}
+	tokens := &managerTokens{mgr: app.Auth, refusal: &loginRefusal{}}
 	// Every read below needs a token first. One the running feed would
 	// wait for is waited for here too, rather than ending the start.
 	startSignals, stopStartSignals := connector.NotifyShutdown()
@@ -285,20 +320,19 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 		}
 	default:
 	}
+	who := connectRunAs{Kind: kind, Profile: name, IdentityID: file.Agent.IdentityID}
 	if err != nil {
-		return connectStartFailure(ctx, kind, name, err)
+		return connectStartFailure(ctx, who, err)
 	}
 	client := connectSDKClient(app, tokens)
 	accountClient := client.ForAccount(account)
 	me, err := (setup.SDKReader{Client: accountClient}).Me(ctx)
 	if err != nil {
-		return connectStartFailure(ctx, kind, name, err)
+		return connectStartFailure(ctx, who, err)
 	}
-	if _, err := checkConnectIdentity(ctx, app, client, kind, creds.OAuthType, me, file.Agent.IdentityID); err != nil {
+	who.Name = me.Name
+	if err := checkConnectAgent(ctx, app, client, kind, creds.OAuthType, me, name, file); err != nil {
 		return err
-	}
-	if err := file.VerifyAgent(kind, me.ID, file.Agent.IdentityID); err != nil {
-		return output.ErrAuth(err.Error())
 	}
 	agentID := me.ID
 	stateDir, adopted, err := prepareConnectStateDir(name, file, f.shadow)
@@ -317,6 +351,13 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 		return err
 	}
 	defer func() { _ = lock.Release() }()
+	if f.runner.requested() {
+		// Under the lock, the identity verified: what this start named is
+		// kept for the profile only now that the start is going ahead.
+		if err := start.keep(connectRunnerConfigPath(path)); err != nil {
+			return err
+		}
+	}
 	pings, savePings, err := connectRunPings(lock, name, file, f.shadow, pingsFlag, len(buckets) > 0, creds)
 	if err != nil {
 		return err
@@ -364,7 +405,34 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 		logger.Warn("connector: the hold stands; nothing is dispatched or posted until `basecamp connect release`",
 			"since", hold.HeldAt, "by", richtext.SanitizeSingleLine(hold.HeldBy))
 	}
+	if !f.sessionQueue {
+		// Only a start with the queue hands these over. Said at every other
+		// start, so a request someone was told is being looked at does not
+		// wait on in silence.
+		waiting, oldest, err := ledger.SessionWaiting(ctx)
+		if err != nil {
+			return err
+		}
+		if waiting > 0 {
+			logger.Warn("connector: requests are waiting for a session, and only a start with --session-queue hands them over; `basecamp connect status` counts them",
+				"waiting", waiting, "oldest_queued_at", oldest)
+		}
+	}
 	lines := ndjson.NewWriter(cmd.OutOrStdout())
+	var connectorLog *os.File
+	if f.runner.requested() {
+		// The orchestrator searches the connector's output the way the skill
+		// searches the output file of a connector it started, so the lines
+		// are kept as well as printed.
+		if _, err := ensurePrivateChain(stateDir, filepath.Base(connectRunnerDir(stateDir))); err != nil {
+			return output.ErrUsage("The connector's state directory cannot be used: " + err.Error())
+		}
+		if connectorLog, err = openConnectorLog(connectRunnerDir(stateDir)); err != nil {
+			return err
+		}
+		defer func() { _ = connectorLog.Close() }()
+		lines = ndjson.NewWriter(io.MultiWriter(cmd.OutOrStdout(), connectorLog))
+	}
 
 	queue, err := connector.NewQueue(connector.DefaultBacklogWarn, connector.DefaultBacklogPause)
 	if err != nil {
@@ -379,6 +447,10 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 	intakeOpts.ConsumerNamespace = connectConsumerNamespace(agentID, f.shadow)
 	intakeOpts.Filters = eventfeed.Filters{Buckets: buckets, ExcludePerformers: []int64{agentID}, ActorTypes: connectActorTypes(policy)}
 	intakeOpts.SinceEventID = since
+	// Taken before anything is read or judged, so nothing this run admits is
+	// taken for an earlier run's.
+	started, catchUp := time.Now(), time.Duration(file.CatchingUp())
+	intakeOpts.CatchUpSince = started.Add(-max(catchUp, connector.HandoffGrace))
 	intakeOpts.Ledger = ledger
 	intakeOpts.Queue = queue
 	intakeOpts.Lines = lines
@@ -429,6 +501,47 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 		os.Exit(connector.ExitCodeForSignal(sig))
 	}()
 
+	// The session queue, when a session takes the requests itself. Its
+	// socket is open before anything is kept, so a session asking as the
+	// connector starts finds it.
+	var (
+		session         *connector.SessionQueue
+		sessionListener net.Listener
+	)
+	if f.sessionQueue {
+		session, err = connector.NewSessionQueue(connector.SessionQueueOptions{
+			Ledger: ledger, Policy: policy, Served: served.Current, Buckets: buckets, Pings: policy.HearsPings, AgentID: agentID, Logger: logger,
+		})
+		if err != nil {
+			return err
+		}
+		if sessionListener, err = listenConnectSessionQueue(runCtx, stateDir); err != nil {
+			return err
+		}
+		defer sessionListener.Close()
+	}
+
+	// The runner, when the run does the work itself. Its stop is the one the
+	// orchestrator or the person asks for with `basecamp connect stop`.
+	var (
+		work    *runner.Runner
+		restart atomic.Bool
+		deliver func(context.Context, connector.HandoffLine) error
+	)
+	if f.runner.requested() {
+		startLine := fmt.Sprintf("It runs as profile %s; pings=%t (%s).", name, heard.Hears, heard.Describe())
+		work, err = newConnectRunner(name, stateDir, path, start, connectorLog, startLine, reads.Summaries, connectOnHoldAbove(accountClient, logger), ledger.Held,
+			func(again bool) {
+				restart.Store(again)
+				logger.Info("connector: stopping, asked through its runner", "restart", again)
+				cancel()
+			}, logger)
+		if err != nil {
+			return output.ErrUsage("The runner cannot start: " + err.Error())
+		}
+		deliver = work.Deliver
+	}
+
 	stopState, stopDetail := connector.ConnectionStopped, ""
 	defer func() {
 		// Whatever ended the run, status says it is not running any more.
@@ -437,7 +550,14 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 	if !f.shadow {
 		warnConnectPingsPeers(logger, heard, name, file)
 	}
-	logger.Info("connector: running", connectRunningAttrs(name, account, agentID, f.shadow, len(file.Projects), buckets, heard, stateDir)...)
+	attrs := connectRunningAttrs(name, account, agentID, f.shadow, len(file.Projects), buckets, heard, stateDir)
+	if f.sessionQueue {
+		attrs = append(attrs, "session_queue", true)
+	}
+	if !f.shadow {
+		attrs = append(attrs, "catch_up", file.CatchingUp().String())
+	}
+	logger.Info("connector: running", attrs...)
 
 	var (
 		wg       sync.WaitGroup
@@ -477,14 +597,22 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 		// stdout for the session that started the connector, and the
 		// connector is done with it. A shadow runs no handoff, so it posts
 		// nothing; a hold hands nothing off, so it boosts nothing.
-		started := time.Now()
 		runPart("handoff", func(ctx context.Context) error {
 			return connector.RunHandoff(ctx, connector.HandoffOptions{
 				Ledger: ledger, Served: served.Current, Buckets: buckets, Pings: policy.HearsPings, AgentID: agentID,
-				Lines: lines, Logger: logger, Started: started,
+				Lines: lines, Logger: logger, Started: started, CatchUp: catchUp, Policy: policy,
 				AckContent: file.Ack().Content, Booster: connector.SDKBooster{Client: accountClient},
+				Deliver: deliver, Session: session,
 			})
 		})
+	}
+	if session != nil {
+		runPart("session queue", func(ctx context.Context) error {
+			return connector.ServeSessionQueue(ctx, sessionListener, session)
+		})
+	}
+	if work != nil {
+		runPart("runner", work.Run)
 	}
 	wg.Wait()
 
@@ -495,33 +623,62 @@ func runConnect(cmd *cobra.Command, f *connectRunFlags) error {
 	case sig != nil:
 		return connectStoppedBySignal(sig)
 	case firstErr != nil:
+		// A refused refresh deletes the login, so when another read met it
+		// first, the part that stopped the run only found no credential.
+		if refusal := tokens.refusal.get(); refusal != nil {
+			firstErr = refusal
+		}
 		var err error
-		refused := func() bool { return confirmAgentRefused(context.WithoutCancel(ctx), app, kind, name) }
-		stopState, stopDetail, err = connectorStoppedBy(firstErr, me.Name, name, refused)
+		refused := func() bool { return confirmCredentialRefused(context.WithoutCancel(ctx), app, kind, name) }
+		stopState, stopDetail, err = connectorStoppedBy(firstErr, who, refused)
 		if err != firstErr { //nolint:errorlint // identity: was firstErr put in the person's words
 			logger.Error("connector: Basecamp refused the agent's credential", "error", firstErr)
 		}
 		return err
 	case ctx.Err() != nil:
 		return ctx.Err()
+	case restart.Load():
+		return errConnectRestart
 	}
 	return nil
 }
 
+// connectRunAs is who a connector runs as, for the words its refusals use:
+// the kind of credential, the name Basecamp gave (empty until it is read),
+// the profile, and a bot user's pinned identity.
+type connectRunAs struct {
+	Kind       string
+	Name       string
+	Profile    string
+	IdentityID int64
+}
+
 // connectorStoppedBy is what the connector exits with when one of its parts
 // stopped it with err, and the connection state status keeps for that. The
-// stop people meet — the connection was disconnected in Basecamp, or replaced
-// by a newer approval — is said in their words; anything else is returned as it
-// is. The feed's authorization_failed counts forbidden answers too, so it is
-// called a disconnect only when refused, asking Basecamp, confirms it; a
+// stop people meet, Basecamp refusing the agent's credential, is said in
+// their words (errCredentialRefused); anything else is returned as it is.
+// The feed's authorization_failed counts forbidden answers too, so it is
+// called a refusal only when refused, asking Basecamp, confirms it; a
 // refused token renewal is already Basecamp's answer.
-func connectorStoppedBy(err error, agent, profile string, refused func() bool) (state, detail string, exit error) {
-	disconnected := errors.Is(err, auth.ErrAgentCredentialRefused) || (feedAuthorizationFailed(err) && refused())
-	if !disconnected {
+func connectorStoppedBy(err error, who connectRunAs, refused func() bool) (state, detail string, exit error) {
+	credentialRefused := errors.Is(err, auth.ErrAgentCredentialRefused) || errors.Is(err, auth.ErrLoginRefused) ||
+		(feedAuthorizationFailed(err) && refused())
+	if !credentialRefused {
 		return connector.ConnectionStopped, "", err
 	}
-	e := errAgentDisconnected(agent, profile)
-	return connector.ConnectionDisconnected, e.Message, e
+	state, e := errCredentialRefused(who)
+	return state, e.Message, e
+}
+
+// errCredentialRefused says Basecamp refused whose credential in the words
+// for its kind, with the connection state status keeps for it: an Agent was
+// disconnected and is reconnected; a bot user's login was refused and the
+// bot signs in again.
+func errCredentialRefused(who connectRunAs) (state string, e *output.Error) {
+	if who.Kind == setup.KindBotUser {
+		return connector.ConnectionSignedOut, errBotSignedOut(who.Name, who.Profile, who.IdentityID)
+	}
+	return connector.ConnectionDisconnected, errAgentDisconnected(who.Name, who.Profile)
 }
 
 // acquireConnectLock takes the connector's instance lock for the run, or
@@ -564,26 +721,27 @@ func connectLockFree(stateDir, account string, agentID int64) error {
 // connectStartFailure is what a start that could not learn who it is exits
 // with. Stopped by a signal, or because ctx itself ended, it says so as it
 // is; a request's own timeout is not the connector stopping.
-// Disconnected while the connector wasn't running, it is said the way a
-// running connector says it, with no name, since reading it failed.
+// Refused while the connector wasn't running, it is said the way a running
+// connector says it, with no name, since reading it failed.
 // Anything else is a failure to read who the profile is.
-func connectStartFailure(ctx context.Context, kind, profile string, err error) error {
+func connectStartFailure(ctx context.Context, who connectRunAs, err error) error {
 	var e *output.Error
 	switch {
 	case ctx.Err() != nil,
 		errors.As(err, &e) && (e.Code == output.CodeTerminated || e.Code == output.CodeInterrupted):
 		return err
-	case agentDisconnectedAtStart(kind, err):
-		return errAgentDisconnected("", profile)
+	case agentDisconnectedAtStart(who.Kind, err), botSignedOutAtStart(who.Kind, err):
+		_, refused := errCredentialRefused(who)
+		return refused
 	}
-	return output.ErrAuth(fmt.Sprintf("Could not read who profile %q is: %s", profile, setup.ErrorText(err)))
+	return output.ErrAuth(fmt.Sprintf("Could not read who profile %q is: %s", who.Profile, setup.ErrorText(err)))
 }
 
 // agentDisconnectedAtStart reports whether the connector's first read of who
 // it is failed because Basecamp refused an Agent's credential: a token
 // renewal it refused, or a token minted before the disconnect that it no
 // longer takes (disconnecting doesn't revoke tokens, so one can still be
-// cached). A bot user's login keeps its own error.
+// cached).
 func agentDisconnectedAtStart(kind string, err error) bool {
 	if kind != setup.KindAgent || err == nil {
 		return false
@@ -593,17 +751,61 @@ func agentDisconnectedAtStart(kind string, err error) bool {
 		(errors.As(err, &apiErr) && apiErr.HTTPStatus == http.StatusUnauthorized)
 }
 
-// confirmAgentRefused asks Basecamp whether it still takes the profile's
-// Agent credential. Only an Agent is asked: a bot user whose login was
-// revoked keeps its own error and remedy.
-func confirmAgentRefused(ctx context.Context, app *appctx.App, kind, name string) bool {
-	if kind != setup.KindAgent {
-		return false
-	}
+// botSignedOutAtStart reports whether the connector's first read of who it
+// is failed because Basecamp refused a bot user's refresh. A 401 alone is
+// not that answer for a bot user, whose access token can be turned away
+// while its login stands; it keeps its own error.
+func botSignedOutAtStart(kind string, err error) bool {
+	return kind == setup.KindBotUser && errors.Is(err, auth.ErrLoginRefused)
+}
+
+// confirmCredentialRefused asks Basecamp whether it still takes the
+// profile's credential, and reports true when Basecamp says it does not.
+// Anything short of that answer, a rate limit, a server fault, the network,
+// a timeout, reports false, and the stop keeps its own error.
+func confirmCredentialRefused(ctx context.Context, app *appctx.App, kind, name string) bool {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
+	if kind == setup.KindBotUser {
+		return botLoginRefused(ctx, app, name)
+	}
 	refused, _ := agentCredentialRefused(ctx, app, name)
 	return refused
+}
+
+// botLoginRefused reports whether Basecamp refuses the profile's bot-user
+// login. A 401 for the token in hand cannot say: it may only have been
+// turned away before its time, which a refresh repairs. So the login is
+// refreshed first, and a refresh the token endpoint refuses is Basecamp's
+// answer; then who the fresh token is is read, and a 401 for it is the
+// answer too. A login that cannot be refreshed at all, one stored from a
+// bare token, is asked about with the token it has, the only one it will
+// ever have.
+func botLoginRefused(ctx context.Context, app *appctx.App, name string) bool {
+	creds, err := app.Auth.GetStore().LoadContext(ctx, app.Auth.CredentialKey())
+	if err != nil {
+		return false
+	}
+	if creds.RefreshToken != "" {
+		if app.Auth.RefreshRefusal(creds) != nil {
+			return false
+		}
+		if err := app.Auth.Refresh(ctx); err != nil {
+			return errors.Is(err, auth.ErrLoginRefused)
+		}
+	}
+	token, err := app.Auth.AccessToken(ctx)
+	if err != nil {
+		return errors.Is(err, auth.ErrLoginRefused)
+	}
+	accountID, err := connectAccount(app, name)
+	if err != nil {
+		return false
+	}
+	client := connectSDKClient(app, &basecamp.StaticTokenProvider{Token: token}).ForAccount(accountID)
+	_, err = client.People().Me(ctx)
+	var apiErr *basecamp.Error
+	return errors.As(err, &apiErr) && apiErr.HTTPStatus == http.StatusUnauthorized
 }
 
 // feedAuthorizationFailed reports whether err is the event feed ending on
@@ -622,8 +824,49 @@ func errAgentDisconnected(agent, profile string) *output.Error {
 		who = "your agent"
 	}
 	e := output.ErrAuth(fmt.Sprintf("Profile %q's connection to %s was disconnected in Basecamp, or replaced by a newer connection", richtext.SanitizeSingleLine(profile), who))
-	e.Hint = "Reconnect it: basecamp connect setup -P " + richtext.ShellQuote(profile)
+	e.Hint = agentReconnectHint(profile)
 	return e
+}
+
+// errBotSignedOut says the connector stopped because Basecamp refused its
+// bot user's login, and how to sign the bot in again: the login setup's own
+// refusal names, pinned to the identity connect.json records.
+func errBotSignedOut(bot, profile string, identity int64) *output.Error {
+	who := richtext.SanitizeSingleLine(bot)
+	if who == "" {
+		who = "Your bot user"
+	}
+	e := output.ErrAuth(who + " is no longer signed in: Basecamp refused its login")
+	e.Hint = botSignInHint(profile, identity)
+	return e
+}
+
+// agentReconnectHint is the command that connects a connector's Agent again.
+func agentReconnectHint(profile string) string {
+	return "Reconnect it: basecamp connect setup -P " + richtext.ShellQuote(profile)
+}
+
+// connectRecoveryHint is how the agent gets back in after a run that ended
+// in state, and empty for a state that is not a refused credential.
+func connectRecoveryHint(state, profile string, identity int64) string {
+	switch state {
+	case connector.ConnectionDisconnected:
+		return agentReconnectHint(profile)
+	case connector.ConnectionSignedOut:
+		return botSignInHint(profile, identity)
+	}
+	return ""
+}
+
+// botSignInHint is the command that signs a connector's bot user in again,
+// pinned to its identity unless a connect.json that cannot be read leaves
+// that unknown.
+func botSignInHint(profile string, identity int64) string {
+	hint := "Sign it in again: basecamp auth login -P " + richtext.ShellQuote(profile)
+	if identity > 0 {
+		hint += fmt.Sprintf(" --expect-identity %d", identity)
+	}
+	return hint
 }
 
 // connectSinceOverride is the feed position --since asks for. Zero is the
@@ -708,9 +951,11 @@ func newConnectServed(path string, file setup.File, log *slog.Logger) *connectSe
 // read, or the reason it could not be read. "As of the last read" is the
 // honest span: a reading is reused for connectServedTTL, and no lock is
 // taken, so a `connect setup --unserve` can complete between any read and
-// whatever the caller goes on to do with it. Dispatch treats an error as authorizing
-// nothing; admission holds the record as a configuration error rather than
-// answering that the project is not served.
+// whatever the caller goes on to do with it — for the handoff, a boost and a
+// line later (#952; #771 closed the same window for the dispatcher, under the
+// lock). The handoff treats an error as authorizing nothing; admission holds
+// the record as a configuration error rather than answering that the project
+// is not served.
 func (r *connectServed) Current() (map[int64]admission.Project, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

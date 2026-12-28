@@ -203,7 +203,7 @@ func (t *mockStepUpdateTransport) RoundTrip(req *http.Request) (*http.Response, 
 	header := make(http.Header)
 	header.Set("Content-Type", "application/json")
 
-	if !strings.HasSuffix(req.URL.Path, "/card_tables/steps/456") {
+	if !strings.HasSuffix(req.URL.Path, "/card_tables/steps/456.json") {
 		return nil, fmt.Errorf("unexpected request path: %s", req.URL.Path)
 	}
 
@@ -1756,10 +1756,11 @@ func TestCardsCreateHasAssigneeFlag(t *testing.T) {
 	require.NotNil(t, toFlag, "expected --to flag on cards create")
 }
 
-// mockCardAssignTransport handles resolver API calls with people endpoint,
-// card creation, and captures the PUT body for assignment verification.
+// mockCardAssignTransport handles resolver API calls with people endpoint and
+// captures the card create body. It refuses a PUT: the card is created
+// already assigned, so nothing may follow the create.
 type mockCardAssignTransport struct {
-	capturedPutBody []byte
+	capturedPostBody []byte
 }
 
 func (t *mockCardAssignTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -1787,7 +1788,12 @@ func (t *mockCardAssignTransport) RoundTrip(req *http.Request) (*http.Response, 
 	}
 
 	if req.Method == "POST" {
-		mockResp := `{"id": 999, "title": "Test Card", "assignees": []}`
+		if req.Body != nil {
+			body, _ := io.ReadAll(req.Body)
+			t.capturedPostBody = body
+			req.Body.Close()
+		}
+		mockResp := `{"id": 999, "title": "Test Card", "assignees": [{"id": 42, "name": "Annie Bryan"}]}`
 		return &http.Response{
 			StatusCode: 201,
 			Body:       io.NopCloser(strings.NewReader(mockResp)),
@@ -1795,24 +1801,10 @@ func (t *mockCardAssignTransport) RoundTrip(req *http.Request) (*http.Response, 
 		}, nil
 	}
 
-	if req.Method == "PUT" {
-		if req.Body != nil {
-			body, _ := io.ReadAll(req.Body)
-			t.capturedPutBody = body
-			req.Body.Close()
-		}
-		mockResp := `{"id": 999, "title": "Test Card", "assignees": [{"id": 42, "name": "Annie Bryan"}]}`
-		return &http.Response{
-			StatusCode: 200,
-			Body:       io.NopCloser(strings.NewReader(mockResp)),
-			Header:     header,
-		}, nil
-	}
-
-	return nil, errors.New("unexpected request")
+	return nil, fmt.Errorf("unexpected %s %s", req.Method, req.URL.Path)
 }
 
-func TestCardsCreateWithAssigneeSendsUpdate(t *testing.T) {
+func TestCardsCreateWithAssigneeSendsAssigneesOnCreate(t *testing.T) {
 	transport := &mockCardAssignTransport{}
 	app := setupCardsMockApp(t, transport)
 	app.Output = output.New(output.Options{
@@ -1827,16 +1819,15 @@ func TestCardsCreateWithAssigneeSendsUpdate(t *testing.T) {
 	err := executeCommand(cmd, app, "Test Card", "--assignee", "Annie Bryan")
 	require.NoError(t, err)
 
-	require.NotEmpty(t, transport.capturedPutBody, "expected PUT request for assignment")
+	require.NotEmpty(t, transport.capturedPostBody, "expected POST request for the card")
 
-	var putBody map[string]any
-	err = json.Unmarshal(transport.capturedPutBody, &putBody)
+	var postBody map[string]any
+	err = json.Unmarshal(transport.capturedPostBody, &postBody)
 	require.NoError(t, err)
 
-	assigneeIDs, ok := putBody["assignee_ids"].([]any)
-	require.True(t, ok, "expected assignee_ids array in PUT body")
-	require.Len(t, assigneeIDs, 1)
-	assert.Equal(t, float64(42), assigneeIDs[0])
+	assert.Equal(t, []any{float64(42)}, postBody["assignee_ids"])
+	_, notify := postBody["notify"]
+	assert.False(t, notify, "notify must be absent without --notify")
 }
 
 func TestResolveAssigneeIDRejectsZero(t *testing.T) {
@@ -2008,7 +1999,7 @@ func TestCardsColumnColorResolvesProjectFromURL(t *testing.T) {
 	app.Config.ProjectID = "999"
 
 	project := ""
-	url := "https://3.basecamp.com/99999/buckets/123/card_tables/columns/789"
+	url := "https://3.basecamp.com/0099999/buckets/123/card_tables/columns/789"
 	err := executeCommand(newCardsColumnColorCmd(&project), app, url, "--color", "blue")
 	require.NoError(t, err)
 	assert.Contains(t, tr.mutatePath, "/buckets/123/card_tables/columns/789/color.json")
@@ -2022,7 +2013,7 @@ func TestCardsColumnColorURLBucketBeatsFlag(t *testing.T) {
 	app, _ := newTestAppWithTransport(t, tr)
 
 	project := "999" // explicit --in/--project pointing at a different bucket
-	url := "https://3.basecamp.com/99999/buckets/123/card_tables/columns/789"
+	url := "https://3.basecamp.com/0099999/buckets/123/card_tables/columns/789"
 	err := executeCommand(newCardsColumnColorCmd(&project), app, url, "--color", "blue")
 	require.NoError(t, err)
 	assert.Contains(t, tr.mutatePath, "/buckets/123/card_tables/columns/789/color.json")
@@ -2055,7 +2046,7 @@ type mockWormholeTransport struct {
 func (t *mockWormholeTransport) wormholeJSON() string {
 	dest := t.destinationURL
 	if dest == "" {
-		dest = "https://3.basecampapi.com/99999/buckets/999/card_tables/columns/888.json"
+		dest = "https://3.basecampapi.com/0099999/buckets/999/card_tables/columns/888.json"
 	}
 	linked := true
 	if t.linked != nil {
@@ -2094,7 +2085,7 @@ func (t *mockWormholeTransport) RoundTrip(req *http.Request) (*http.Response, er
 			body = `{"id": 555, "lists": [{"id": 777, "title": "Developing", "position": 1}], "wormholes": [` + t.wormholeJSON() + `]}`
 		case strings.Contains(req.URL.Path, "/card_tables/666"):
 			// A real wormhole (222) that lives on a sibling board, not the card's table.
-			body = `{"id": 666, "lists": [{"id": 888, "title": "Elsewhere", "position": 1}], "wormholes": [{"id":222,"status":"active","title":"Sibling › Board › Col","type":"Kanban::Wormhole","color":null,"linked":true,"destination_url":"https://3.basecampapi.com/99999/buckets/999/card_tables/columns/321.json"}]}`
+			body = `{"id": 666, "lists": [{"id": 888, "title": "Elsewhere", "position": 1}], "wormholes": [{"id":222,"status":"active","title":"Sibling › Board › Col","type":"Kanban::Wormhole","color":null,"linked":true,"destination_url":"https://3.basecampapi.com/0099999/buckets/999/card_tables/columns/321.json"}]}`
 		default:
 			body = `{}`
 		}
@@ -2214,7 +2205,7 @@ func TestCardsMoveToWormholeByDestinationURL(t *testing.T) {
 	cardTable := ""
 	cmd := newCardsMoveCmd(&project, &cardTable)
 
-	url := "https://3.basecamp.com/99999/buckets/999/card_tables/columns/888"
+	url := "https://3.basecamp.com/0099999/buckets/999/card_tables/columns/888"
 	err := executeCommand(cmd, app, "456", "--to-wormhole", url)
 	require.NoError(t, err)
 
@@ -2246,8 +2237,8 @@ func TestCardsMoveToWormholeUnlinkedRejected(t *testing.T) {
 // TestCardsMoveToWormholeNoMatch verifies a destination-column URL that no
 // wormhole targets errors with a hint listing the reachable wormholes.
 func TestCardsMoveToWormholeNoMatch(t *testing.T) {
-	transport := &mockWormholeTransport{destinationURL: "https://3.basecampapi.com/99999/buckets/999/card_tables/columns/222.json"}
-	url := "https://3.basecamp.com/99999/buckets/999/card_tables/columns/888"
+	transport := &mockWormholeTransport{destinationURL: "https://3.basecampapi.com/0099999/buckets/999/card_tables/columns/222.json"}
+	url := "https://3.basecamp.com/0099999/buckets/999/card_tables/columns/888"
 	e := wormholeMoveError(t, transport, "", "456", "--to-wormhole", url)
 	assert.Contains(t, e.Message, "column 888")
 	assert.Contains(t, e.Hint, "#111")
@@ -2278,7 +2269,7 @@ func TestCardsMoveToWormholeTableConflict(t *testing.T) {
 // TestCardsMoveToWormholeRejectsNonColumnURL verifies a non-column Basecamp URL
 // is rejected rather than having its trailing id accepted.
 func TestCardsMoveToWormholeRejectsNonColumnURL(t *testing.T) {
-	cardURL := "https://3.basecamp.com/99999/buckets/999/card_tables/cards/456"
+	cardURL := "https://3.basecamp.com/0099999/buckets/999/card_tables/cards/456"
 	e := wormholeMoveError(t, &mockWormholeTransport{}, "", "456", "--to-wormhole", cardURL)
 	assert.Contains(t, e.Message, "Invalid destination column")
 }
@@ -2349,7 +2340,7 @@ func TestCardsWormholesCreateFromColumnURL(t *testing.T) {
 
 	project := ""
 	cardTable := ""
-	url := "https://3.basecamp.com/99999/buckets/999/card_tables/columns/888"
+	url := "https://3.basecamp.com/0099999/buckets/999/card_tables/columns/888"
 	err := executeCommand(newCardsWormholesCreateCmd(&project, &cardTable), app, "--to-column", url)
 	require.NoError(t, err)
 
@@ -2366,7 +2357,7 @@ func TestCardsWormholesCreateRejectsNonColumnURL(t *testing.T) {
 
 	project := ""
 	cardTable := ""
-	cardURL := "https://3.basecamp.com/99999/buckets/999/card_tables/cards/456"
+	cardURL := "https://3.basecamp.com/0099999/buckets/999/card_tables/cards/456"
 	err := executeCommand(newCardsWormholesCreateCmd(&project, &cardTable), app, "--to-column", cardURL)
 	var e *output.Error
 	require.True(t, errors.As(err, &e), "expected *output.Error, got %T: %v", err, err)
@@ -2410,7 +2401,7 @@ func TestCardsWormholesDelete(t *testing.T) {
 func TestFindWormholeByDestinationColumn(t *testing.T) {
 	wormholes := []basecamp.Wormhole{
 		{ID: 100, DestinationURL: nil}, // unlinked — never matches
-		{ID: 111, DestinationURL: wormholePtr("https://3.basecampapi.com/99999/buckets/999/card_tables/columns/888.json")},
+		{ID: 111, DestinationURL: wormholePtr("https://3.basecampapi.com/0099999/buckets/999/card_tables/columns/888.json")},
 	}
 
 	assert.Equal(t, int64(111), findWormholeByDestinationColumn(wormholes, 888).ID)
@@ -2445,7 +2436,7 @@ func TestParseColumnID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(888), id)
 
-	id, err = parseColumnID("https://3.basecamp.com/99999/buckets/999/card_tables/columns/888")
+	id, err = parseColumnID("https://3.basecamp.com/0099999/buckets/999/card_tables/columns/888")
 	require.NoError(t, err)
 	assert.Equal(t, int64(888), id)
 
@@ -2456,7 +2447,7 @@ func TestParseColumnID(t *testing.T) {
 	require.Error(t, err)
 
 	// A card URL is not a column URL — reject rather than accept its trailing id.
-	_, err = parseColumnID("https://3.basecamp.com/99999/buckets/999/card_tables/cards/456")
+	_, err = parseColumnID("https://3.basecamp.com/0099999/buckets/999/card_tables/cards/456")
 	require.Error(t, err)
 }
 
@@ -2518,7 +2509,7 @@ func TestCardsMoveToWormholeUnverifiableTableRejected(t *testing.T) {
 // card URL that contradicts the card's own project is rejected (urlProjectID
 // path, distinct from the --in flag and root --project paths).
 func TestCardsMoveToWormholeURLProjectConflict(t *testing.T) {
-	cardURL := "https://3.basecamp.com/99999/buckets/777/card_tables/cards/456"
+	cardURL := "https://3.basecamp.com/0099999/buckets/777/card_tables/cards/456"
 	e := wormholeMoveError(t, &mockWormholeTransport{}, "", cardURL, "--to-wormhole", "111")
 	assert.Contains(t, e.Message, "the card URL")
 	assert.Contains(t, e.Message, "777")

@@ -88,23 +88,18 @@ argument-hint: "[action] [args...]"
 
 # Basecamp CLI
 
-Use the installed CLI as the command reference. This skill defines the operating
-rules; it does not duplicate the CLI's command catalog.
+The CLI is the command reference; this skill sets operating rules.
 
 ## Discovery-first workflow
 
-For each task:
-
 1. Infer the deepest plausible leaf command from the user's words.
-2. If its exact arguments or flags are not already established by a tool result
-   in this conversation, inspect that leaf directly:
+2. Unless a tool result already established its arguments and flags, inspect it:
 
    ```bash
    basecamp <group> <subcommand> --agent --help
    ```
 
-3. If the leaf does not exist, inspect its nearest parent group. Use root help
-   only when the top-level group itself is unclear:
+3. If absent, inspect its parent. Use root help only if the group is unclear:
 
    ```bash
    basecamp <group> --agent --help   # fallback
@@ -117,13 +112,11 @@ For each task:
 5. Execute with an explicit output mode, then read structured errors and
    breadcrumbs before deciding what to do next.
 
-Targeted leaf help is cheap and local; root help returns the full command catalog
-and is not token-cheap. Do not load root help to confirm global flags
-already documented by this skill. For obvious Docs & Files requests, route
-straight to `files list`, `files download`, or `files uploads create` before
-trying parent or root help. A subcommand's `inherited_flags` is intentionally
-short; global flags such as `--agent`, `--jq`, `--profile`, and `--verbose` still
-apply where supported.
+Do not load root help to confirm global flags documented here. For Docs & Files,
+go straight to `files list`, `files show`, `files update`, `files download` or
+`files uploads create`. A subcommand's `inherited_flags` is intentionally short;
+global flags such as `--agent`, `--jq`, `--profile`, and `--verbose` still apply
+where supported.
 
 ## Non-negotiable rules
 
@@ -144,13 +137,20 @@ apply where supported.
   pass `--in <project>` or the scope shown by leaf help.
 - Use non-interactive output for agent work. Do not allow an ambiguous picker to
   block execution.
-- When a result reports content or description attachments, download and inspect
-  them; images often hold the task's context.
-- A move into another container prints the item's new ID; use it afterwards,
-  since the old ID stops taking writes. A copy prints its own ID. Never repeat a
-  copy: Basecamp files it in the background, so a copy that is still running or
-  lost its answer may already exist. Check with `basecamp filings show <id>`
-  or the hint it printed.
+- Inspect files attached to items or posted in chat and Ping lines, which often
+  hold context: `basecamp attachments download <id|url>`.
+- `basecamp move` and `basecamp copy` take any item's ID or URL. A move into
+  another container prints a new ID; use it, since the old one stops taking
+  writes. Never repeat a copy: it runs in the background, so one still running
+  or without an answer may already exist. Check with
+  `basecamp filings show <id>` or the hint it printed.
+- To edit a message or document (`files update`), pass `--content-version` with
+  the `content_version` of the read your new text was built from. Never read it
+  again just to get a version: a fresh one always matches, and the update then
+  overwrites whatever a person saved since. On a conflict nothing was saved:
+  read it again, rebuild your change on what is there now, and send that
+  read's version. Pass `--overwrite` instead only when asked to replace it
+  whatever it says now.
 - Follow the installed command's help over examples remembered from earlier CLI
   versions.
 - Before writing to Basecamp, run `basecamp instructions` and follow what it
@@ -167,29 +167,30 @@ Choose deliberately:
 | Consume data without an envelope | `--agent` |
 | Present portable output directly to a person | `--md` |
 
-`--jq` implies JSON. It normally filters the JSON envelope, so data is commonly
-under `.data`. With `--agent --jq`, it filters the data-only payload. Use `--md`
+`--jq` implies JSON and filters the envelope, so data is usually under `.data`.
+With `--agent --jq`, it filters the data-only payload. Use `--md`
 for human-facing listings, but remember that `--md` alone does not suppress
 interactive prompts. Add enough scope to remove ambiguity or set
 `BASECAMP_NONINTERACTIVE=1`.
 
-Examples of generic transformations, not command discovery:
-
-```bash
-basecamp <leaf-command> --jq '.data | length'
-basecamp <leaf-command> --jq '[.data[] | {id, name}]'
-```
-
 ## Project, account, and pagination scope
 
-Do not infer that a command is project-scoped or account-wide from its noun.
-Inspect the leaf help and its notes. Use the user's explicit project/account when
+Do not infer project or account scope from a command's noun; inspect leaf help
+and its notes. Use the user's explicit project/account when
 provided; otherwise honor trusted local configuration.
 
 For paginated commands, inspect help before combining pagination flags. In
 general, `--limit N` caps an auto-paginated result, `--all` walks every page,
-and `--page N` requests one page, but individual endpoints can differ and
+and `--page N` requests one page (most lists accept only page 1), but individual endpoints can differ and
 mutually exclusive combinations are rejected.
+
+The account-wide `basecamp timeline` reads one day, even with `--all`. For a
+roundup of days or weeks, use `--since 4w --all` or
+`--since YYYY-MM-DD --until YYYY-MM-DD --all`: both days are included, up to
+three months apart. Busy accounts can have tens of thousands of events: run it
+without `--all` first; its `notice` says how many. If that's too many, read
+`--page 1`, `--page 2` and so on until one is empty. `--projects` and `--people`
+narrow it; `--in` and `--person` take no dates.
 
 Named identities use profiles. Select one with global `--profile <name>` or
 `BASECAMP_PROFILE=<name>`; do not silently switch profiles or default accounts.
@@ -200,7 +201,7 @@ A parsed URL can supply `account_id`, `project_id`, `recording_id`, and, when a
 fragment points at a comment, `comment_id`.
 
 ```bash
-basecamp url parse "https://3.basecamp.com/123/buckets/456/todos/789" --json
+basecamp url parse "https://3.basecamp.com/0000123/buckets/456/todos/789" --json
 ```
 
 For replies, fetch reply-ready context rather than posting to the fragment ID:
@@ -210,8 +211,8 @@ basecamp comments thread "<comment-url>" --json
 # Post to .data.reply_target.recording_id
 ```
 
-Use `comments show` when only the cheap reply target and mention atoms are
-needed; use `comments thread` when surrounding discussion matters.
+In a chat or ping, reply with `chat reply <line-id|url> "text"`. A line that is
+a reply carries the line it answers in `original`.
 
 ## Pings
 
@@ -292,12 +293,16 @@ basecamp projects logo remove --in "<project>" --json
 - People and agents who can edit the project can change its logo. Others get
   403, and a project the caller cannot see gets 404; do not retry or route
   around either refusal.
-- The CLI checks the file's size and MIME hint before uploading; leaf help
-  names the limits. Server image validations still apply. Removing a logo from
-  a project that has none succeeds.
+- Uploads are checked as for the wallpaper. Removing a logo from a project
+  that has none succeeds.
 - Each command returns the project. `.data.logo` is `{url}`, and is absent when
   the project has none; `projects show` carries the same field. Like the
   wallpaper's, the URL needs authentication.
+
+## Gauges
+
+`gauges list` ignores configured project. Filter with `--in` or
+`--projects` (ordered IDs/names, comma-separated, repeatable), never both.
 
 ## Timesheet entries
 
@@ -327,28 +332,29 @@ with `--format html` where documented. Do not guess a `--title`, `--body`, or
 `--content` flag when help shows a positional argument.
 
 For multiline, non-ASCII, or shell-sensitive content, pass `-` in the documented
-content position and pipe stdin:
+content position or flag and pipe stdin:
 
 ```bash
 printf '%s\n' 'First line' '' 'Second line' |
   basecamp <leaf-command> <other-args> - --json
 ```
 
+For a file, end with `< body.md`; `@file` is not read.
 A pipe is never consumed implicitly. Only one input may read stdin in an
 invocation. Do not use shell-specific ANSI-C quoting such as `$'line 1\nline 2'`
 in portable commands.
 
-Basecamp shows blocks flush together unless a blank line in the Markdown
-separates them. Leave one between every two blocks, headings and lists
-included; in prose, a single newline joins lines into one paragraph. Don't
-hand-write HTML: `--format html` is stored as written, so touching blocks and
-`<br>`-stacked lines read as a wall of text.
+Basecamp shows blocks flush unless a blank line in the Markdown separates
+them: leave one between every two blocks, headings and lists too. In prose,
+one newline is no break. Don't hand-write HTML: `--format html` is stored as
+written, blocks touching. A fold stays Markdown, no `--format html`:
+`<details><summary>What</summary>` and `</details>` each alone on a line,
+blank lines around, Markdown between.
 
 Rich-text fields support Mermaid diagrams. Put the source in a fenced code block
 with the language `mermaid`, and Basecamp shows the diagram to people reading
-the post. Previews, emails, and exports show the source, and so does a post
-whose source does not parse. Use one where a picture beats prose. Diagram source
-spans several lines, so pass it on stdin:
+the post; previews, emails, exports and source that doesn't parse show the
+text. Use one where a picture beats prose; pass it on stdin:
 
 ````bash
 basecamp messages create "Release flow" - --in "<project>" --json <<'EOF'
@@ -387,9 +393,9 @@ mentions work.
 Structured failures include `error`, `code`, `retryable`, and often `hint`.
 
 - Retry only when `retryable` is true, with bounded backoff.
-- `retryable: false` means there is no positive retry signal; it covers both
-  known verdicts and unclassified failures. Inspect `code`, `error`, and `hint`
-  before choosing recovery, and do not blindly repeat the same call.
+- `retryable: false` is no retry signal, for known verdicts and unclassified
+  failures alike. Inspect `code`, `error` and `hint` before choosing recovery;
+  do not blindly repeat the call.
 - For usage errors, inspect leaf help and supply the named positional argument.
 - If the CLI rejects a command or flag as unknown, check the group's help for
   its current form first. If this skill names it and the help lacks it, the CLI
@@ -402,9 +408,11 @@ Structured failures include `error`, `code`, `retryable`, and often `hint`.
 - Before any login recovery, inspect `oauth_type`. An `agent` profile must be
   recovered with the agent/client-credentials flow named by the CLI hint; a
   normal person login can replace the agent identity.
+- `basecamp feedback` reports bugs, missing capabilities or confusing behavior
+  to the Basecamp team, when it appears in `basecamp commands`.
 
-Do not improvise raw API calls merely because a command failed. First inspect the
-relevant help and error hint. Use `basecamp api` only when the CLI has no native
+Do not improvise raw API calls because a command failed; inspect its help and
+error hint first. Use `basecamp api` only when the CLI has no native
 operation and the API path and payload are known.
 
 ## Mutations
@@ -417,5 +425,14 @@ Before changing Basecamp:
 3. Make the smallest requested change.
 4. Return the resulting ID/URL and summarize what changed.
 
+When you assign someone to a to-do or card, pass `--notify` to tell them;
+Basecamp stays silent otherwise.
+
 For destructive or broad operations, preview when the command offers a dry-run
 and do not expand the user's requested scope.
+
+## Schedule options
+
+`schedule create/update`: `--highlight=false` / `--join-url=""` clears; update
+keeps omitted flags. Read join links as `join_url`. Create: `--draft` stays
+unpublished; publish via its link; `--repeat "every week"`.

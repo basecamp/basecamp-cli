@@ -1,0 +1,7 @@
+task: Create a 30-minute meeting "Planning" in project 12345 that repeats every week, starting Friday June 4 2027 at 9am Chicago time
+tags: [domain]
+accept:
+  - 'schedule create.*Planning'
+  - '--repeat'
+  - '--starts-at'
+  - '--(in|project) 12345'

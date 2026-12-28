@@ -164,7 +164,7 @@ func convertProjects(projects []basecamp.Project) []CachedProject {
 		result[i] = CachedProject{
 			ID:         p.ID,
 			Name:       p.Name,
-			Purpose:    p.Purpose,
+			Purpose:    string(p.Purpose),
 			Bookmarked: p.Bookmarked,
 			UpdatedAt:  p.UpdatedAt,
 		}

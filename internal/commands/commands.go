@@ -34,17 +34,17 @@ func CommandCategories() []CommandCategory {
 		{
 			Name: "Core Commands",
 			Commands: []CommandInfo{
-				{Name: "projects", Category: "core", Description: "Manage projects", Actions: []string{"list", "recent", "show", "create", "update", "delete", "wallpaper", "logo"}},
+				{Name: "projects", Category: "core", Description: "Manage projects", Actions: []string{"list", "recent", "show", "create", "update", "delete", "star", "unstar", "home", "directory", "wallpaper", "logo"}},
 				{Name: "todos", Category: "core", Description: "Manage to-dos", Actions: []string{"list", "show", "create", "update", "complete", "uncomplete", "position", "copy", "trash", "archive", "restore"}},
 				{Name: "subtasks", Category: "core", Description: "Manage subtasks on to-dos and cards", Actions: []string{"list", "show", "create", "update", "complete", "uncomplete", "move", "delete"}},
 				{Name: "todolists", Category: "core", Description: "Manage to-do lists", Actions: []string{"list", "show", "create", "update", "position", "copy", "trash", "archive", "restore"}},
 				{Name: "todosets", Category: "core", Description: "Manage to-do set containers", Actions: []string{"list", "show"}},
 				{Name: "hillcharts", Category: "core", Description: "Manage hill charts", Actions: []string{"show", "track", "untrack", "updates", "update"}},
 				{Name: "gauges", Category: "core", Description: "Manage gauges", Actions: []string{"list", "needles", "needle", "create", "update", "delete", "enable", "disable"}},
-				{Name: "todolistgroups", Category: "core", Description: "Manage to-do list groups", Actions: []string{"list", "show", "create", "update", "position", "copy"}},
+				{Name: "todolistgroups", Category: "core", Description: "Manage to-do list groups", Actions: []string{"list", "show", "create", "update", "position", "ungroup", "copy"}},
 				{Name: "messages", Category: "core", Description: "Manage messages", Actions: []string{"list", "show", "create", "update", "publish", "pin", "unpin", "move", "copy", "trash", "archive", "restore"}},
-				{Name: "chat", Category: "core", Description: "Chat in real-time", Actions: []string{"list", "messages", "post", "upload", "line", "update", "delete"}},
-				{Name: "pings", Category: "core", Description: "Talk to people directly", Actions: []string{"list", "show", "start", "messages", "post", "upload"}},
+				{Name: "chat", Category: "core", Description: "Chat in real-time", Actions: []string{"list", "messages", "post", "reply", "upload", "line", "update", "delete"}},
+				{Name: "pings", Category: "core", Description: "Talk to people directly", Actions: []string{"list", "show", "start", "recipients", "messages", "post", "upload"}},
 				{Name: "cards", Category: "core", Description: "Manage Kanban cards", Actions: []string{"list", "show", "create", "update", "move", "copy", "done", "columns", "wormholes", "steps", "trash", "archive", "restore"}},
 				{Name: "files", Category: "core", Description: "Manage files, documents, and folders", Actions: []string{"list", "show", "versions", "replace", "download", "update", "move", "copy", "trash", "archive", "restore"}},
 				{Name: "checkins", Category: "core", Description: "View automatic check-ins", Actions: []string{"questions", "question", "answers", "answer", "reminders"}},
@@ -56,6 +56,8 @@ func CommandCategories() []CommandCategory {
 			Commands: []CommandInfo{
 				{Name: "assign", Category: "shortcut", Description: "Assign someone to a to-do, card, or step"},
 				{Name: "unassign", Category: "shortcut", Description: "Remove assignment from a to-do, card, or step"},
+				{Name: "move", Category: "shortcut", Description: "Move any item to another project by ID or URL"},
+				{Name: "copy", Category: "shortcut", Description: "Copy any item by ID or URL"},
 				{Name: "spotlight", Category: "shortcut", Description: "Spotlight a recording on its project page"},
 				{Name: "unspotlight", Category: "shortcut", Description: "Remove a recording's spotlight"},
 				{Name: "attach", Category: "shortcut", Description: "Upload and stage an attachment"},
@@ -96,6 +98,7 @@ func CommandCategories() []CommandCategory {
 				{Name: "templates", Category: "organization", Description: "Manage project and to-do list templates", Actions: []string{"list", "show", "create", "update", "delete", "construct", "construction", "library", "copy", "copy-status"}},
 				{Name: "webhooks", Category: "organization", Description: "Manage webhooks", Actions: []string{"list", "show", "create", "update", "delete"}},
 				{Name: "lineup", Category: "organization", Description: "Manage lineup markers", Actions: []string{"list", "create", "update", "delete"}},
+				{Name: "stacks", Category: "organization", Description: "Group projects into folders on your Home", Actions: []string{"list", "show", "create", "update", "delete"}},
 			},
 		},
 		{
@@ -109,7 +112,7 @@ func CommandCategories() []CommandCategory {
 				{Name: "embeds", Category: "communication", Description: "Embed videos, charts and other links in rich text", Actions: []string{"create", "show"}},
 				{Name: "comments", Category: "communication", Description: "Manage comments", Actions: []string{"create", "list", "show", "thread", "update", "trash", "archive", "restore"}},
 				{Name: "boost", Category: "communication", Description: "Manage boosts (reactions)", Actions: []string{"list", "show", "create", "update", "delete"}},
-				{Name: "notifications", Category: "communication", Description: "View and manage notifications", Actions: []string{"list", "read", "bubbleups"}},
+				{Name: "notifications", Category: "communication", Description: "View and manage notifications", Actions: []string{"list", "read", "unread", "bubbleups"}},
 				{Name: "inbox", Category: "communication", Description: "Poll addressed items from the account event feed (agents only)"},
 			},
 		},
@@ -161,6 +164,22 @@ func CommandCategories() []CommandCategory {
 	}
 }
 
+// withVisibleFeedback lists feedback under Additional Commands while it is
+// shown in help. It is not in the static catalog because it ships dark.
+func withVisibleFeedback(cmd *cobra.Command, categories []CommandCategory) []CommandCategory {
+	fb, _, err := cmd.Root().Find([]string{"feedback"})
+	if err != nil || fb == cmd.Root() || fb.Hidden {
+		return categories
+	}
+	for i := range categories {
+		if categories[i].Name == "Additional Commands" {
+			categories[i].Commands = append(categories[i].Commands,
+				CommandInfo{Name: "feedback", Category: "additional", Description: fb.Short})
+		}
+	}
+	return categories
+}
+
 // CatalogCommandNames returns all command names from the catalog.
 // Used by tests to verify catalog matches registered commands.
 func CatalogCommandNames() []string {
@@ -188,7 +207,7 @@ func NewCommandsCmd() *cobra.Command {
 		Long:    "List all available basecamp commands organized by category.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
-			categories := CommandCategories()
+			categories := withVisibleFeedback(cmd, CommandCategories())
 
 			// For styled terminal output, render grouped columns directly
 			if app.Output.EffectiveFormat() == output.FormatStyled {

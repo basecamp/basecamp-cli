@@ -506,6 +506,20 @@ load test_helper
   assert_output_contains "COMMANDS"
 }
 
+@test "groups given a project report a missing subcommand" {
+  create_credentials
+  create_global_config '{"account_id": 99999}'
+
+  for group in todos templates people; do
+    run basecamp "$group" --in 123 --json
+    assert_failure
+    assert_json_value '.ok' 'false'
+    assert_json_value '.code' 'usage'
+    assert_json_value '.error' 'subcommand required'
+    assert_json_value '.hint' "Usage: basecamp $group <command> [flags]"
+  done
+}
+
 @test "messages --json shows structured JSON help" {
   create_credentials
   create_global_config '{"account_id": 99999}'
@@ -636,4 +650,30 @@ stop_unavailable_api_stub() {
   assert_json_value '.ok' 'false'
   assert_json_value '.code' 'api_error'
   assert_json_value '.retryable' 'true'
+}
+
+# The session queue's commands promise exit 1 for a usage error in their
+# help, and a session branches on the status: a stray argument is one,
+# refused before any profile is read.
+
+@test "connect next with an argument exits as a usage error" {
+  run basecamp connect next stray -P agent
+  assert_exit_code 1
+  assert_output_contains "takes no arguments"
+}
+
+@test "connect pending with two event ids exits as a usage error" {
+  run basecamp connect pending 1 2 -P agent
+  assert_exit_code 1
+  assert_output_contains "accepts at most 1 arg(s), received 2"
+}
+
+@test "connect ack without an event id, or with two, exits as a usage error" {
+  run basecamp connect ack -P agent
+  assert_exit_code 1
+  assert_json_value '.code' 'usage'
+
+  run basecamp connect ack 1 2 -P agent
+  assert_exit_code 1
+  assert_json_value '.code' 'usage'
 }

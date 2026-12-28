@@ -42,8 +42,7 @@ const (
 	StateQueued RecordState = "queued"
 	// StateBlocked is retained and retried: a reason, never a transport
 	// failure dressed up as a verdict. Retried by the intake sweep, on
-	// admission.NextBlockedRetry's schedule (Intake.sweepBlockedRetries), and
-	// by a person at any time with `basecamp connect redispatch <id>`.
+	// admission.NextBlockedRetry's schedule (Intake.sweepBlockedRetries).
 	StateBlocked RecordState = "blocked"
 	// StateDispatched was handed to a worker.
 	StateDispatched RecordState = "dispatched"
@@ -55,6 +54,17 @@ const (
 	// becomes held where it would have waited for a worker, and only a
 	// person's redispatch or discard moves it on. It keeps its snapshot.
 	StateHeld RecordState = "held"
+	// StateSessionPending is a trusted request a connector started with
+	// --session-queue keeps for a session to read (`basecamp connect next`)
+	// instead of printing it and closing it. It keeps its snapshot, and
+	// leaves only for discarded: as handed_off when a session acks it
+	// (`basecamp connect ack`), or by_operator when a person discards it.
+	// Nothing else moves it. No start, plain or with an orchestrator, hands
+	// it off again or runs it, and it does not expire. A hold tags it for
+	// review like any record not finished, and does not move it: a tagged
+	// one is withheld from the session (SessionQueue) until a person
+	// discards it.
+	StateSessionPending RecordState = "session_pending"
 )
 
 // Lane names which lane first served an event. It is diagnostic: dedupe is by
@@ -956,6 +966,11 @@ END;
 	// with, so a request handed off again gets the same one. See
 	// ledger_acks.go.
 	migrationAcks,
+
+	// Migration 17. The session queue: the policy each verdict was made
+	// under, and when a request was kept for a session. See
+	// ledger_session.go.
+	migrationSessionQueue,
 }
 
 // migrationBlockedRetrySchedule is migration 14.

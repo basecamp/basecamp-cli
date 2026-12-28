@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -91,6 +92,37 @@ func TestARequestFromBeforeTheRunIsNotHandedOff(t *testing.T) {
 	r := getRecord(t, ledger, 1)
 	assert.Equal(t, StateDiscarded, r.State)
 	assert.Equal(t, ReasonBeforeThisRun, r.Reason)
+}
+
+func TestAnOldRequestIsLoggedOnlyAfterDiscardSucceeds(t *testing.T) {
+	for _, failSave := range []bool{false, true} {
+		name := "saved"
+		if failSave {
+			name = "save_failed"
+		}
+		t.Run(name, func(t *testing.T) {
+			ledger := newTestLedger(t)
+			admitOn(t, ledger, 1, "recording:1")
+			record := getRecord(t, ledger, 1)
+			var out, logs bytes.Buffer
+			opts := handoffOptions(ledger, &out)
+			opts.Started = opts.Started.Add(time.Hour)
+			opts.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+			if failSave {
+				require.NoError(t, ledger.Close())
+			}
+			err := handOff(t.Context(), opts, opts.Policy, record)
+			if failSave {
+				require.Error(t, err)
+				assert.NotContains(t, logs.String(), "is not handed off")
+			} else {
+				require.NoError(t, err)
+				assert.Contains(t, logs.String(), "is not handed off")
+				assert.Equal(t, ReasonBeforeThisRun, getRecord(t, ledger, 1).Reason)
+			}
+			assert.Empty(t, out.String())
+		})
+	}
 }
 
 // Only the projects the agent serves, narrowed to the run's --project.
@@ -340,4 +372,39 @@ func TestTheLineSaysWhetherTheOwnerAsked(t *testing.T) {
 			assert.Contains(t, out.String(), `"owner":`, "false is written, not left out")
 		})
 	}
+}
+
+// A run that does the work itself is given each request after its line is
+// written and before its record is closed. A delivery that fails leaves the
+// record open, so the request is delivered again rather than lost; one that
+// succeeds closes it, and it is not delivered twice.
+func TestARequestIsDeliveredBeforeItsRecordIsClosed(t *testing.T) {
+	ledger := newTestLedger(t)
+	admitOn(t, ledger, 1, "recording:1")
+	var out bytes.Buffer
+	opts := handoffOptions(ledger, &out)
+	var delivered []int64
+	fail := true
+	opts.Deliver = func(ctx context.Context, line HandoffLine) error {
+		record, ok, err := ledger.Get(ctx, line.EventID)
+		require.NoError(t, err)
+		require.True(t, ok)
+		assert.Equal(t, StateAdmitted, record.State, "the record is still open while it is delivered")
+		if fail {
+			return assert.AnError
+		}
+		delivered = append(delivered, line.EventID)
+		return nil
+	}
+
+	require.ErrorIs(t, handOffReady(context.Background(), opts), assert.AnError)
+	assert.Equal(t, StateAdmitted, getRecord(t, ledger, 1).State)
+
+	fail = false
+	require.NoError(t, handOffReady(context.Background(), opts))
+	require.NoError(t, handOffReady(context.Background(), opts))
+	assert.Equal(t, []int64{1}, delivered)
+	r := getRecord(t, ledger, 1)
+	assert.Equal(t, StateDiscarded, r.State)
+	assert.Equal(t, ReasonHandedOff, r.Reason)
 }

@@ -58,7 +58,7 @@ func TestBubbleUpAddAcceptsAURL(t *testing.T) {
 	app, transport, _ := setupPersonalFeedApp(t, bubbleUpRoute(42, http.MethodPost))
 
 	require.NoError(t, executeRecordingCommand(NewBubbleUpCmd(), app, "add",
-		"https://3.basecamp.com/99999/buckets/89/todos/42"))
+		"https://3.basecamp.com/0099999/buckets/89/todos/42"))
 
 	assert.Equal(t, bubbleUpRecordingPath(42), transport.last(t).Path)
 }

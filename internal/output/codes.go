@@ -35,9 +35,11 @@ const (
 const (
 	CodeValidation    = "validation"
 	CodeLimitExceeded = "limit_exceeded"
+	CodeCacheMiss     = "cache_miss"
 
 	ExitValidation = 9  // Validation error (422)
 	ExitLimit      = 10 // Account limit reached (507)
+	ExitCacheMiss  = 11 // A cache-only read found nothing stored
 )
 
 // CodeInterrupted marks a command the person stopped with Ctrl-C after it
@@ -76,6 +78,19 @@ const CodeKeyringUnavailable = "keyring_unavailable"
 // says how to see the result once the work is done.
 const CodeInProgress = "in_progress"
 
+// CodeSessionQueueNotRunning marks a call on a profile's session queue with
+// no connector running it (`basecamp connect next`, `pending`), and
+// CodeSessionQueueStopped one whose connector stopped before it answered.
+// A session reading the queue starts the connector on the first and calls
+// again on the second, so each has an exit status of its own. Neither took
+// anything from the queue.
+const (
+	CodeSessionQueueNotRunning = "session_queue_not_running"
+	ExitSessionQueueNotRunning = 11
+	CodeSessionQueueStopped    = "session_queue_stopped"
+	ExitSessionQueueStopped    = 12
+)
+
 // ExitCodeFor returns the exit code for a given error code.
 func ExitCodeFor(code string) int {
 	switch code {
@@ -83,12 +98,18 @@ func ExitCodeFor(code string) int {
 		return ExitValidation
 	case CodeLimitExceeded:
 		return ExitLimit
+	case CodeCacheMiss:
+		return ExitCacheMiss
 	case CodeInterrupted:
 		return ExitInterrupted
 	case CodeTerminated:
 		return ExitTerminated
 	case CodeBusy, CodeLockUnavailable, CodeKeyringUnavailable:
 		return ExitRateLimit
+	case CodeSessionQueueNotRunning:
+		return ExitSessionQueueNotRunning
+	case CodeSessionQueueStopped:
+		return ExitSessionQueueStopped
 	}
 	return clioutput.ExitCodeFor(code)
 }

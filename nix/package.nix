@@ -3,12 +3,12 @@
 buildGoModule.override { go = go_1_26; } (finalAttrs: {
   pname = "basecamp";
   # Updated automatically by scripts/update-nix-flake.sh on each release.
-  version = "0.25.0";
+  version = "0.36.0";
 
   src = lib.cleanSource ./..;
 
   # To update: set to lib.fakeHash, run `nix build`, use the hash from the error.
-  vendorHash = "sha256-HQ4TfynVR5D3mNaiL05G9j7JVWejhvIh+dz9g47fZHw=";
+  vendorHash = "sha256-XWNU0qzEyOqGMYh5o9w3mZM8N/qYCOufjxtRT74YYZA=";
 
   subPackages = [ "cmd/basecamp" ];
 

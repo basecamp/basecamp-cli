@@ -16,13 +16,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/embeds"
 	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
 const (
 	embedVideoURL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 	embedChartURL = "https://dash.37signals.com/widgets/abc"
-	embedCardURL  = "https://3.basecamp.com/99999/buckets/123/card_tables/cards/789"
+	embedCardURL  = "https://3.basecamp.com/0099999/buckets/123/card_tables/cards/789"
 )
 
 type embedReply struct {
@@ -125,9 +126,9 @@ func embedJSON(url, status, sgid string) string {
 
 func fastEmbedPolling(t *testing.T, wait time.Duration) {
 	t.Helper()
-	interval, deadline := embedPollInterval, embedWait
-	embedPollInterval, embedWait = time.Millisecond, wait
-	t.Cleanup(func() { embedPollInterval, embedWait = interval, deadline })
+	interval, deadline := embeds.PollInterval, embeds.Wait
+	embeds.PollInterval, embeds.Wait = time.Millisecond, wait
+	t.Cleanup(func() { embeds.PollInterval, embeds.Wait = interval, deadline })
 }
 
 func runEmbedCommand(cmd *cobra.Command, app *appctx.App, args ...string) (string, error) {

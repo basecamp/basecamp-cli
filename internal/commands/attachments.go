@@ -45,8 +45,9 @@ func NewAttachmentsCmd() *cobra.Command {
 		Long: `List and download file attachments embedded in Basecamp items.
 
 Attachments are files embedded in rich text content via <bc-attachment>
-elements. Use 'list' to inspect them or 'download' to save them locally.`,
-		Annotations: map[string]string{"agent_notes": "Parses <bc-attachment> tags from item content\nWorks on any recording type — todos, messages, cards, comments\nUse --type to skip the generic recording lookup when you know the type\nSupports --out - for stdout streaming (single file only)"},
+elements, and files posted in a Ping or Campfire. Use 'list' to inspect them
+or 'download' to save them locally.`,
+		Annotations: map[string]string{"agent_notes": "Parses <bc-attachment> tags from item content\nWorks on any recording type — todos, messages, cards, comments, Ping and Campfire lines\nUse --type to skip the generic recording lookup when you know the type\nSupports --out - for stdout streaming (single file only)"},
 	}
 
 	cmd.AddCommand(
@@ -70,14 +71,15 @@ func newAttachmentsListCmd() *cobra.Command {
 		Long: `List all file attachments embedded in an item's content.
 
 Attachments are extracted from the item's rich text content (HTML). This works
-on any item type: todos, messages, cards, comments, documents, etc.
+on any item type: todos, messages, cards, comments, documents, etc. A chat or
+Ping line lists the files posted in it.
 
 You can pass either an ID or a Basecamp URL:
   basecamp attachments list 789
-  basecamp attachments list https://3.basecamp.com/123/buckets/456/todos/789`,
+  basecamp attachments list https://3.basecamp.com/0000123/buckets/456/todos/789`,
 		Example: `  basecamp attachments list 789
   basecamp attachments list 789 --type todo
-  basecamp attachments list https://3.basecamp.com/123/buckets/456/todos/789 --json`,
+  basecamp attachments list https://3.basecamp.com/0000123/buckets/456/todos/789 --json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<id|url>")
@@ -120,7 +122,10 @@ func runAttachmentsList(cmd *cobra.Command, arg, recordType string) error {
 		return err
 	}
 
-	attachments := richtext.ParseAttachments(extractContentField(data))
+	attachments, err := itemAttachments(data)
+	if err != nil {
+		return err
+	}
 
 	// An occurrence shows its event's description but has comments of its
 	// own, so reads name it by its URL and a comment goes to its recording.
@@ -220,11 +225,13 @@ func newAttachmentsDownloadCmd() *cobra.Command {
 		Long: `Download file attachments from any Basecamp recording.
 
 Fetches the recording's rich text content, extracts <bc-attachment> elements,
-and downloads the referenced files in parallel.
+and downloads the referenced files in parallel. A file posted in a Ping or
+Campfire downloads from its chat line.
 
 You can pass a recording ID or URL:
   basecamp attachments download 789
-  basecamp attachments download https://3.basecamp.com/123/buckets/456/messages/789
+  basecamp attachments download https://3.basecamp.com/0000123/buckets/456/messages/789
+  basecamp attachments download https://3.basecamp.com/0000123/circles/456@789
 
 Options:
   --out <dir>     Output directory (default: current directory)
@@ -264,8 +271,11 @@ Options:
 				idStr = target.url
 			}
 
-			// Parse all attachments (same parser as list — consistent indexes)
-			allAttachments := richtext.ParseAttachments(extractContentField(data))
+			// Same attachments as list — consistent indexes
+			allAttachments, err := itemAttachments(data)
+			if err != nil {
+				return err
+			}
 			if len(allAttachments) == 0 {
 				return output.ErrUsageHint(
 					"No downloadable attachments found",
@@ -525,6 +535,16 @@ func fetchAttachmentItem(cmd *cobra.Command, app *appctx.App, target attachmentT
 	}
 
 	return data, nil
+}
+
+// itemAttachments returns the files embedded in an item's rich text,
+// followed by those a chat upload line carries.
+func itemAttachments(item map[string]any) ([]richtext.ParsedAttachment, error) {
+	posted, err := uploadLineAttachments(item)
+	if err != nil {
+		return nil, err
+	}
+	return append(richtext.ParseAttachments(extractContentField(item)), posted...), nil
 }
 
 // extractContentField extracts the rich-text HTML content from a recording's

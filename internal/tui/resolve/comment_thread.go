@@ -65,7 +65,7 @@ func (ct *CommentThread) renderRecordingHeader() string {
 	var header strings.Builder
 
 	// Type and title
-	typeName := format.RecordingTypeName(rec.Type)
+	typeName := format.RecordingTypeName(string(rec.Type))
 	header.WriteString(typeStyle.Render(typeName) + " ")
 	header.WriteString(titleStyle.Render(rec.Title))
 

@@ -166,34 +166,34 @@ func startConnectSetupServer(t *testing.T) *connectSetupServer {
 			}
 			writeJSON(w, profile)
 		case setupOperatorToken:
-			writeJSON(w, map[string]any{"id": setupOperatorPerson, "name": "Operator", "personable_type": "User"})
+			writeJSON(w, map[string]any{"id": setupOperatorPerson, "name": "Operator", "personable_type": "User", "client": false})
 		case setupBotToken:
-			writeJSON(w, map[string]any{"id": setupBotPerson, "name": "Bot", "personable_type": "User"})
+			writeJSON(w, map[string]any{"id": setupBotPerson, "name": "Bot", "personable_type": "User", "client": false})
 		default:
 			w.WriteHeader(http.StatusUnauthorized)
 		}
 	})
-	mux.HandleFunc(fmt.Sprintf("/999/people/%d", setupOperatorPerson), func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc(fmt.Sprintf("/999/people/%d.json", setupOperatorPerson), func(w http.ResponseWriter, _ *http.Request) {
 		if s.refusePeople {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		writeJSON(w, map[string]any{"id": setupOperatorPerson, "name": "Operator", "personable_type": "User"})
+		writeJSON(w, map[string]any{"id": setupOperatorPerson, "name": "Operator", "personable_type": "User", "client": false})
 	})
-	mux.HandleFunc(fmt.Sprintf("/999/people/%d", setupOperatorPerson+1), func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(fmt.Sprintf("/999/people/%d.json", setupOperatorPerson+1), func(w http.ResponseWriter, r *http.Request) {
 		if bearer(r) != setupOperatorToken {
 			w.WriteHeader(http.StatusForbidden) // as bc3 refuses an Agent today
 			return
 		}
-		writeJSON(w, map[string]any{"id": setupOperatorPerson + 1, "name": "Colleague", "personable_type": "User"})
+		writeJSON(w, map[string]any{"id": setupOperatorPerson + 1, "name": "Colleague", "personable_type": "User", "client": false})
 	})
-	mux.HandleFunc(fmt.Sprintf("/999/people/%d", setupAgentPerson), func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc(fmt.Sprintf("/999/people/%d.json", setupAgentPerson), func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{"id": setupAgentPerson, "name": "Marie Chef", "personable_type": "Agent"})
 	})
-	mux.HandleFunc(fmt.Sprintf("/999/people/%d", setupPeerAgent), func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc(fmt.Sprintf("/999/people/%d.json", setupPeerAgent), func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{"id": setupPeerAgent, "name": "Peer (agent)", "personable_type": "Agent"})
 	})
-	mux.HandleFunc(fmt.Sprintf("/999/people/%d", setupClientPerson), func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc(fmt.Sprintf("/999/people/%d.json", setupClientPerson), func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{"id": setupClientPerson, "name": "Client", "personable_type": "User", "client": true})
 	})
 	mux.HandleFunc("/999/events/stream_ticket.json", func(w http.ResponseWriter, r *http.Request) {
@@ -228,13 +228,13 @@ func startConnectSetupServer(t *testing.T) *connectSetupServer {
 		}
 		writeJSON(w, projects)
 	})
-	mux.HandleFunc(fmt.Sprintf("/999/projects/%d", setupProject), func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(fmt.Sprintf("/999/projects/%d.json", setupProject), func(w http.ResponseWriter, r *http.Request) {
 		projectRead(w, r, map[string]any{"id": setupProject, "name": "Connector"})
 	})
 	mux.HandleFunc(fmt.Sprintf("/999/projects/%d/people.json", setupProject), func(w http.ResponseWriter, r *http.Request) {
 		projectRead(w, r, []any{})
 	})
-	mux.HandleFunc(fmt.Sprintf("/999/projects/%d", setupProject2), func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(fmt.Sprintf("/999/projects/%d.json", setupProject2), func(w http.ResponseWriter, r *http.Request) {
 		projectRead(w, r, map[string]any{"id": setupProject2, "name": "Launch"})
 	})
 	mux.HandleFunc(fmt.Sprintf("/999/projects/%d/people.json", setupProject2), func(w http.ResponseWriter, r *http.Request) {
@@ -1293,7 +1293,7 @@ func TestConnectSetupRefusesToRebindToAnotherIdentity(t *testing.T) {
 	var apiErr *output.Error
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, output.CodeAuth, apiErr.Code)
-	assert.Contains(t, apiErr.Message, "remove")
+	assert.Contains(t, apiErr.Message, "--reset")
 	after, err := os.ReadFile(connectSetupPath(t, "bot"))
 	require.NoError(t, err)
 	assert.Equal(t, before, after)
@@ -1622,11 +1622,11 @@ func TestConnectSetupLetsAPersonIntoOnePing(t *testing.T) {
 	const ping int64 = 2085958513
 	const guest int64 = 1007
 	s := startConnectSetupServer(t)
-	s.bodies = map[string]any{fmt.Sprintf("/999/circles/%d", ping): map[string]any{
+	s.bodies = map[string]any{fmt.Sprintf("/999/circles/%d.json", ping): map[string]any{
 		"id": ping, "title": "Launch",
 		"people": []map[string]any{
-			{"id": setupOperatorPerson, "name": "Operator", "personable_type": "User"},
-			{"id": guest, "name": "Jorge", "personable_type": "User"},
+			{"id": setupOperatorPerson, "name": "Operator", "personable_type": "User", "client": false},
+			{"id": guest, "name": "Jorge", "personable_type": "User", "client": false},
 			{"id": setupClientPerson, "name": "Client", "personable_type": "User", "client": true},
 			{"id": setupPeerAgent, "name": "Peer (agent)", "personable_type": "Agent"},
 		},
@@ -1679,4 +1679,72 @@ func TestConnectSetupLetsAPersonIntoOnePing(t *testing.T) {
 	f, err = run("--disallow-in-ping", fmt.Sprintf("%d:%d", ping, guest))
 	require.NoError(t, err)
 	assert.Nil(t, f.Pings)
+}
+
+func TestConnectSetupCampfireOptIn(t *testing.T) {
+	s := startConnectSetupServer(t)
+	s.bodies = map[string]any{"/999/chats/8000.json": map[string]any{"id": 8000, "bucket": map[string]any{"id": setupProject}}}
+	app := connectSetupApp(t, s, "agent")
+	fire := fmt.Sprintf("%d:8000", setupProject)
+	out, err := runConnectSetupCmd(t, app, "--operator", fmt.Sprint(setupOperatorPerson), "--serve", fmt.Sprint(setupProject), "--listen-campfire", fire)
+	require.NoError(t, err, out)
+	f, err := setup.Load(connectSetupPath(t, "agent"))
+	require.NoError(t, err)
+	assert.Equal(t, []int64{8000}, f.Projects[setupProject].ListenCampfires)
+	assert.Contains(t, connectShowDisplay("", f, false)[fmt.Sprintf("project_%d", setupProject)], "listens to Campfire 8000 without mentions")
+	out, err = runConnectSetupCmd(t, app, "--serve", fmt.Sprint(setupProject))
+	require.NoError(t, err, out)
+	f, err = setup.Load(connectSetupPath(t, "agent"))
+	require.NoError(t, err)
+	assert.Equal(t, []int64{8000}, f.Projects[setupProject].ListenCampfires)
+	s.mu.Lock()
+	delete(s.bodies, "/999/chats/8000.json")
+	s.mu.Unlock()
+	out, err = runConnectSetupCmd(t, app, "--no-listen-campfire", fire)
+	require.NoError(t, err, out)
+	f, err = setup.Load(connectSetupPath(t, "agent"))
+	require.NoError(t, err)
+	assert.Empty(t, f.Projects[setupProject].ListenCampfires)
+}
+
+func TestConnectSetupCampfireFlagsRefuseBadInput(t *testing.T) {
+	for _, raw := range []string{"", "123", "0:8000", "123:0", "123:-1", "123:8000:9", "abc:8000"} {
+		_, err := (&connectSetupFlags{listenCampfires: []string{raw}}).changes()
+		require.Error(t, err, raw)
+	}
+	_, err := (&connectSetupFlags{listenCampfires: []string{"123:8000"}, unlistenCampfires: []string{"123:8000"}}).changes()
+	require.ErrorContains(t, err, "both")
+}
+
+func TestConnectSetupRefusesAnUnverifiedCampfire(t *testing.T) {
+	for name, body := range map[string]any{
+		"missing":         nil,
+		"another project": map[string]any{"id": 8000, "bucket": map[string]any{"id": setupProject2}},
+		"no project":      map[string]any{"id": 8000},
+		"another id":      map[string]any{"id": 9000, "bucket": map[string]any{"id": setupProject}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := startConnectSetupServer(t)
+			if body != nil {
+				s.bodies = map[string]any{"/999/chats/8000.json": body}
+			}
+			app := connectSetupApp(t, s, "agent")
+			out, err := runConnectSetupCmd(t, app, "--operator", fmt.Sprint(setupOperatorPerson), "--serve", fmt.Sprint(setupProject))
+			require.NoError(t, err, out)
+			path := connectSetupPath(t, "agent")
+			before, err := os.ReadFile(path)
+			require.NoError(t, err)
+			out, err = runConnectSetupCmd(t, app, "--listen-campfire", fmt.Sprintf("%d:8000", setupProject))
+			require.Error(t, err, out)
+			assert.Contains(t, err.Error(), "Campfire 8000")
+			if body != nil {
+				assert.Contains(t, err.Error(), "was not returned in project")
+			} else {
+				assert.Contains(t, err.Error(), "HTTP 404")
+			}
+			after, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, before, after)
+		})
+	}
 }

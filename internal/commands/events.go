@@ -25,7 +25,7 @@ func NewEventsCmd() *cobra.Command {
 
 You can pass either an ID or a Basecamp URL:
   basecamp events 789
-  basecamp events https://3.basecamp.com/123/buckets/456/todos/789
+  basecamp events https://3.basecamp.com/0000123/buckets/456/todos/789
 
 Events track all changes to an item. Common event actions:
 - created - Item was created

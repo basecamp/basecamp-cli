@@ -41,7 +41,7 @@ func TestScheduleMoveToProject(t *testing.T) {
 func TestScheduleMoveTakesAnOccurrenceURLAsItsSeries(t *testing.T) {
 	transport := scheduleFilingTransport()
 	run := runFamilyCommand(t, transport, NewScheduleCmd(), "move",
-		"https://3.basecamp.com/99999/buckets/123/schedule_entries/456/occurrences/20261101", "--to-schedule", "900")
+		"https://3.basecamp.com/0099999/buckets/123/schedule_entries/456/occurrences/20261101", "--to-schedule", "900")
 	require.NoError(t, run.err)
 	assert.Equal(t, []string{"/99999/recordings/456/moves"}, transport.posts)
 }

@@ -190,12 +190,12 @@ func TestTodolistsPositionURLArgPassesValidation(t *testing.T) {
 	// A todolist URL should extract its ID and get past validation, reaching the
 	// network layer (which fails) — not a "Invalid todolist ID" usage error.
 	err := executeCommand(cmd, app,
-		"https://3.basecamp.com/99999/buckets/2/todolists/789", "--to", "1")
+		"https://3.basecamp.com/0099999/buckets/2/todolists/789", "--to", "1")
 
 	require.NotNil(t, err)
 	var e *output.Error
 	if errors.As(err, &e) {
-		assert.NotEqual(t, "Invalid todolist ID", e.Message)
+		assert.NotEqual(t, output.CodeUsage, e.Code, "the URL was refused: %s", e.Message)
 	}
 }
 
@@ -206,9 +206,9 @@ func TestTodolistsPositionRejectsWrongURLType(t *testing.T) {
 		name string
 		url  string
 	}{
-		{"todo URL", "https://3.basecamp.com/99999/buckets/2/todos/789"},
-		{"card URL", "https://3.basecamp.com/99999/buckets/2/card_tables/cards/789"},
-		{"todolists collection URL", "https://3.basecamp.com/99999/buckets/2/todolists"},
+		{"todo URL", "https://3.basecamp.com/0099999/buckets/2/todos/789"},
+		{"card URL", "https://3.basecamp.com/0099999/buckets/2/card_tables/cards/789"},
+		{"todolists collection URL", "https://3.basecamp.com/0099999/buckets/2/todolists"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -701,7 +701,7 @@ func TestTodolistsPositionSingleBreadcrumbProjectFromURL(t *testing.T) {
 	project := ""
 	cmd := newTodolistsPositionCmd(&project)
 	err := executeCommand(cmd, app,
-		"https://3.basecamp.com/99999/buckets/42/todolists/789", "--to", "1")
+		"https://3.basecamp.com/0099999/buckets/42/todolists/789", "--to", "1")
 	require.NoError(t, err)
 
 	env := decodeEnvelope(t, buf)

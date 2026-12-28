@@ -30,7 +30,7 @@ func TestIsStorageURL(t *testing.T) {
 	}{
 		{"https://storage.3.basecamp.com/123/blobs/abc/download/file.eml", true},
 		{"https://storage.3.basecamp.com/99/blobs/def-ghi/download/My%20Doc.pdf", true},
-		{"https://3.basecamp.com/123/buckets/456/uploads/789", false},
+		{"https://3.basecamp.com/0000123/buckets/456/uploads/789", false},
 		{"789", false},
 		{"", false},
 		{"https://storage.3.basecamp.com/123/blobs/abc", false},                  // no /download/
@@ -220,7 +220,7 @@ func TestFilesUpdateDocumentTitlePreservesExistingContent(t *testing.T) {
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -229,7 +229,7 @@ func TestFilesUpdateDocumentTitlePreservesExistingContent(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "Updated title", body["title"])
-	assert.Equal(t, "<div>Existing body</div>", body["content"])
+	assert.NotContains(t, body, "content", "Basecamp keeps the content the PUT leaves out (bc3#15113)")
 }
 
 func TestFilesUpdateDocumentContentPreservesExistingTitle(t *testing.T) {
@@ -238,7 +238,7 @@ func TestFilesUpdateDocumentContentPreservesExistingTitle(t *testing.T) {
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "Updated **body**")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "Updated **body**", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -246,7 +246,7 @@ func TestFilesUpdateDocumentContentPreservesExistingTitle(t *testing.T) {
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	assert.Equal(t, "Existing title", body["title"])
+	assert.NotContains(t, body, "title", "Basecamp keeps the title the PUT leaves out (bc3#15113)")
 	assert.Equal(t, "<p>Updated <strong>body</strong></p>", body["content"])
 }
 
@@ -256,7 +256,7 @@ func TestFilesUpdateDocumentEmptyTitleClearsWhilePreservingContent(t *testing.T)
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -264,8 +264,9 @@ func TestFilesUpdateDocumentEmptyTitleClearsWhilePreservingContent(t *testing.T)
 	err = json.Unmarshal(transport.capturedBody, &body)
 	require.NoError(t, err)
 
-	_, hasTitle := body["title"]
-	assert.False(t, hasTitle)
+	title, hasTitle := body["title"]
+	require.True(t, hasTitle, "the title is cleared by sending it as \"\", not by leaving it out")
+	assert.Equal(t, "", title)
 	assert.Equal(t, "<div>Existing body</div>", body["content"])
 }
 
@@ -275,7 +276,7 @@ func TestFilesUpdateDocumentEmptyContentClearsWhilePreservingTitle(t *testing.T)
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--content", "", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -284,12 +285,14 @@ func TestFilesUpdateDocumentEmptyContentClearsWhilePreservingTitle(t *testing.T)
 	require.NoError(t, err)
 
 	assert.Equal(t, "Existing title", body["title"])
-	_, hasContent := body["content"]
-	assert.False(t, hasContent)
+	content, hasContent := body["content"]
+	require.True(t, hasContent, "the content is cleared by sending it as \"\", not by leaving it out")
+	assert.Equal(t, "", content)
 }
 
-// A Replace that omits both fields is rejected by the SDK and by BC3, so the
-// CLI fails fast as a usage error — before any request is spent.
+// Clearing both fields would empty the whole document; the CLI refuses that
+// by policy (the server would accept it) and fails fast as a usage error,
+// before any request is spent.
 func TestFilesUpdateDocumentRejectsClearingBothFields(t *testing.T) {
 	transport := &mockFilesUpdateTransport{}
 	app := showTestApp(t, transport)
@@ -499,7 +502,7 @@ func TestFilesUpdateDocumentRealTitleWhitespaceContentPreservesExistingContent(t
 	app.Config.ProjectID = "456"
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title", "--content", "   ")
+	err := executeMessagesCommand(cmd, app, "update", "999", "--type", "document", "--title", "Updated title", "--content", "   ", "--overwrite")
 	require.NoError(t, err)
 	require.NotEmpty(t, transport.capturedBody)
 
@@ -508,7 +511,7 @@ func TestFilesUpdateDocumentRealTitleWhitespaceContentPreservesExistingContent(t
 	require.NoError(t, err)
 
 	assert.Equal(t, "Updated title", body["title"])
-	assert.Equal(t, "<div>Existing body</div>", body["content"])
+	assert.NotContains(t, body, "content", "Basecamp keeps the content the PUT leaves out (bc3#15113)")
 }
 
 // mockFilesUploadUpdateTransport supports typed --type upload PUTs; captures the body.
@@ -951,7 +954,7 @@ func filesProjectScopedRoutes() []stubRoute {
 		projectsRoute(),
 		{method: http.MethodGet, path: "/99999/projects/123.json", status: http.StatusOK,
 			body: `{"id":123,"name":"Test Project","dock":[{"id":555,"name":"vault","title":"Docs & Files","enabled":true}]}`},
-		{method: http.MethodGet, path: "/99999/vaults/555", status: http.StatusOK, body: `{"id":555,"title":"Docs & Files"}`},
+		{method: http.MethodGet, path: "/99999/vaults/555.json", status: http.StatusOK, body: `{"id":555,"title":"Docs & Files"}`},
 		{method: http.MethodGet, path: "/99999/vaults/555/vaults.json", status: http.StatusOK, body: `[]`},
 		{method: http.MethodGet, path: "/99999/vaults/555/uploads.json", status: http.StatusOK, body: `[]`},
 		{method: http.MethodGet, path: "/99999/vaults/555/documents.json", status: http.StatusOK, body: `[]`},
@@ -1303,7 +1306,7 @@ func TestFilesVersionsAcceptsURL(t *testing.T) {
 	app := showTestApp(t, transport)
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "versions", "https://3.basecamp.com/99999/buckets/456/uploads/789")
+	err := executeMessagesCommand(cmd, app, "versions", "https://3.basecamp.com/0099999/buckets/456/uploads/789")
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"GET /99999/uploads/789/versions.json"}, transport.requests)
@@ -1424,7 +1427,7 @@ func TestFilesReplaceAcceptsURL(t *testing.T) {
 	app := showTestApp(t, transport)
 
 	cmd := NewFilesCmd()
-	err := executeMessagesCommand(cmd, app, "replace", "https://3.basecamp.com/99999/buckets/456/uploads/789", writeTempUpload(t))
+	err := executeMessagesCommand(cmd, app, "replace", "https://3.basecamp.com/0099999/buckets/456/uploads/789", writeTempUpload(t))
 	require.NoError(t, err)
 	require.Len(t, transport.postPaths, 2)
 	assert.Contains(t, transport.postPaths[1], "/uploads/789/versions.json")
@@ -1439,7 +1442,7 @@ func TestFilesReplaceRejectsBeforeStaging(t *testing.T) {
 		args []string
 	}{
 		"foreign-account URL": {
-			args: []string{"replace", "https://3.basecamp.com/12345/buckets/456/uploads/789", ""},
+			args: []string{"replace", "https://3.basecamp.com/0012345/buckets/456/uploads/789", ""},
 		},
 		"zero upload ID": {
 			args: []string{"replace", "0", ""},
@@ -1448,10 +1451,10 @@ func TestFilesReplaceRejectsBeforeStaging(t *testing.T) {
 			args: []string{"replace", "789", "", "--description", "![preview](missing-image-file.png)"},
 		},
 		"same-account URL of another recording type": {
-			args: []string{"replace", "https://3.basecamp.com/99999/buckets/456/todos/789", ""},
+			args: []string{"replace", "https://3.basecamp.com/0099999/buckets/456/todos/789", ""},
 		},
 		"uploads collection URL (vault-scoped)": {
-			args: []string{"replace", "https://3.basecamp.com/99999/buckets/456/vaults/555/uploads", ""},
+			args: []string{"replace", "https://3.basecamp.com/0099999/buckets/456/vaults/555/uploads", ""},
 		},
 		"untrusted host with matching account and path": {
 			args: []string{"replace", "https://evil.example/99999/buckets/456/uploads/789", ""},
@@ -1519,8 +1522,8 @@ func TestBreadcrumbsQuoteTheProjectTheyCarry(t *testing.T) {
 func TestABreadcrumbReferenceIsQuotedLikeTheProject(t *testing.T) {
 	for input, want := range map[string]string{
 		"789": "789",
-		"https://3.basecamp.com/99999/buckets/456/uploads/789":                  "https://3.basecamp.com/99999/buckets/456/uploads/789",
-		"https://3.basecamp.com/99999/buckets/456/uploads/789?x=$(touch pwned)": `'https://3.basecamp.com/99999/buckets/456/uploads/789?x=$(touch pwned)'`,
+		"https://3.basecamp.com/0099999/buckets/456/uploads/789":                  "https://3.basecamp.com/0099999/buckets/456/uploads/789",
+		"https://3.basecamp.com/0099999/buckets/456/uploads/789?x=$(touch pwned)": `'https://3.basecamp.com/0099999/buckets/456/uploads/789?x=$(touch pwned)'`,
 		"": `''`,
 	} {
 		assert.Equal(t, want, richtext.ShellQuote(input), "richtext.ShellQuote(%q)", input)
@@ -1693,8 +1696,8 @@ func assertMoveBreadcrumbs(t *testing.T, envelope map[string]any, want ...string
 func TestFilesMoveAcceptsURLsAndOmitsAnUnsetPosition(t *testing.T) {
 	transport := &mockFilesMoveTransport{}
 	envelope, err := runFilesMove(t, transport,
-		"https://3.basecamp.com/99999/buckets/77/uploads/123",
-		"--to", "https://3.basecamp.com/99999/buckets/77/vaults/456")
+		"https://3.basecamp.com/0099999/buckets/77/uploads/123",
+		"--to", "https://3.basecamp.com/0099999/buckets/77/vaults/456")
 	require.NoError(t, err)
 
 	require.Equal(t, []string{"/99999/recordings/123/filing.json"}, transport.movePaths)
@@ -1711,20 +1714,21 @@ func TestFilesMoveAcceptsURLsAndOmitsAnUnsetPosition(t *testing.T) {
 func TestFilesMoveAcceptsAZeroPaddedAccountInAURL(t *testing.T) {
 	transport := &mockFilesMoveTransport{}
 	_, err := runFilesMove(t, transport,
-		"https://3.basecamp.com/099999/buckets/77/uploads/123",
+		"https://3.basecamp.com/0099999/buckets/77/uploads/123",
 		"--to", "https://3.basecamp.com/0099999/buckets/77/vaults/456")
 	require.NoError(t, err)
 	require.Equal(t, []string{"/99999/recordings/123/filing.json"}, transport.movePaths)
 }
 
-// The same holds for the project: two spellings of one bucket are one project.
-func TestFilesMoveAcceptsZeroPaddedProjectsInURLs(t *testing.T) {
+// A zero-padded bucket is no spelling bc3 writes; the resolver refuses it,
+// where the hand-written parser read it as the same project.
+func TestFilesMoveRefusesZeroPaddedProjectsInURLs(t *testing.T) {
 	transport := &mockFilesMoveTransport{}
 	_, err := runFilesMove(t, transport,
-		"https://3.basecamp.com/99999/buckets/077/uploads/123",
-		"--to", "https://3.basecamp.com/99999/buckets/77/vaults/456")
-	require.NoError(t, err)
-	require.Equal(t, []string{"/99999/recordings/123/filing.json"}, transport.movePaths)
+		"https://3.basecamp.com/0099999/buckets/077/uploads/123",
+		"--to", "https://3.basecamp.com/0099999/buckets/77/vaults/456")
+	require.Error(t, err)
+	assert.Empty(t, transport.movePaths)
 }
 
 func TestFilesMoveFallsBackToIDsWhenTitlesAreUnavailable(t *testing.T) {
@@ -1751,17 +1755,17 @@ func TestFilesMoveRefusesBadArgumentsBeforeTheWire(t *testing.T) {
 		"zero position":             {"123", "--to", "456", "--position", "0"},
 		"negative position":         {"123", "--to", "456", "--position", "-1"},
 		"non-numeric destination":   {"123", "--to", "Designs"},
-		"non-folder destination":    {"123", "--to", "https://3.basecamp.com/99999/buckets/77/documents/456"},
-		"non-file item URL":         {"https://3.basecamp.com/99999/buckets/77/messages/123", "--to", "456"},
-		"folder listing item URL":   {"https://3.basecamp.com/99999/buckets/77/vaults/456/documents", "--to", "789"},
+		"non-folder destination":    {"123", "--to", "https://3.basecamp.com/0099999/buckets/77/documents/456"},
+		"non-file item URL":         {"https://3.basecamp.com/0099999/buckets/77/messages/123", "--to", "456"},
+		"folder listing item URL":   {"https://3.basecamp.com/0099999/buckets/77/vaults/456/documents", "--to", "789"},
 		"zero item ID":              {"0", "--to", "456"},
 		"zero folder ID":            {"123", "--to", "0"},
-		"folder listing --to":       {"123", "--to", "https://3.basecamp.com/99999/buckets/77/vaults/456/vaults"},
+		"folder listing --to":       {"123", "--to", "https://3.basecamp.com/0099999/buckets/77/vaults/456/vaults"},
 		"untrusted item host":       {"https://evil.example/99999/buckets/77/documents/123", "--to", "456"},
 		"untrusted folder host":     {"123", "--to", "https://evil.example/99999/buckets/77/vaults/456"},
-		"item in another account":   {"https://3.basecamp.com/11111/buckets/77/documents/123", "--to", "456"},
-		"folder in another account": {"123", "--to", "https://3.basecamp.com/11111/buckets/77/vaults/456"},
-		"another project":           {"https://3.basecamp.com/99999/buckets/77/documents/123", "--to", "https://3.basecamp.com/99999/buckets/88/vaults/456"},
+		"item in another account":   {"https://3.basecamp.com/0011111/buckets/77/documents/123", "--to", "456"},
+		"folder in another account": {"123", "--to", "https://3.basecamp.com/0011111/buckets/77/vaults/456"},
+		"another project":           {"https://3.basecamp.com/0099999/buckets/77/documents/123", "--to", "https://3.basecamp.com/0099999/buckets/88/vaults/456"},
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {

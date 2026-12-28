@@ -38,6 +38,14 @@ setup_file() {
   assert_json_value '.ok' 'true'
 }
 
+@test "reports schedule --mine returns the caller's own schedule" {
+  run_smoke basecamp reports schedule --mine --json
+  [[ "$status" -eq 7 ]] && mark_unverifiable "Schedule reports not available in this environment"
+  assert_success
+  assert_json_value '.ok' 'true'
+  assert_json_not_null '.data.assignables'
+}
+
 @test "reports assignable returns assignable people" {
   run_smoke basecamp reports assignable --json
   assert_success
@@ -104,7 +112,7 @@ setup_file() {
 # --- URL ---
 
 @test "url parse extracts components from a basecamp URL" {
-  run_smoke basecamp url parse "https://3.basecamp.com/1234/buckets/5678/todos/9012"
+  run_smoke basecamp url parse "https://3.basecamp.com/0001234/buckets/5678/todos/9012"
   assert_success
   assert_output_contains "9012"
 }

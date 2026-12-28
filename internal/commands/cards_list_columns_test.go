@@ -34,7 +34,7 @@ func (c *cardTableTransport) RoundTrip(req *http.Request) (*http.Response, error
 	switch req.URL.Path {
 	case "/99999/projects/123.json":
 		body = `{"id":123,"name":"Test Project","dock":[{"id":777,"name":"kanban_board","title":"Board","enabled":true}]}`
-	case "/99999/card_tables/777":
+	case "/99999/card_tables/777.json":
 		body = `{"id":777,"title":"Board","lists":[{"id":1,"title":"Triage"},{"id":2,"title":"Done"}]}`
 	case "/99999/card_tables/lists/1/cards.json":
 		body = cardsJSON(1, 3)
