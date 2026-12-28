@@ -74,6 +74,7 @@ func TestCatalogExcludesUnservedOperations(t *testing.T) {
 		"UpdateDevice":             true,
 		"DeleteDevice":             true,
 		"CreateReply":              true,
+		"GetTimeZoneSuggestion":    true,
 		// Paged by an opaque Link cursor the integer page can't carry.
 		"ListMyAssigningsByProject":  true,
 		"ListMyAssignmentsByProject": true,
@@ -93,7 +94,7 @@ func TestCatalogExcludesUnservedOperations(t *testing.T) {
 			assert.False(t, excluded[op.ID], "operation %q should be excluded from the vendored model", op.ID)
 		}
 	}
-	assert.Equal(t, 318, model, "served model operation count")
+	assert.Equal(t, 321, model, "served model operation count")
 	assert.Equal(t, 3, composite, "served composite operation count")
 }
 

@@ -8016,7 +8016,7 @@
         }
       },
       "post": {
-        "description": "Create a new line (message) in a campfire\n\nIt is a POST with no idempotency flag, so the SDK sends it once: after a\nlost answer or a 5xx the caller doesn't know whether the line was saved.\nWith a `uuid`, sending the same request again is safe: since BC3 #14017\n(2d578f2), a repeat with the same `uuid` and `content_type`, from the same\nperson in the same Campfire within a day, finds the line the first attempt\ncreated and creates or announces no other. Only the `uuid` is matched, not\nthe content. A plain-text line is still found after an edit made it rich\ntext.\n\nA repeat's `201` carries the one line, whichever attempt saved it, as it\nis now: edited, or even since deleted.\n\nA repeat's `422` can mean the first attempt is still running: bc3 waits up\nto five seconds for it, then refuses the repeat without saving anything.\nSend it again. A `422` also answers blank content or a reply to a line\nthat is gone, which no repeat cures.\n\nWithout a `uuid`, every request creates a line, so a repeat can post it\ntwice.",
+        "description": "Create a new line (message) in a campfire\n\nIt is a POST with no idempotency flag, so the SDK sends it once: after a\nlost answer or a 5xx the caller doesn't know whether the line was saved.\nWith a `uuid`, sending the same request again is safe: since BC3 #14017\n(2d578f2), a repeat with the same `uuid` and `content_type`, from the same\nperson in the same Campfire within a day, finds the line the first attempt\ncreated and creates or announces no other. Only the `uuid` is matched, not\nthe content. A plain-text line is still found after an edit made it rich\ntext.\n\nA repeat's `201` carries the one line, whichever attempt saved it, as it\nis now: edited, or even since deleted.\n\nA repeat's `422` can mean the first attempt is still running: bc3 waits up\nto five seconds for it, then refuses the repeat without saving anything.\nSend it again. A `422` also answers blank content or a reply to a line\nthat is gone, which no repeat cures.\n\nWithout a `uuid`, every request creates a line, so a repeat can post it\ntwice.\n\nAnswers `201` with the line, or `202` with nothing when the message goes\nto a chatbot: a `type` of `integration_command`, or any text in a Ping with\na chatbot. The line, and the chatbot's reply, arrive in the chat soon after.",
         "operationId": "CreateCampfireLine",
         "requestBody": {
           "content": {
@@ -8025,8 +8025,7 @@
                 "$ref": "#/components/schemas/CreateCampfireLineRequestContent"
               }
             }
-          },
-          "required": true
+          }
         },
         "parameters": [
           {
@@ -8110,11 +8109,17 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "CreateCampfireLine 202 response, with no body"
           }
         },
         "tags": [
           "Campfire"
         ],
+        "x-basecamp-empty-answer": {
+          "status": 202
+        },
         "x-basecamp-retry": {
           "maxAttempts": 2,
           "baseDelayMs": 1000,
@@ -9730,6 +9735,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ContentVersionConflictError 409 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentVersionConflictErrorResponseContent"
                 }
               }
             }
@@ -16418,6 +16433,87 @@
       }
     },
     "/{accountId}/my/unreads.json": {
+      "get": {
+        "description": "Get what is unread for the current user, one short entry each: enough to\nbadge or clear items an app already shows, where GetMyNotifications carries\neverything a notifications menu shows. All of it is answered at once; this\nendpoint is not paginated.",
+        "operationId": "GetMyUnreads",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetMyUnreads 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMyUnreadsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
       "put": {
         "description": "Mark specified items as read\n\nA batch is capped at 500 readables; a larger one is refused with 422\nbefore any per-item work (bc3 `f3437f5c732`).",
         "operationId": "MarkAsRead",
@@ -21702,6 +21798,108 @@
         }
       }
     },
+    "/{accountId}/recordings/{recordingId}/backlinks.json": {
+      "get": {
+        "description": "List the recordings that link to a recording, newest first, up to 20.\n\nEach is the recording holding the link, with `referenced_at`, `excerpt` and\n`excerpt_highlight` about the link itself, and `ping_title` when it is in a\nPing. Only recordings the current user can see are listed. This endpoint is\nnot paginated.",
+        "operationId": "ListBacklinks",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "recordingId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListBacklinks 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListBacklinksResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Recordings"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/recordings/{recordingId}/bookmark.json": {
       "delete": {
         "description": "Remove the current user's bookmark from a recording (returns 204 No Content).\nIdempotent: deleting an absent bookmark also returns 204.",
@@ -24187,7 +24385,7 @@
         }
       },
       "get": {
-        "description": "Get subscription information for a recording",
+        "description": "Get subscription information for a recording.\n`count` is everyone who is subscribed; `subscribers` holds up to 50 of\nthem, and `page` reads the rest.",
         "operationId": "GetSubscription",
         "parameters": [
           {
@@ -24209,6 +24407,16 @@
               "format": "int64"
             },
             "required": true
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page\npast the last one has none.",
+            "schema": {
+              "type": "integer",
+              "description": "Which page of `subscribers` to read, 50 to a page. Defaults to 1. A page\npast the last one has none.",
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -24274,7 +24482,8 @@
           "kind": "Subscription",
           "paths": [
             "buckets/{bucketId}/recordings/{recordingId}/subscription"
-          ]
+          ],
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -31693,7 +31902,7 @@
     },
     "/{accountId}/todos/{todoId}.json": {
       "get": {
-        "description": "Get a single todo by id",
+        "description": "Get a single todo by id, even one in the trash: its `status` is then `trashed`.",
         "operationId": "GetTodo",
         "parameters": [
           {
@@ -33204,6 +33413,117 @@
           "backoff": "exponential",
           "retryOn": [
             429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/unfurl_link.json": {
+      "post": {
+        "description": "Get a web page's title, description and picture, or nothing if it has none.\n\nTo show a pasted link as a card. A page has no preview when it can't be\nread, or gives no title or no description. For content that plays in place,\nsuch as a video, see CreateEmbed.\n\nPast 50 previews in an hour, asking for another answers `429` with no\nRetry-After. That is a verdict for the rest of the hour, not throttling, so\nthis operation declares `retryOn: [503]` and the 429 surfaces on the first\nattempt.",
+        "operationId": "CreateLinkPreview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLinkPreviewRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CreateLinkPreview 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateLinkPreviewResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "CreateLinkPreview 204 response, with no body"
+          }
+        },
+        "tags": [
+          "Embeds"
+        ],
+        "x-basecamp-empty-answer": {
+          "status": 204
+        },
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
             503
           ]
         }
@@ -35368,10 +35688,12 @@
             "type": "string"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's address in the API: JSON, for the SDK. To open the record in\nBasecamp or a browser, use `app_url`."
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's web address, to open in Basecamp or a browser."
           },
           "bookmark_url": {
             "type": "string",
@@ -35380,7 +35702,8 @@
             }
           },
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "What was said, as HTML: a line typed as plain text comes back escaped. On\na code snippet it is the code itself, not HTML. Absent on an uploaded\nfile, which is in `attachments`, and on a `/play` sound that shows only a\npicture. `title` is the same as plain text, cut to 100 characters."
           },
           "attachments": {
             "type": "array",
@@ -35417,6 +35740,18 @@
             "type": "string",
             "description": "The string the line's sender gave when creating it, so a client can match\na line it sent to its own pending copy. Null when there was none\n(BC3 #14759).",
             "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "description": "The language of a code line, such as `ruby`. Absent on every other line."
+          },
+          "sound_url": {
+            "type": "string",
+            "description": "The sound a `/play` line plays. Absent on every other line."
+          },
+          "image_url": {
+            "type": "string",
+            "description": "The picture of a `/play` line whose sound has one, sent in place of\n`content`. Absent on every other line."
           }
         },
         "required": [
@@ -35556,6 +35891,18 @@
           "plain_text_content": {
             "type": "string",
             "description": "Search results only: the quoted line as plain text, up to 300\ncharacters, with no highlighting."
+          },
+          "language": {
+            "type": "string",
+            "description": "The language of a code line, such as `ruby`. Absent on every other line."
+          },
+          "sound_url": {
+            "type": "string",
+            "description": "The sound a `/play` line plays. Absent on every other line."
+          },
+          "image_url": {
+            "type": "string",
+            "description": "The picture of a `/play` line whose sound has one, sent in place of\n`content`. Absent on every other line."
           }
         },
         "required": [
@@ -36043,6 +36390,10 @@
             "type": "integer",
             "description": "Columns archived in the card table (BC3 #14599).",
             "format": "int32"
+          },
+          "signed_stream_name": {
+            "type": "string",
+            "description": "Names the card table's live update stream, for Basecamp's own apps: they\nsubscribe to `Turbo::StreamsChannel` with it, and get the card table again\non each change. No other client may subscribe; use webhooks instead.\nOnly `GetCardTable` answers it."
           }
         },
         "required": [
@@ -36804,6 +37155,10 @@
           },
           "original": {
             "$ref": "#/components/schemas/CommentOriginal"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "Identifies the comment's current content: it changes when that is edited,\nand not for a boost. Send it back with an update to have Basecamp refuse\nthe update if someone edited the comment in between (BC3 #15264). Opaque:\ncompare for equality only."
           }
         },
         "required": [
@@ -36883,7 +37238,7 @@
       },
       "ContentVersionConflictErrorResponseContent": {
         "type": "object",
-        "description": "409 from UpdateMessage and ReplaceDocument: the message or document was\nedited after the read whose `content_version` the update carried, and nothing\nwas saved (BC3 #15108). Read it again, reapply the change to what is there\nnow, and send that read's version. Resending the same body with the version\nbelow overwrites the edit the conflict protected.",
+        "description": "409 from UpdateMessage, ReplaceDocument and UpdateComment: the message,\ndocument or comment was edited after the read whose `content_version` the\nupdate carried, and nothing was saved (BC3 #15108, #15264). Read it again, reapply the change to what is there\nnow, and send that read's version. Resending the same body with the version\nbelow overwrites the edit the conflict protected.",
         "properties": {
           "error": {
             "type": "string"
@@ -37032,7 +37387,8 @@
         "type": "object",
         "properties": {
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "The message. Required unless `type` is `upload`, which ignores it."
           },
           "content_type": {
             "type": "string"
@@ -37049,11 +37405,31 @@
           "uuid": {
             "type": "string",
             "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWhile the first attempt is still running, a repeat can answer 422; send\nit again. Without a `uuid`, every request creates a line."
+          },
+          "type": {
+            "type": "string",
+            "description": "What to post, when it isn't text: `upload` for one line of files already\nuploaded, or `integration_command` for a chatbot's command. Leave it out\nfor text."
+          },
+          "name": {
+            "type": "string",
+            "description": "The label of a line of files, such as \"2 images\". Required with a `type`\nof `upload`, and only used with it."
+          },
+          "sgid": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The `attachable_sgid` of each file, from CreateAttachment. Only used with\na `type` of `upload`. A file that can't be used is left off; when none\ncan, the create answers 422."
+          },
+          "service_name": {
+            "type": "string",
+            "description": "The chatbot's name. Required with a `type` of `integration_command`, and\nonly used with it. `content` is then the message as typed, such as\n\"!deploy beta\"."
+          },
+          "command": {
+            "type": "string",
+            "description": "The words after the chatbot's name, such as \"beta\" in \"!deploy beta\".\nOnly used with a `type` of `integration_command`."
           }
-        },
-        "required": [
-          "content"
-        ]
+        }
       },
       "CreateCampfireLineResponseContent": {
         "$ref": "#/components/schemas/CampfireLine"
@@ -37563,6 +37939,21 @@
       },
       "CreateLineupMarkerResponseContent": {
         "$ref": "#/components/schemas/LineupMarker"
+      },
+      "CreateLinkPreviewRequestContent": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The address of the page."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "CreateLinkPreviewResponseContent": {
+        "$ref": "#/components/schemas/LinkPreview"
       },
       "CreateMessageRequestContent": {
         "type": "object",
@@ -39180,6 +39571,18 @@
           "content_version": {
             "type": "string",
             "description": "Present on a document (BC3 #15108): see `Document.content_version`."
+          },
+          "previewable": {
+            "type": "boolean",
+            "description": "Whether Basecamp can draw a preview of the file. Attachment variant only;\nuploads and documents omit it."
+          },
+          "preview_url": {
+            "type": "string",
+            "description": "URL of a full-size preview image of the file (attachment variant only)."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "description": "URL of a thumbnail image of the file, sized for a card (attachment variant\nonly)."
           }
         }
       },
@@ -40387,17 +40790,19 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyAssignment"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           },
           "non_priorities": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyAssignment"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           }
-        }
+        },
+        "required": [
+          "non_priorities",
+          "priorities"
+        ]
       },
       "GetMyCompletedAssignmentsResponseContent": {
         "type": "array",
@@ -40479,6 +40884,12 @@
       },
       "GetMyProfileResponseContent": {
         "$ref": "#/components/schemas/Person"
+      },
+      "GetMyUnreadsResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Unread"
+        }
       },
       "GetMyUpcomingScheduleResponseContent": {
         "type": "object",
@@ -40695,6 +41106,9 @@
       },
       "GetTemplatificationResponseContent": {
         "$ref": "#/components/schemas/Templatification"
+      },
+      "GetTimeZoneSuggestionResponseContent": {
+        "$ref": "#/components/schemas/TimeZoneSuggestion"
       },
       "GetTimesheetEntryResponseContent": {
         "$ref": "#/components/schemas/TimesheetEntry"
@@ -41328,6 +41742,32 @@
           "updated_at"
         ]
       },
+      "LinkPreview": {
+        "type": "object",
+        "description": "What a web page says about itself.",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The page's own address for itself, or the one asked for when it gives no\nvalid one."
+          },
+          "description": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string",
+            "description": "Null when the page names no picture.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "description",
+          "title",
+          "url"
+        ]
+      },
       "ListAnswersResponseContent": {
         "type": "array",
         "items": {
@@ -41338,6 +41778,12 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/Person"
+        }
+      },
+      "ListBacklinksResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Recording"
         }
       },
       "ListCampfireLinesResponseContent": {
@@ -41704,7 +42150,8 @@
             }
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Same as `subject`."
           },
           "inherits_status": {
             "type": "boolean"
@@ -41713,10 +42160,12 @@
             "type": "string"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's address in the API: JSON, for the SDK. To open the record in\nBasecamp or a browser, use `app_url`."
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's web address, to open in Basecamp or a browser."
           },
           "bookmark_url": {
             "type": "string",
@@ -41750,7 +42199,8 @@
             "type": "string"
           },
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "The body of the message, as HTML."
           },
           "content_attachments": {
             "type": "array",
@@ -42007,10 +42457,12 @@
             "format": "int64"
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "description": "The assignment's web address, to open in Basecamp or a browser."
           },
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "The assignment's title, as plain text. A to-do's is cut to 100 characters."
           },
           "starts_on": {
             "type": "string",
@@ -42037,14 +42489,14 @@
             "type": "boolean"
           },
           "type": {
-            "type": "string"
+            "type": "string",
+            "description": "`todo`, `card` or `step`, in lower case: not the `type` a `Recording` has,\nsuch as `Todo` or `Kanban::Card`."
           },
           "assignees": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyAssignmentAssignee"
-            },
-            "x-go-type-skip-optional-pointer": true
+            }
           },
           "comments_count": {
             "type": "integer",
@@ -42066,11 +42518,21 @@
             "items": {
               "$ref": "#/components/schemas/MyAssignment"
             },
-            "x-go-type-skip-optional-pointer": true
+            "description": "The steps on this to-do or card that are part of the same list, such as the\nones assigned to you. Not every step it has. A card can be listed only\nbecause a step on it is yours, so check `assignees` before calling the card\nitself yours."
           }
         },
         "required": [
-          "id"
+          "app_url",
+          "assignees",
+          "bucket",
+          "children",
+          "comments_count",
+          "completed",
+          "content",
+          "has_description",
+          "id",
+          "parent",
+          "type"
         ]
       },
       "MyAssignmentAssignee": {
@@ -42111,7 +42573,9 @@
           }
         },
         "required": [
-          "id"
+          "app_url",
+          "id",
+          "name"
         ]
       },
       "MyAssignmentParent": {
@@ -42129,7 +42593,9 @@
           }
         },
         "required": [
-          "id"
+          "app_url",
+          "id",
+          "title"
         ]
       },
       "MyAssignmentProject": {
@@ -42968,7 +43434,8 @@
             "type": "boolean"
           },
           "time_zone": {
-            "type": "string"
+            "type": "string",
+            "description": "The person's time zone, as an IANA name such as `America/Chicago`."
           },
           "avatar_url": {
             "type": "string",
@@ -42988,7 +43455,8 @@
             "type": "boolean"
           },
           "can_ping": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether this person's company has Pings turned on. It doesn't say whether\nyou may ping them: `ListPingablePeople` lists the people you can."
           },
           "can_access_timesheet": {
             "type": "boolean"
@@ -43007,6 +43475,31 @@
           },
           "out_of_office": {
             "$ref": "#/components/schemas/PersonOutOfOffice"
+          },
+          "boss": {
+            "$ref": "#/components/schemas/PersonBoss"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PersonBoss": {
+        "type": "object",
+        "description": "The person a personal agent works for. Basecamp shows their face on the\nagent's avatar.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
           }
         },
         "required": [
@@ -44524,10 +45017,11 @@
           },
           "url": {
             "type": "string",
-            "description": "API URL of the recording. Exception: in the `type=Door` (external-link)\nprojection, `url` is the door's **external destination address** (e.g. the\nFigma/Dropbox URL) and `app_url` is the Basecamp redirector \u2014 see the\ndoor-specific `service`/`description` fields below."
+            "description": "The record's address in the API: JSON, for the SDK. To open the record in\nBasecamp or a browser, use `app_url`. Exception: in the `type=Door` (external-link)\nprojection, `url` is the door's **external destination address** (e.g. the\nFigma/Dropbox URL) and `app_url` is the Basecamp redirector \u2014 see the\ndoor-specific `service`/`description` fields below."
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's web address, to open in Basecamp or a browser."
           },
           "bookmark_url": {
             "type": "string",
@@ -44646,7 +45140,30 @@
           },
           "content_version": {
             "type": "string",
-            "description": "Present on a message or document (BC3 #15108): see `Message.content_version`\nand `Document.content_version`."
+            "description": "Present on a message, document or comment (BC3 #15108, #15264): see\n`Message.content_version`, `Document.content_version` and\n`Comment.content_version`."
+          },
+          "referenced_at": {
+            "type": "string",
+            "description": "Backlinks only: when this recording was last saved with the link in it.",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "Backlinks only: plain text around the link, up to ten words on each side,\nwith `\u2026` where it was cut. Null when the link's text isn't in the\nrecording's text.",
+            "nullable": true
+          },
+          "excerpt_highlight": {
+            "type": "string",
+            "description": "Backlinks only: the link's text, to highlight in `excerpt`. Match it\nwithout regard to case. Null when `excerpt` is.",
+            "nullable": true
+          },
+          "ping_title": {
+            "type": "string",
+            "description": "Backlinks only: the Ping's name, when this recording is in a Ping. An\nunnamed Ping is named for the other people in it."
           }
         },
         "required": [
@@ -44676,6 +45193,10 @@
           },
           "type": {
             "type": "string"
+          },
+          "app_url": {
+            "type": "string",
+            "description": "The project's page on the web. Every recording in a current answer has\nit. It is absent from an answer cached before Basecamp sent it (December\n27, 2026), from an older server, and from a bucket that only heads a list,\nsuch as a group of to-dos."
           }
         },
         "required": [
@@ -45255,6 +45776,11 @@
           },
           "thumbnail_url": {
             "type": "string"
+          },
+          "caption": {
+            "type": "string",
+            "description": "The caption written under the file, null when it has none.",
+            "nullable": true
           }
         },
         "required": [
@@ -45922,6 +46448,9 @@
           "name": {
             "type": "string",
             "description": "A to-do list's name, the same text as its `title`. Absent on every other\ntype of result."
+          },
+          "category": {
+            "$ref": "#/components/schemas/RecordingCategory"
           }
         },
         "required": [
@@ -46474,6 +47003,45 @@
           "url"
         ]
       },
+      "TimeZoneSuggestion": {
+        "type": "object",
+        "description": "A time zone to offer the current user in place of the one Basecamp has.",
+        "properties": {
+          "time_zone_name": {
+            "type": "string",
+            "description": "The zone to offer, as UpdateMyPreferences takes it."
+          },
+          "time_zone_label": {
+            "type": "string",
+            "description": "The offered zone, to show."
+          },
+          "current_time_zone_label": {
+            "type": "string",
+            "description": "The zone Basecamp uses now, to show."
+          },
+          "parts_on": {
+            "type": "string",
+            "description": "The day the two clocks part, on the device's calendar. Null when they\ndiffer already.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            },
+            "nullable": true
+          },
+          "difference": {
+            "type": "integer",
+            "description": "How many seconds apart the clocks will then be. Null when they differ\nalready.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "required": [
+          "current_time_zone_label",
+          "time_zone_label",
+          "time_zone_name"
+        ]
+      },
       "TimelineAttachment": {
         "type": "object",
         "description": "A single timeline-event attachment. This is an optional-field superset over\ntwo wire variants \u2014 a full Upload recording (upload-kind recordings, rendered\nby BC3's uploads/_upload partial: the complete recording projection + rich-\ntext description + the upload body) and a rich-text attachment/blob partial\n(all other recordings) \u2014 so one element type decodes either. Every field is\noptional; a given instance populates only the fields of the variant it\nrepresents. The upload-recording variant enumerates the full documented\nprojection so no documented field is silently dropped on decode.",
@@ -46918,7 +47486,8 @@
             }
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "The to-do's text cut to 100 characters. `content` is all of it."
           },
           "inherits_status": {
             "type": "boolean"
@@ -46927,10 +47496,12 @@
             "type": "string"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's address in the API: JSON, for the SDK. To open the record in\nBasecamp or a browser, use `app_url`."
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's web address, to open in Basecamp or a browser."
           },
           "bookmark_url": {
             "type": "string",
@@ -46974,7 +47545,8 @@
             "$ref": "#/components/schemas/RecordingCompletion"
           },
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "The to-do's text, plain and in full. The notes under it are `description`,\nwhich is HTML."
           },
           "description_attachments": {
             "type": "array",
@@ -47093,6 +47665,10 @@
           },
           "type": {
             "type": "string"
+          },
+          "app_url": {
+            "type": "string",
+            "description": "The project's page on the web. Every recording in a current answer has\nit. It is absent from an answer cached before Basecamp sent it (December\n27, 2026), from an older server, and from a bucket that only heads a list,\nsuch as a group of to-dos."
           }
         },
         "required": [
@@ -47707,6 +48283,29 @@
           "error"
         ]
       },
+      "Unread": {
+        "type": "object",
+        "description": "One thing that is unread for the current user.",
+        "properties": {
+          "section": {
+            "type": "string",
+            "description": "The part of the notifications menu it belongs to, as `Notification.section`."
+          },
+          "readable": {
+            "type": "string",
+            "description": "Its signed global id, the same value as `Notification.readable_sgid`. Pass\nit to MarkAsRead or MarkReadableRead."
+          },
+          "identifier": {
+            "type": "string",
+            "description": "Names what is unread, the same value as `Notification.readable_identifier`."
+          }
+        },
+        "required": [
+          "identifier",
+          "readable",
+          "section"
+        ]
+      },
       "UpcomingAssignable": {
         "type": "object",
         "description": "A dated to-do, card or step as the upcoming-schedule report renders it.\n\nRendered by `app/views/api/schedules/calendar/_assignable.json.jbuilder`,\nwhich \u2014 like the calendar entry partial \u2014 writes its own keys instead of\nrendering `recordings/_recording`. Nothing else in the API returns this\nshape.\n\nThe member that bites: BC3 emits the item's text under `content`, not\n`title`. The previous model of this report declared `title`, so the field\ncallers most wanted was permanently absent while a key that was always\npresent went unmodelled.",
@@ -48173,6 +48772,10 @@
         "properties": {
           "content": {
             "type": "string"
+          },
+          "content_version": {
+            "type": "string",
+            "description": "The `content_version` of the read this update is based on. When the\ncomment has been edited since, Basecamp answers 409\n(ContentVersionConflictError) and saves nothing. Send the version you read,\nnever one fetched just to send: a fresh version always matches, and the\nupdate then erases the edit it should have stopped at. Omitted, the update\ngoes through unchecked."
           }
         },
         "required": [
