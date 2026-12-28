@@ -14569,6 +14569,7 @@ FLAG basecamp people list --agent type=bool
 FLAG basecamp people list --all type=bool
 FLAG basecamp people list --cache-dir type=string
 FLAG basecamp people list --count type=bool
+FLAG basecamp people list --everyone type=bool
 FLAG basecamp people list --help type=bool
 FLAG basecamp people list --hints type=bool
 FLAG basecamp people list --ids-only type=bool

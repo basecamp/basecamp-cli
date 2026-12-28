@@ -692,6 +692,74 @@ func TestPeopleListWithoutIn(t *testing.T) {
 	assert.Len(t, result.Data, 3)
 }
 
+type peopleListEnvelope struct {
+	Data []struct {
+		Name           string `json:"name"`
+		PersonableType string `json:"personable_type"`
+	} `json:"data"`
+	Summary string `json:"summary"`
+	Notice  string `json:"notice"`
+}
+
+// listMixedPeople runs people list against an account holding every type of
+// person Basecamp documents, plus one it doesn't.
+func listMixedPeople(t *testing.T, args ...string) ([]string, peopleListEnvelope) {
+	t.Helper()
+
+	app, _, out := setupPersonalFeedApp(t, stubRoute{
+		method: http.MethodGet, path: "/99999/people.json", status: http.StatusOK,
+		body: `[
+			{"id":1,"name":"Sample Sam","personable_type":"DummyUser"},
+			{"id":2,"name":"sender@example.com","personable_type":"Outsider"},
+			{"id":3,"name":"Una User","personable_type":"User"},
+			{"id":4,"name":"Deploy Bot","personable_type":"Integration"},
+			{"id":5,"name":"Gone Gary","personable_type":"Tombstone"},
+			{"id":6,"name":"Agent Ada","personable_type":"Agent"},
+			{"id":7,"name":"Client Cleo","personable_type":"Client"},
+			{"id":8,"name":"New Nia","personable_type":"SomethingNew"}
+		]`,
+	})
+	require.NoError(t, executeRecordingCommand(NewPeopleCmd(), app, append([]string{"list"}, args...)...))
+
+	var envelope peopleListEnvelope
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope), "output: %s", out.String())
+	listed := make([]string, 0, len(envelope.Data))
+	for _, p := range envelope.Data {
+		listed = append(listed, p.Name)
+	}
+	return listed, envelope
+}
+
+func TestPeopleListLeavesOutPeopleNotOnTheAccount(t *testing.T) {
+	listed, envelope := listMixedPeople(t)
+
+	assert.Equal(t, []string{"Agent Ada", "Client Cleo", "New Nia", "Una User"}, listed)
+	assert.Equal(t, "4 people", envelope.Summary)
+	assert.Contains(t, envelope.Notice, "Left out 4")
+	assert.Contains(t, envelope.Notice, "--everyone")
+}
+
+func TestPeopleListEveryoneIncludesThemWithTheirType(t *testing.T) {
+	listed, envelope := listMixedPeople(t, "--everyone")
+
+	assert.Len(t, listed, 8)
+	assert.Equal(t, "8 people", envelope.Summary)
+	assert.Empty(t, envelope.Notice)
+	for _, p := range envelope.Data {
+		assert.NotEmpty(t, p.PersonableType, p.Name)
+	}
+}
+
+// The first two people Basecamp returns are left out, so a limit passed on to
+// the request would list nobody.
+func TestPeopleListLimitCountsOnlyListedPeople(t *testing.T) {
+	listed, envelope := listMixedPeople(t, "--limit", "2")
+
+	assert.Equal(t, []string{"Agent Ada", "Una User"}, listed)
+	assert.Contains(t, envelope.Notice, "Showing 2 results")
+	assert.Contains(t, envelope.Notice, "Left out 4")
+}
+
 // TestPeopleAddIn verifies that --in is accepted and routed to the
 // correct project access endpoint (grant succeeds).
 func TestPeopleAddIn(t *testing.T) {
