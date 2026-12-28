@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -218,6 +219,60 @@ func TestConcurrentProcessesKeepTheRotatedCredential(t *testing.T) {
 	for i, r := range results {
 		assert.Equalf(t, issued, r.value, "process %d served a different token", i)
 	}
+}
+
+// TestConcurrentProcessesForgetRefusedGrantOnce verifies that parallel
+// commands starting against an already-dead BC5 refresh token do not each
+// present it to the token endpoint: the first process acquires the key lock,
+// receives invalid_grant, and forgets the credential before releasing it;
+// every waiting process re-reads under the lock and fails locally.
+func TestConcurrentProcessesForgetRefusedGrantOnce(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		time.Sleep(40 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"error":"invalid_grant","error_description":"The refresh token was revoked"}`)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	store := newTestStore(t, dir)
+	require.NoError(t, store.Save("profile:agentbot", &Credentials{
+		AccessToken:   "access-0",
+		RefreshToken:  "dead-refresh",
+		OAuthType:     oauthTypeBC5,
+		TokenEndpoint: srv.URL + "/token",
+		ExpiresAt:     time.Now().Add(-time.Minute).Unix(),
+	}))
+
+	const processes = 10
+	keys := make([]string, processes)
+	for i := range keys {
+		keys[i] = "agentbot"
+	}
+	results := runHelpers(t, "token", dir, keys)
+
+	assert.Equal(t, int32(1), hits.Load(), "only the first process should present the dead refresh token")
+
+	_, loadErr := store.Load("profile:agentbot")
+	assert.ErrorIs(t, loadErr, ErrNoCredential, "the refused credential must be forgotten")
+
+	var revoked, missing int
+	for i, r := range results {
+		require.Errorf(t, r.err, "process %d unexpectedly succeeded with token %q", i, r.value)
+		switch {
+		case strings.Contains(r.stderr, "Your session has expired or was revoked"):
+			revoked++
+		case strings.Contains(r.stderr, "Not authenticated for"):
+			missing++
+		default:
+			t.Errorf("process %d returned unexpected error: %s", i, r.stderr)
+		}
+	}
+	assert.Equal(t, 1, revoked, "exactly one process should hit invalid_grant")
+	assert.Equal(t, processes-1, missing, "waiting processes should fail locally after the grant is forgotten")
 }
 
 // TestConcurrentProcessesKeepEveryProfilesCredential covers the other half

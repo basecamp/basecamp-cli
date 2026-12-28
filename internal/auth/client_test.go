@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/basecamp/basecamp-cli/internal/config"
 	"github.com/basecamp/basecamp-cli/internal/output"
+	"github.com/basecamp/basecamp-cli/internal/version"
 )
 
 // clearProxyEnv empties every proxy variable httpproxy reads so ambient
@@ -1315,4 +1317,241 @@ func TestPrivateNetworkRoundTripper_Routing(t *testing.T) {
 		assert.ErrorIs(t, do(rt, context.Background(), &url.URL{Scheme: "http", Host: "main.3.bc4-beta.com"}), errSentinel)
 		assert.Equal(t, int32(2), hits.Load())
 	})
+}
+
+type captureTransport struct {
+	req *http.Request
+}
+
+func (c *captureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	c.req = req
+	return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+}
+
+func TestOAuthTransport_UserAgent(t *testing.T) {
+	noProxy := func(*url.URL) (*url.URL, error) { return nil, nil }
+	proxy := func(*url.URL) (*url.URL, error) { return url.Parse("http://proxy.corp.example:3128") }
+
+	newTransport := func(resolve func(*url.URL) (*url.URL, error), optOut bool) (*oauthTransport, *captureTransport, *captureTransport) {
+		direct, proxied := &captureTransport{}, &captureTransport{}
+		return &oauthTransport{
+			guarded:    direct,
+			firstParty: direct,
+			proxied:    proxied,
+			resolve:    resolve,
+			optOut:     optOut,
+			warnf:      func(string, ...any) {},
+			warned:     map[string]bool{},
+		}, direct, proxied
+	}
+
+	t.Run("direct egress sets version.UserAgent() without mutating caller request", func(t *testing.T) {
+		tr, direct, _ := newTransport(noProxy, false)
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://app.basecamp.com/oauth/tokens", nil)
+		require.NoError(t, err)
+
+		resp, err := tr.RoundTrip(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+
+		require.NotNil(t, direct.req)
+		assert.NotSame(t, req, direct.req)
+		assert.Equal(t, version.UserAgent(), direct.req.Header.Get("User-Agent"))
+		assert.Empty(t, req.Header.Values("User-Agent"), "caller request header must not be mutated")
+	})
+
+	t.Run("proxied opt-out egress sets version.UserAgent()", func(t *testing.T) {
+		tr, _, proxied := newTransport(proxy, true)
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://app.basecamp.com/oauth/tokens", nil)
+		require.NoError(t, err)
+
+		resp, err := tr.RoundTrip(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+
+		require.NotNil(t, proxied.req)
+		assert.Equal(t, version.UserAgent(), proxied.req.Header.Get("User-Agent"))
+	})
+
+	t.Run("nil request header sets version.UserAgent() without panicking", func(t *testing.T) {
+		tr, direct, _ := newTransport(noProxy, false)
+		u, err := url.Parse("https://app.basecamp.com/oauth/tokens")
+		require.NoError(t, err)
+		req := &http.Request{Method: http.MethodPost, URL: u}
+
+		resp, err := tr.RoundTrip(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+
+		require.NotNil(t, direct.req)
+		assert.Equal(t, version.UserAgent(), direct.req.Header.Get("User-Agent"))
+		assert.Nil(t, req.Header, "caller nil header must stay nil")
+	})
+
+	t.Run("explicit custom User-Agent passes through without cloning", func(t *testing.T) {
+		tr, direct, _ := newTransport(noProxy, false)
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://app.basecamp.com/oauth/tokens", nil)
+		require.NoError(t, err)
+		req.Header.Set("User-Agent", "custom/1.0")
+
+		resp, err := tr.RoundTrip(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+
+		assert.Same(t, req, direct.req)
+		assert.Equal(t, "custom/1.0", direct.req.Header.Get("User-Agent"))
+	})
+
+	t.Run("explicit empty User-Agent passes through without cloning", func(t *testing.T) {
+		tr, direct, _ := newTransport(noProxy, false)
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://app.basecamp.com/oauth/tokens", nil)
+		require.NoError(t, err)
+		req.Header.Set("User-Agent", "")
+
+		resp, err := tr.RoundTrip(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+
+		assert.Same(t, req, direct.req)
+		assert.Equal(t, []string{""}, direct.req.Header.Values("User-Agent"))
+	})
+}
+
+func TestOAuthLanes_SendUserAgent(t *testing.T) {
+	clearProxyEnv(t)
+	t.Setenv("BASECAMP_TOKEN", "")
+
+	var mu sync.Mutex
+	seen := map[string][]string{}
+	record := func(flow, ua string) {
+		mu.Lock()
+		seen[flow] = append(seen[flow], ua)
+		mu.Unlock()
+	}
+
+	var srv *httptest.Server
+	mux := http.NewServeMux()
+	mux.HandleFunc("/.well-known/oauth-protected-resource", func(w http.ResponseWriter, r *http.Request) {
+		record("discovery:resource", r.Header.Get("User-Agent"))
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"resource":%q,"authorization_servers":[%q]}`, srv.URL, srv.URL)
+	})
+	mux.HandleFunc("/.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
+		record("discovery:as", r.Header.Get("User-Agent"))
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{
+			"issuer":%q,
+			"token_endpoint":%q,
+			"device_authorization_endpoint":%q,
+			"revocation_endpoint":%q,
+			"revocation_endpoint_auth_methods_supported":["none","client_secret_post"],
+			"grant_types_supported":["urn:ietf:params:oauth:grant-type:device_code","refresh_token"]
+		}`, srv.URL, srv.URL+"/oauth/token", srv.URL+"/oauth/device", srv.URL+"/oauth/revocations")
+	})
+	mux.HandleFunc("/oauth/device", func(w http.ResponseWriter, r *http.Request) {
+		record("device:auth", r.Header.Get("User-Agent"))
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"device_code":"dc-1","user_code":"ABCD-EFGH","verification_uri":%q,"expires_in":600,"interval":1}`, srv.URL+"/verify")
+	})
+	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, r.ParseForm())
+		grantType := r.PostForm.Get("grant_type")
+		record("bc5:token:"+grantType, r.Header.Get("User-Agent"))
+		w.Header().Set("Content-Type", "application/json")
+		if grantType == "client_credentials" {
+			fmt.Fprint(w, `{"access_token":"tok-1","token_type":"bearer","expires_in":3600,"scope":"full"}`)
+			return
+		}
+		fmt.Fprint(w, `{"access_token":"tok-1","refresh_token":"ref-1","token_type":"bearer","expires_in":3600,"scope":"full"}`)
+	})
+	mux.HandleFunc("/oauth/revocations", func(w http.ResponseWriter, r *http.Request) {
+		record("bc5:revoke", r.Header.Get("User-Agent"))
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{}`)
+	})
+	mux.HandleFunc("/authorization/token", func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, r.ParseForm())
+		kind := r.PostForm.Get("type")
+		if kind == "" {
+			kind = r.PostForm.Get("grant_type")
+		}
+		record("launchpad:token:"+kind, r.Header.Get("User-Agent"))
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"access_token":"lp-tok","refresh_token":"lp-ref","expires_in":3600}`)
+	})
+	srv = httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	t.Setenv("BASECAMP_LAUNCHPAD_URL", srv.URL)
+	t.Setenv("BASECAMP_OAUTH_CLIENT_ID", "lp-cid")
+	t.Setenv("BASECAMP_OAUTH_CLIENT_SECRET", "lp-csec")
+
+	cfg := config.Default()
+	cfg.BaseURL = srv.URL
+	m := NewManager(cfg, nil)
+	m.SetStore(newTestStore(t, t.TempDir()))
+	ctx := context.Background()
+
+	// 1. Discovery (both hops)
+	disc, err := m.discoverOAuth(ctx, func(string) {})
+	require.NoError(t, err)
+
+	// 2. Device authorization + token poll
+	_, err = m.loginDevice(ctx, m.credentialKey(), disc.config, &LoginOptions{
+		NoBrowser: true,
+		Logger:    func(string) {},
+		deviceOptions: []oauth.DeviceOption{
+			oauth.WithDeviceSleep(func(context.Context, time.Duration) error { return nil }),
+		},
+	})
+	require.NoError(t, err)
+
+	// 3. BC5 refresh
+	require.NoError(t, m.Refresh(ctx))
+
+	// 4. Revocation (metadata GET + RFC 7009 token POST)
+	creds, err := m.store.Load(m.credentialKey())
+	require.NoError(t, err)
+	require.NoError(t, m.Revoke(ctx, creds))
+
+	// 5. Agent self-token mint
+	require.NoError(t, m.store.Save(m.credentialKey(), agentCredential(srv.URL+"/oauth/token", time.Now().Add(-time.Minute))))
+	_, err = m.AccessToken(ctx)
+	require.NoError(t, err)
+
+	// 6. Launchpad code exchange
+	lpCfg := &oauth.Config{TokenEndpoint: srv.URL + "/authorization/token"}
+	_, err = m.exchangeCode(ctx, lpCfg, "code-1", &ClientCredentials{ClientID: "lp-cid", ClientSecret: "lp-csec"}, &LoginOptions{RedirectURI: "http://localhost/cb"})
+	require.NoError(t, err)
+
+	// 7. Launchpad refresh
+	require.NoError(t, m.store.Save(m.credentialKey(), &Credentials{
+		AccessToken:   "lp-old",
+		RefreshToken:  "lp-ref",
+		OAuthType:     oauthTypeLaunchpad,
+		TokenEndpoint: srv.URL + "/authorization/token",
+		ExpiresAt:     time.Now().Add(-time.Minute).Unix(),
+	}))
+	require.NoError(t, m.Refresh(ctx))
+
+	want := version.UserAgent()
+	expectedFlows := []string{
+		"discovery:resource",
+		"discovery:as",
+		"device:auth",
+		"bc5:token:urn:ietf:params:oauth:grant-type:device_code",
+		"bc5:token:refresh_token",
+		"bc5:revoke",
+		"bc5:token:client_credentials",
+		"launchpad:token:web_server",
+		"launchpad:token:refresh",
+	}
+	for _, flow := range expectedFlows {
+		uas := seen[flow]
+		require.NotEmpty(t, uas, "expected flow %q to be exercised", flow)
+		for _, ua := range uas {
+			assert.Equal(t, want, ua, "flow %q sent wrong User-Agent", flow)
+		}
+	}
+	assert.GreaterOrEqual(t, len(seen["discovery:as"]), 2, "expected AS metadata GET for both discovery and revocation")
 }

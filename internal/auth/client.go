@@ -22,6 +22,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/hostutil"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
+	"github.com/basecamp/basecamp-cli/internal/version"
 )
 
 // oauthUseProxyEnv opts OAuth traffic out of the SSRF address policy for
@@ -485,6 +486,13 @@ func (t *oauthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	proxyURL, err := t.resolve(req.URL)
 	if err != nil {
 		return nil, fmt.Errorf("refusing OAuth request: proxy configuration error: %w", err)
+	}
+	if len(req.Header.Values("User-Agent")) == 0 {
+		req = req.Clone(req.Context())
+		if req.Header == nil {
+			req.Header = make(http.Header)
+		}
+		req.Header.Set("User-Agent", version.UserAgent())
 	}
 	switch {
 	case proxyURL == nil:
