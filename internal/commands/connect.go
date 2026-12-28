@@ -1497,13 +1497,44 @@ func asDoctorChecks(in []setup.Check) []Check {
 }
 
 // managerTokens is a TokenProvider over an auth manager.
-type managerTokens struct{ mgr *auth.Manager }
+type managerTokens struct {
+	mgr *auth.Manager
+	// refusal keeps a bot user's refused refresh for the run's end. Nil
+	// keeps none.
+	refusal *loginRefusal
+}
+
+// loginRefusal is the first refresh of a bot user's login that Basecamp
+// refused. Only the read that meets it is told: the refusal deletes the
+// login, and every later read finds no credential instead.
+type loginRefusal struct {
+	mu  sync.Mutex
+	err error
+}
+
+func (r *loginRefusal) note(err error) {
+	if r == nil || !errors.Is(err, auth.ErrLoginRefused) {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.err == nil {
+		r.err = err
+	}
+}
+
+func (r *loginRefusal) get() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.err
+}
 
 // AccessToken hands a client a renewal failure it can retry in the SDK's
 // own error type, so the SDK retries it as it would any 429 or 5xx; every
 // other failure is the CLI's own, as it was.
 func (t *managerTokens) AccessToken(ctx context.Context) (string, error) {
 	token, err := t.mgr.AccessToken(ctx)
+	t.refusal.note(err)
 	if e := tokenFailureInSDKTerms(err); e != nil && e.Retryable && e.HTTPStatus != 0 {
 		return token, e
 	}
@@ -1559,6 +1590,7 @@ func (t *feedTokens) AccessToken(ctx context.Context) (string, error) {
 		fetch = t.mgr.AccessToken
 	}
 	token, err := fetch(ctx)
+	t.refusal.note(err)
 	if ctx.Err() == nil && auth.KeyringUnavailable(err) {
 		return token, t.keyringStalled(err)
 	}

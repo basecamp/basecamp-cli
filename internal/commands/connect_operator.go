@@ -322,6 +322,10 @@ type connectStatusReport struct {
 	LockHolder *connectLockHolder   `json:"lock_holder,omitempty"`
 	Pings      connectStatusPings   `json:"pings"`
 	Status     connector.Status     `json:"status"`
+	// identity is a bot user's pinned identity, which the command that
+	// signs it in again names; zero for an Agent, or when connect.json can't
+	// be read.
+	identity int64
 }
 
 // connectStatusConfig is a connect.json that cannot be used, as status
@@ -436,7 +440,7 @@ func runConnectStatus(cmd *cobra.Command, shadow bool) error {
 		status.Tasks[i].Worker = recordedWorkerState(t)
 		status.Tasks[i].Taker = recordedTakerState(t)
 	}
-	report := connectStatusReport{Profile: p.name, Shadow: shadow, Status: status}
+	report := connectStatusReport{Profile: p.name, Shadow: shadow, Status: status, identity: p.file.Agent.IdentityID}
 	if p.broken() {
 		report.Config = &connectStatusConfig{Error: setup.ErrorText(p.fileErr), Hint: connectResetHint(p.name),
 			HeldUnreadable: status.Blocked[string(admission.ReasonConfigUnreadable)]}
@@ -469,8 +473,13 @@ func connectStatusSummary(r connectStatusReport) string {
 	if r.Config != nil {
 		parts = append(parts, fmt.Sprintf("connect.json can't be used (%d held until it can)", r.Config.HeldUnreadable))
 	}
-	if c := r.Status.Connection; c != nil && c.State == connector.ConnectionDisconnected {
-		parts = append(parts, "disconnected")
+	if c := r.Status.Connection; c != nil {
+		switch c.State {
+		case connector.ConnectionDisconnected:
+			parts = append(parts, "disconnected")
+		case connector.ConnectionSignedOut:
+			parts = append(parts, "signed out; "+botSignInHint(r.name(), r.identity))
+		}
 	}
 	if r.Status.Hold != nil {
 		parts = append(parts, "held")
@@ -498,8 +507,13 @@ func renderConnectStatus(w io.Writer, r connectStatusReport) {
 		}
 		fmt.Fprintf(w, "  %s\n\n", clean(c.Hint))
 	}
-	if s.Connection != nil && s.Connection.State == connector.ConnectionDisconnected {
-		fmt.Fprintf(w, "  Disconnected: %s. Reconnect it: basecamp connect setup -P %s\n\n", clean(s.Connection.Detail), richtext.ShellQuote(r.name()))
+	if c := s.Connection; c != nil {
+		switch c.State {
+		case connector.ConnectionDisconnected:
+			fmt.Fprintf(w, "  Disconnected: %s. %s\n\n", clean(c.Detail), agentReconnectHint(r.name()))
+		case connector.ConnectionSignedOut:
+			fmt.Fprintf(w, "  Signed out: %s. %s\n\n", clean(c.Detail), botSignInHint(r.name(), r.identity))
+		}
 	}
 
 	switch {
