@@ -197,7 +197,7 @@ func TestCommentFragmentOnOccurrenceURLNamesTheComment(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{"comments update", NewCommentsCmd, []string{"update", commentURL, "edited"},
+		{"comments update", NewCommentsCmd, []string{"update", commentURL, "edited", "--overwrite"},
 			[]string{"PUT /99999/comments/555.json"}},
 		{"attachments list", NewAttachmentsCmd, []string{"list", commentURL},
 			[]string{"GET /99999/comments/555.json"}},

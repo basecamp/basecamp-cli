@@ -2399,7 +2399,7 @@ Uploads and folders take neither.`,
 }
 
 // contentVersionNotDocumentError refuses --content-version and --overwrite for
-// an item that has no content version: only messages and documents carry one.
+// an item that has no content version: among files, only documents carry one.
 func contentVersionNotDocumentError(itemType string) error {
 	noun := "an upload"
 	if itemType == "vault" || itemType == "folder" {

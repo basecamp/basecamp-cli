@@ -62,7 +62,7 @@ func TestCommentsUpdateReadsDashContentFromStdin(t *testing.T) {
 	cmd := newCommentsUpdateCmd()
 	cmd.SetIn(strings.NewReader("Updated from stdin\n"))
 
-	err := executeCommand(cmd, app, "1234", "-")
+	err := executeCommand(cmd, app, "1234", "-", "--overwrite")
 	require.NoError(t, err)
 	require.Len(t, transport.capturedBodies, 1)
 
@@ -79,7 +79,7 @@ func TestCommentsUpdateRejectsEmptyDashContent(t *testing.T) {
 	cmd := newCommentsUpdateCmd()
 	cmd.SetIn(strings.NewReader("  \n"))
 
-	err := executeCommand(cmd, app, "1234", "-")
+	err := executeCommand(cmd, app, "1234", "-", "--overwrite")
 	require.Error(t, err)
 	var outErr *output.Error
 	require.True(t, errors.As(err, &outErr), "expected *output.Error, got %T: %v", err, err)
