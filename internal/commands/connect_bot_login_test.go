@@ -32,21 +32,31 @@ func TestABotUsers401ForAFreshTokenIsTheAnswer(t *testing.T) {
 // A refused refresh deletes the login, so only the read that met it knows
 // why; the run's end still does when another read stopped it.
 func TestARefusedRefreshIsKeptAfterTheLoginIsGone(t *testing.T) {
-	bc := newBotBasecamp(t)
-	bc.answerRefresh(http.StatusBadRequest, `{"error":"invalid_grant"}`)
-	app := bc.app(t)
-	creds, err := app.Auth.GetStore().Load("profile:bot")
-	require.NoError(t, err)
-	creds.ExpiresAt = time.Now().Add(-time.Hour).Unix()
-	require.NoError(t, app.Auth.GetStore().Save("profile:bot", creds))
-	tokens := &managerTokens{mgr: app.Auth, refusal: &loginRefusal{}}
+	for name, newTokens := range map[string]func(managerTokens) basecamp.TokenProvider{
+		"met by admission or the handoff": func(m managerTokens) basecamp.TokenProvider { return &m },
+		"met by the feed or its repair":   func(m managerTokens) basecamp.TokenProvider { return &feedTokens{managerTokens: m} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bc := newBotBasecamp(t)
+			bc.answerRefresh(http.StatusBadRequest, `{"error":"invalid_grant"}`)
+			app := bc.app(t)
+			creds, err := app.Auth.GetStore().Load("profile:bot")
+			require.NoError(t, err)
+			creds.ExpiresAt = time.Now().Add(-time.Hour).Unix()
+			require.NoError(t, app.Auth.GetStore().Save("profile:bot", creds))
+			refusal := &loginRefusal{}
+			tokens := newTokens(managerTokens{mgr: app.Auth, refusal: refusal})
 
-	_, err = tokens.AccessToken(t.Context())
-	require.ErrorIs(t, err, auth.ErrLoginRefused)
-	_, err = tokens.AccessToken(t.Context())
-	require.Error(t, err)
-	require.NotErrorIs(t, err, auth.ErrLoginRefused, "the login is gone, so the next read only finds none")
-	assert.ErrorIs(t, tokens.refusal.get(), auth.ErrLoginRefused)
+			_, err = tokens.AccessToken(t.Context())
+			require.Error(t, err)
+			require.ErrorIs(t, refusal.get(), auth.ErrLoginRefused)
+			first := refusal.get()
+			_, err = tokens.AccessToken(t.Context())
+			require.Error(t, err)
+			require.NotErrorIs(t, err, auth.ErrLoginRefused, "the login is gone, so the next read only finds none")
+			assert.Same(t, first, refusal.get())
+		})
+	}
 }
 
 // A 401 that a fresh token clears, an access token turned away before its

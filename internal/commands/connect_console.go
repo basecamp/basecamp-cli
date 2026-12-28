@@ -225,6 +225,9 @@ func (c *connectConsole) snapshot(ctx context.Context) *console.Snapshot {
 	}
 
 	readConnectConsoleLedger(ctx, snap, stateDir, names)
+	if last := snap.Connector.LastChange; last != nil {
+		snap.Connector.Recovery = connectRecoveryHint(last.State, p.name, file.Agent.IdentityID)
+	}
 	readConnectConsoleRunner(ctx, snap, stateDir, connectRunnerConfigPath(p.path), names)
 	return snap
 }

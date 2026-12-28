@@ -762,7 +762,7 @@ func errAgentDisconnected(agent, profile string) *output.Error {
 		who = "your agent"
 	}
 	e := output.ErrAuth(fmt.Sprintf("Profile %q's connection to %s was disconnected in Basecamp, or replaced by a newer connection", richtext.SanitizeSingleLine(profile), who))
-	e.Hint = "Reconnect it: basecamp connect setup -P " + richtext.ShellQuote(profile)
+	e.Hint = agentReconnectHint(profile)
 	return e
 }
 
@@ -777,6 +777,23 @@ func errBotSignedOut(bot, profile string, identity int64) *output.Error {
 	e := output.ErrAuth(who + " is no longer signed in: Basecamp refused its login")
 	e.Hint = botSignInHint(profile, identity)
 	return e
+}
+
+// agentReconnectHint is the command that connects a connector's Agent again.
+func agentReconnectHint(profile string) string {
+	return "Reconnect it: basecamp connect setup -P " + richtext.ShellQuote(profile)
+}
+
+// connectRecoveryHint is how the agent gets back in after a run that ended
+// in state, and empty for a state that is not a refused credential.
+func connectRecoveryHint(state, profile string, identity int64) string {
+	switch state {
+	case connector.ConnectionDisconnected:
+		return agentReconnectHint(profile)
+	case connector.ConnectionSignedOut:
+		return botSignInHint(profile, identity)
+	}
+	return ""
 }
 
 // botSignInHint is the command that signs a connector's bot user in again,

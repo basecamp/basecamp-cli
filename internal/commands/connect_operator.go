@@ -510,7 +510,7 @@ func renderConnectStatus(w io.Writer, r connectStatusReport) {
 	if c := s.Connection; c != nil {
 		switch c.State {
 		case connector.ConnectionDisconnected:
-			fmt.Fprintf(w, "  Disconnected: %s. Reconnect it: basecamp connect setup -P %s\n\n", clean(c.Detail), richtext.ShellQuote(r.name()))
+			fmt.Fprintf(w, "  Disconnected: %s. %s\n\n", clean(c.Detail), agentReconnectHint(r.name()))
 		case connector.ConnectionSignedOut:
 			fmt.Fprintf(w, "  Signed out: %s. %s\n\n", clean(c.Detail), botSignInHint(r.name(), r.identity))
 		}

@@ -1590,6 +1590,7 @@ func (t *feedTokens) AccessToken(ctx context.Context) (string, error) {
 		fetch = t.mgr.AccessToken
 	}
 	token, err := fetch(ctx)
+	t.refusal.note(err)
 	if ctx.Err() == nil && auth.KeyringUnavailable(err) {
 		return token, t.keyringStalled(err)
 	}

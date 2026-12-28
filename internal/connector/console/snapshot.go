@@ -54,6 +54,9 @@ type Connector struct {
 	Hold *connector.HoldStatus
 	// LastChange is the last run's own record of itself.
 	LastChange *connector.ConnectionStatus
+	// Recovery is how the agent gets back in when the last run ended
+	// because Basecamp refused its credential, and empty otherwise.
+	Recovery string
 }
 
 // Project is a project the connector serves.
