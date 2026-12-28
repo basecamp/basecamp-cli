@@ -91,12 +91,16 @@ func (f *sessionQueueFixture) serve(t *testing.T) {
 	t.Cleanup(f.stop)
 }
 
+// sessionQueueAskedAt is when every request was made, so two ledgers holding
+// the same one print the same line.
+var sessionQueueAskedAt = time.Now()
+
 // admit admits event id in the served project, under the profile's policy.
 func admitInto(t *testing.T, ledger *connector.Ledger, policy admission.Policy, projects map[int64]admission.Project, id int64) {
 	t.Helper()
 	ctx := context.Background()
 	_, err := ledger.RecordSeen(ctx, eventfeed.Event{ID: id, Kind: "comment_created", EventType: "comment.created", Action: "created",
-		CreatedAt: time.Now(), BucketID: setupProject, CreatorID: setupOperatorPerson, RecordingID: 77}, connector.LanePoll)
+		CreatedAt: sessionQueueAskedAt, BucketID: setupProject, CreatorID: setupOperatorPerson, RecordingID: 77}, connector.LanePoll)
 	require.NoError(t, err)
 	policy.Projects = projects
 	_, err = ledger.Admission().Commit(ctx, admission.Verdict{
@@ -129,7 +133,7 @@ func handOffUntilDone(t *testing.T, ledger *connector.Ledger, f *sessionQueueFix
 		done <- connector.RunHandoff(ctx, connector.HandoffOptions{
 			Ledger: ledger, Served: func() (map[int64]admission.Project, error) { return f.file.Projects, nil },
 			Pings: true, AgentID: f.file.Agent.PersonID, Lines: ndjson.NewWriter(&out), Session: session,
-			Interval: 5 * time.Millisecond,
+			Interval: 5 * time.Millisecond, Started: sessionQueueAskedAt,
 		})
 	}()
 	require.Eventually(t, func() bool {

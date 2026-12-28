@@ -85,7 +85,7 @@ func connectDoctorChecks(ctx context.Context, p connectProfile) []setup.Check {
 	switch {
 	case agentErr != nil:
 		checks = append(checks, setup.Check{Name: "Token and identity", Status: setup.StatusFail, Message: errorMessage(agentErr),
-			Hint: "Reconnect the agent's profile, then run basecamp connect setup again."})
+			Hint: connectAgentHint(agentErr)})
 	default:
 		identity := setup.Check{Name: "Identity", Status: setup.StatusPass, Message: fmt.Sprintf("Person %d, as connect.json names", agent.personID)}
 		if p.broken() {
@@ -130,6 +130,17 @@ func connectFileCheck(p connectProfile) setup.Check {
 	}
 	return setup.Check{Name: "connect.json", Status: setup.StatusPass,
 		Message: fmt.Sprintf("Agent person %d in account %s", p.file.Agent.PersonID, p.file.AccountID)}
+}
+
+// connectAgentHint is what puts right a profile that isn't the agent: the
+// failure's own remedy where it names one. The default for a refused login,
+// basecamp auth login, signs a person in and so is no remedy here.
+func connectAgentHint(err error) string {
+	var e *output.Error
+	if errors.As(err, &e) && e.Hint != "" && e.Hint != output.DefaultAuthHint {
+		return e.Hint
+	}
+	return "Reconnect the agent's profile, then run basecamp connect setup again."
 }
 
 func errorMessage(err error) string {
