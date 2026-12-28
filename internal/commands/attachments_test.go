@@ -638,6 +638,28 @@ func TestAttachmentsRefuseAnUploadLineTheyCannotRead(t *testing.T) {
 	assert.Empty(t, saved)
 }
 
+func TestAttachmentsRefuseAnUploadLineReadWithoutItsFiles(t *testing.T) {
+	lineUnavailable := func(path string) (int, string) {
+		if strings.HasSuffix(path, "/chats/789/lines/111.json") {
+			return 403, `{"error":"forbidden"}`
+		}
+		return chatUploadLine(path)
+	}
+
+	for _, args := range [][]string{{"list", "111"}, {"download", "111", "--out", t.TempDir()}} {
+		err := runAttachments(t, &showTrackingTransport{responder: lineUnavailable}, &bytes.Buffer{}, args...)
+		require.ErrorContains(t, err, "Basecamp did not list them")
+	}
+
+	out := &bytes.Buffer{}
+	app := showTestAppWithOutput(t, &showTrackingTransport{responder: lineUnavailable}, output.FormatJSON, out, &bytes.Buffer{})
+	cmd := NewShowCmd()
+	cmd.SetArgs([]string{"111", "--no-comments"})
+	cmd.SetContext(appctx.WithApp(context.Background(), app))
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, out.String(), "Basecamp did not list them")
+}
+
 func TestShowPointsToAnUploadLinesFiles(t *testing.T) {
 	transport := &showTrackingTransport{responder: chatUploadLine}
 	out := &bytes.Buffer{}

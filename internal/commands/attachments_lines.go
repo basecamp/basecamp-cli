@@ -2,6 +2,7 @@ package commands
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -16,10 +17,14 @@ import (
 const uploadLineType = "Chat::Lines::Upload"
 
 // uploadLineAttachments returns the files a chat upload line carries, and
-// none for any other item.
+// none for any other item. A line without its list is the generic recording,
+// read when the line itself could not be, which says nothing about its files.
 func uploadLineAttachments(item map[string]any) ([]richtext.ParsedAttachment, error) {
 	if item["type"] != uploadLineType {
 		return nil, nil
+	}
+	if item["attachments"] == nil {
+		return nil, errors.New("failed to read the files on this chat line: Basecamp did not list them")
 	}
 	listed, err := json.Marshal(item["attachments"])
 	if err != nil {
