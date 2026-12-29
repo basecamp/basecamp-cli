@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/config"
 	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
@@ -23,6 +24,7 @@ func parseURLWithOutput(t *testing.T, url string) (output.Response, error) {
 
 	var buf bytes.Buffer
 	app := &appctx.App{
+		Config: &config.Config{AccountID: "99999"},
 		Output: output.New(output.Options{
 			Format: output.FormatJSON,
 			Writer: &buf,
@@ -458,5 +460,23 @@ func TestURLParseAccountScopedOccurrenceURL(t *testing.T) {
 			assert.Equal(t, []string{"basecamp show " + occurrence}, cmds)
 			assert.Contains(t, resp.Notice, "basecamp show "+occurrence+" prints")
 		})
+	}
+}
+
+// The test app is configured for account 99999.
+func TestURLParseReplyBreadcrumbNamesAnotherAccount(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://3.basecamp.com/99999999/buckets/1/messages/2#__recording_456": "basecamp comments reply 456 <text> --account 99999999",
+		"https://3.basecamp.com/0099999/buckets/1/messages/2#__recording_456":  "basecamp comments reply 456 <text>",
+	} {
+		resp, err := parseURLWithOutput(t, url)
+		require.NoError(t, err)
+		var got string
+		for _, b := range resp.Breadcrumbs {
+			if b.Action == "reply" {
+				got = b.Cmd
+			}
+		}
+		assert.Equal(t, want, got)
 	}
 }

@@ -3,6 +3,7 @@ package commands
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -166,23 +167,67 @@ func commentGoneError(commentID, parentID int64, scopeArgs string) error {
 
 // commentContains reports whether a comment's text has the quoted words in it.
 // Basecamp stores any quote it is sent, so words nobody wrote would be shown as
-// theirs. Spacing is ignored: HTML and a copied selection rarely agree on it.
+// theirs. How much space is between two words doesn't matter, and where a line
+// or a mention begins or ends a quote may have a space or not, since a copied
+// selection varies there.
 func commentContains(content, quote string) bool {
 	var text strings.Builder
 	tokens := html.NewTokenizer(strings.NewReader(content))
 	for kind := tokens.Next(); kind != html.ErrorToken; kind = tokens.Next() {
+		token := tokens.Token()
 		if kind == html.TextToken {
-			text.WriteString(tokens.Token().Data)
+			text.WriteString(token.Data)
+		} else if !inlineTags[token.Data] {
+			text.WriteRune(quoteBreak)
 		}
 	}
-	return strings.Contains(withoutSpaces(text.String()), withoutSpaces(quote))
+
+	var pattern strings.Builder
+	for i, word := range strings.Fields(quote) {
+		if i > 0 {
+			pattern.WriteString("[ " + string(quoteBreak) + "]")
+		}
+		for j, r := range []rune(word) {
+			if j > 0 {
+				pattern.WriteString(string(quoteBreak) + "?")
+			}
+			pattern.WriteString(regexp.QuoteMeta(string(r)))
+		}
+	}
+	found, err := regexp.MatchString(pattern.String(), collapseSpaces(text.String()))
+	return err == nil && found
 }
 
-func withoutSpaces(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) {
-			return -1
+// quoteBreak marks where a line or an attachment begins or ends. The HTML
+// tokenizer never returns a NUL as text.
+const quoteBreak = '\x00'
+
+// inlineTags are the tags Basecamp's text can have in the middle of a word.
+var inlineTags = map[string]bool{
+	"a": true, "b": true, "code": true, "del": true, "em": true, "i": true, "ins": true, "mark": true,
+	"s": true, "span": true, "strike": true, "strong": true, "sub": true, "sup": true, "u": true,
+}
+
+// collapseSpaces turns each run of spaces and breaks into one break if it has
+// any, and otherwise into one space.
+func collapseSpaces(s string) string {
+	var out strings.Builder
+	gap := rune(-1)
+	for _, r := range s {
+		switch {
+		case r == quoteBreak:
+			gap = quoteBreak
+		case unicode.IsSpace(r):
+			if gap != quoteBreak {
+				gap = ' '
+			}
+		default:
+			if gap >= 0 {
+				out.WriteRune(gap)
+				gap = -1
+			}
+			out.WriteRune(r)
 		}
-		return r
-	}, s)
+	}
+	return out.String()
 }

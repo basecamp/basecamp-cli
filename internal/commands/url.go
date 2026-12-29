@@ -115,6 +115,11 @@ func runURLParse(app *appctx.App, url string) error {
 	recordingType := parsed.Type
 	recordingID := parsed.RecordingID
 	commentID := parsed.CommentID
+	// The comment is in the URL's account, which need not be the configured one.
+	urlScope := followUpScope{
+		profile:          app.Config.ActiveProfile,
+		accountInherited: accountIDsEqual(accountID, app.Config.AccountID),
+	}
 
 	// Normalize recording type (singular form)
 	typeSingular := recordingType
@@ -256,7 +261,7 @@ func runURLParse(app *appctx.App, url string) error {
 					},
 					output.Breadcrumb{
 						Action:      "reply",
-						Cmd:         fmt.Sprintf("basecamp comments reply %s <text>", commentID),
+						Cmd:         fmt.Sprintf("basecamp comments reply %s <text>", commentID) + urlScope.args(accountID),
 						Description: "Reply to the comment",
 					},
 				)

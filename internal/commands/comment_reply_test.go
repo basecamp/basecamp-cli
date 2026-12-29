@@ -151,3 +151,25 @@ func TestCommentsReplyWithoutContentPostsNothing(t *testing.T) {
 	_, _ = runCommentsReply(t, transport, nil, "456", " ")
 	assert.Empty(t, transport.bodies)
 }
+
+func TestCommentContainsKeepsWordsApart(t *testing.T) {
+	mention := "<div>Thanks <bc-attachment sgid=\"x\"><figure>\n <img src=\"x\">\n <figcaption>\n  Jane\n </figcaption>\n</figure></bc-attachment>, ship it</div>"
+	for _, tc := range []struct {
+		content, quote string
+		want           bool
+	}{
+		{"<div>We are now here.</div>", "We are now  here.", true},
+		{"<div>We are now here.</div>", "We are nowhere.", false},
+		{"<div>We are nowhere.</div>", "We are now here.", false},
+		{"<div>We are now&nbsp;here.</div>", "now here", true},
+		{"<div>Not<strong>able</strong> work</div>", "Notable work", true},
+		{"<div>Not<strong>able</strong> work</div>", "Not able", false},
+		{"<div>One</div><div>Two</div>", "One\nTwo", true},
+		{"<div>One<br>Two</div>", "One Two", true},
+		{mention, "Thanks Jane, ship it", true},
+		{"<div>Cost (US$5)? *Yes*</div>", "(US$5)? *Yes*", true},
+		{"<div>Cost 55</div>", "5.", false},
+	} {
+		assert.Equal(t, tc.want, commentContains(tc.content, tc.quote), "%q in %q", tc.quote, tc.content)
+	}
+}
