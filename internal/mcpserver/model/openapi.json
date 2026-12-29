@@ -22963,7 +22963,7 @@
         }
       },
       "post": {
-        "description": "Create a new comment on a recording",
+        "description": "Create a new comment on a recording, optionally as a reply to another one",
         "operationId": "CreateComment",
         "requestBody": {
           "content": {
@@ -23024,6 +23024,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
                 }
               }
             }
@@ -37842,6 +37852,15 @@
         "properties": {
           "content": {
             "type": "string"
+          },
+          "original_id": {
+            "type": "integer",
+            "description": "The ID of the comment this one replies to. It must be another comment on\nthe same recording that is not trashed or deleted, or the create answers\n404 and posts nothing (BC3 #14768).",
+            "format": "int64"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The part of the original comment being replied to, as plain text, kept\nwith the reply and shown instead of the whole original. Basecamp stores it\nas sent, without checking that the original contains it. Only used with\n`original_id`."
           }
         },
         "required": [
