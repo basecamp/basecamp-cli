@@ -510,7 +510,7 @@ is an ordinary endpoint with a synthetic parameter: `mentions`, a list of
 person ids expanded client-side into the attachment markup Basecamp reads as
 a mention. `basecamp_recordings move` and `copy` file a recording into
 another container, in its project or another one, as the web's Move… and
-Copy… dialogs do: they wait for Basecamp to finish and return the new
+Copy… dialogs do, given its id and no type: they wait for Basecamp to finish and return the new
 recording, and a failure says whether trying again is safe.
 
 Rich text, such as a message's content or a to-do's description, is read as

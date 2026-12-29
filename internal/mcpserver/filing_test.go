@@ -245,7 +245,8 @@ func recordableTypes(t *testing.T) []string {
 // TestFilingServesEveryTypeTheSDKFiles is the parity check: every recording
 // type basecamp.FilingContainerFor accepts, under every parent it accepts it
 // with, moves and copies through basecamp_recordings into a project's
-// container of the kind the SDK names, and answers with the new recording.
+// container of the kind the SDK names, and answers with the new recording,
+// whether or not the caller names the type.
 // A type the SDK starts filing that this server cannot read, or a container
 // kind it cannot resolve from a project, fails here.
 func TestFilingServesEveryTypeTheSDKFiles(t *testing.T) {
@@ -271,29 +272,31 @@ func TestFilingServesEveryTypeTheSDKFiles(t *testing.T) {
 	for r, parent := range routes {
 		served[r.typ] = true
 		for _, action := range []string{moveAction, copyAction} {
-			t.Run(fmt.Sprintf("%s %s under %s", action, r.typ, parent), func(t *testing.T) {
-				t.Parallel()
-				fake := newFake(t, r.typ, parent)
-				fake.statuses = []basecamp.FilingStatus{basecamp.FilingCompleted}
-				session := filingSession(t, fake, Config{})
+			for _, named := range []bool{true, false} {
+				t.Run(fmt.Sprintf("%s %s under %s, type named: %t", action, r.typ, parent, named), func(t *testing.T) {
+					t.Parallel()
+					fake := newFake(t, r.typ, parent)
+					fake.statuses = []basecamp.FilingStatus{basecamp.FilingCompleted}
+					session := filingSession(t, fake, Config{})
 
-				answer, isError := file(t, session, action, map[string]any{
-					"recording_id":   fakeSourceID,
-					"recording_type": r.typ,
-					"project_id":     fakeProjectID,
+					params := map[string]any{"recording_id": fakeSourceID, "project_id": fakeProjectID}
+					if named {
+						params["recording_type"] = r.typ
+					}
+					answer, isError := file(t, session, action, params)
+					require.False(t, isError, "%v", answer)
+					assert.Equal(t, float64(fakeNewID), answer["id"])
+					assert.Equal(t, float64(fakeSourceID), answer["source_id"])
+					assert.Equal(t, r.typ, answer["type"])
+
+					want := dockID(r.container)
+					if r.container == basecamp.FilingIntoTodolist {
+						want = fakeListID
+					}
+					assert.Equal(t, want, fake.started["filing_destination_id"], "filed into the project's %s", r.container)
+					assert.Equal(t, 1, fake.starts, "started once")
 				})
-				require.False(t, isError, "%v", answer)
-				assert.Equal(t, float64(fakeNewID), answer["id"])
-				assert.Equal(t, float64(fakeSourceID), answer["source_id"])
-				assert.Equal(t, r.typ, answer["type"])
-
-				want := dockID(r.container)
-				if r.container == basecamp.FilingIntoTodolist {
-					want = fakeListID
-				}
-				assert.Equal(t, want, fake.started["filing_destination_id"], "filed into the project's %s", r.container)
-				assert.Equal(t, 1, fake.starts, "started once")
-			})
+			}
 		}
 	}
 	for typ := range filingReads {
@@ -540,4 +543,27 @@ func TestFilingRefusesAnIDThatNowRedirects(t *testing.T) {
 	assert.Equal(t, float64(fakeNewID), failure["recording_id"])
 	assert.Equal(t, true, failure["retry_safe"])
 	assert.Zero(t, fake.starts, "a retried move never files the recording again")
+}
+
+func TestFilingWithNoTypeRefusesWhatItCannotFile(t *testing.T) {
+	params := map[string]any{"recording_id": fakeSourceID, "container_id": 5}
+
+	for typ, parentType := range map[string]string{"Comment": "Message", "Kanban::Triage": "Kanban::Board", "Message::Board": "Dock"} {
+		t.Run(typ, func(t *testing.T) {
+			fake := newFake(t, typ, parentType)
+			failure := failureOf(t, mustFail(t, filingSession(t, fake, Config{}), copyAction, params))
+			assert.Equal(t, "not_filable", failure["type"])
+			assert.Equal(t, fmt.Sprintf("%s %d is not moved or copied on its own; its parent is %s 55", typ, fakeSourceID, parentType), failure["message"])
+			assert.Zero(t, fake.starts)
+		})
+	}
+	t.Run("a moved recording's old id", func(t *testing.T) {
+		fake := newFake(t, "Message", "Message::Board")
+		fake.unreadable = map[string]int{fmt.Sprintf("/999/recordings/%d.json", fakeSourceID): http.StatusNotFound}
+		failure := failureOf(t, mustFail(t, filingSession(t, fake, Config{}), moveAction, params))
+		assert.Equal(t, "recording_unreadable", failure["type"])
+		assert.Contains(t, failure["message"], "pass its recording_type to be told the new id")
+		assert.Equal(t, true, failure["retry_safe"])
+		assert.Zero(t, fake.starts)
+	})
 }
