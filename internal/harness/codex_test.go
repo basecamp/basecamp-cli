@@ -109,6 +109,25 @@ func TestDetectCodexCustomHomeWithoutBinary(t *testing.T) {
 	assert.True(t, DetectCodex())
 }
 
+func TestCodexConfigRecordsPlugin(t *testing.T) {
+	for config, want := range map[string]bool{
+		"[plugins.\"basecamp-cli@37signals\"]\nenabled = true\n": true,
+		"  [plugins.\"basecamp@37signals\"] # old name\n":        true,
+		"# [plugins.\"basecamp-cli@37signals\"]\n":               false,
+		"note = \"basecamp-cli@37signals\"\n":                    false,
+		"[plugins.\"other@37signals\"]\n":                        false,
+	} {
+		home := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0o600))
+		got, err := CodexConfigRecordsPlugin(home)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, config)
+	}
+	got, err := CodexConfigRecordsPlugin(t.TempDir())
+	require.NoError(t, err)
+	assert.False(t, got)
+}
+
 func TestCodexInstalledPluginKeys(t *testing.T) {
 	for _, tc := range []struct {
 		name, installed string

@@ -69,6 +69,9 @@ var runAgentRemoveCommand = func(ctx context.Context, path, dir string, args ...
 	if configDir := claudeConfigDirFromContext(ctx); configDir != "" {
 		command.Env = append(os.Environ(), "CLAUDE_CONFIG_DIR="+configDir)
 	}
+	if codexHome := harness.CodexHomeFromContext(ctx); codexHome != "" {
+		command.Env = append(command.Environ(), "CODEX_HOME="+codexHome)
+	}
 	startRemoveProcessGroup(command)
 	// Replace CommandContext's wrapper-only cancellation before starting it.
 	command.Cancel = func() error { return killRemoveProcessGroup(command) }
@@ -226,7 +229,8 @@ func runRemoveAgentSetup(cmd *cobra.Command, app *appctx.App) error {
 	if claudeConfigErr == nil {
 		configuredClaudeSkill = filepath.Join(claudeConfig, "skills", "basecamp")
 	}
-	if legacyClaudeSkill != "" && (configuredClaudeSkill == "" || !pathEntriesEquivalent(legacyClaudeSkill, configuredClaudeSkill)) {
+	if legacyClaudeSkill != "" && (configuredClaudeSkill == "" || !pathEntriesEquivalent(legacyClaudeSkill, configuredClaudeSkill)) &&
+		!pathEntriesEquivalent(legacyClaudeSkill, baseline) {
 		if didRemove, removeErr := removeClaudeSkill(legacyClaudeSkill, baseline); removeErr != nil {
 			claudeLinksHandled = false
 			failures = append(failures, "legacy Claude Code skill: "+removeErr.Error())
@@ -252,6 +256,16 @@ func runRemoveAgentSetup(cmd *cobra.Command, app *appctx.App) error {
 		removed = append(removed, "Codex plugin")
 	}
 	failures = append(failures, codexFailures...)
+
+	if homeAvailable {
+		legacyRemoved, legacyFailures := removeDefaultHomeCodexPlugin(cmd.Context(), filepath.Join(home, ".codex"))
+		if legacyRemoved {
+			removed = append(removed, "legacy Codex plugin")
+		}
+		for _, failure := range legacyFailures {
+			failures = append(failures, "legacy "+failure)
+		}
+	}
 
 	resolvedCodexHome, codexHomeErr := harness.CodexHome()
 	if codexHomeErr != nil {
@@ -302,10 +316,15 @@ func runRemoveAgentSetup(cmd *cobra.Command, app *appctx.App) error {
 		"failures": failures,
 	}
 	if len(failures) > 0 {
+		message := "coding-agent integration removal incomplete: " + strings.Join(failures, "; ")
+		if len(removed) > 0 {
+			// Terminal and Markdown errors show the message, not the metadata.
+			message += " (removed: " + strings.Join(removed, ", ") + ")"
+		}
 		return &setupRemoveError{
 			err: &output.Error{
 				Code:    "setup_remove_failed",
-				Message: "coding-agent integration removal incomplete: " + strings.Join(failures, "; "),
+				Message: message,
 				Hint:    "Resolve the reported item, then run: basecamp setup agents --remove",
 			},
 			removed:  removed,
@@ -328,7 +347,7 @@ func removeSkillAgentSkills(home, baseline string, removed, failures *[]string) 
 			if agentHome == "" {
 				continue
 			}
-			dir := filepath.Join(agentHome, "skills", "basecamp")
+			dir := filepath.Join(expandSkillPath(agentHome), "skills", "basecamp")
 			if pathEntriesEquivalent(dir, baseline) {
 				continue
 			}
@@ -487,7 +506,15 @@ func claudePluginAbsent(output []byte, key string) bool {
 func removeCodexPlugin(parent context.Context) (bool, []string) {
 	codexPath := harness.FindCodexBinary()
 	if codexPath == "" {
-		recorded, err := harness.CodexConfigRecordsPlugin()
+		codexHome := harness.CodexHomeFromContext(parent)
+		var err error
+		if codexHome == "" {
+			codexHome, err = harness.CodexHome()
+		}
+		recorded := false
+		if err == nil {
+			recorded, err = harness.CodexConfigRecordsPlugin(codexHome)
+		}
 		if err != nil {
 			return false, []string{"Codex plugin: codex binary not found, and its configuration cannot be checked: " + err.Error()}
 		}
@@ -512,6 +539,23 @@ func removeCodexPlugin(parent context.Context) (bool, []string) {
 		}
 	}
 	return removed, failures
+}
+
+// removeDefaultHomeCodexPlugin removes the plugin from ~/.codex when CODEX_HOME
+// selects another home, so an install from before the override is not missed.
+func removeDefaultHomeCodexPlugin(parent context.Context, defaultHome string) (bool, []string) {
+	configured, err := harness.CodexHome()
+	if err != nil || filepath.Clean(configured) == defaultHome || pathsEquivalent(configured, defaultHome) {
+		return false, nil
+	}
+	recorded, err := harness.CodexConfigRecordsPlugin(defaultHome)
+	if err != nil {
+		return false, []string{"Codex plugin: checking " + defaultHome + ": " + err.Error()}
+	}
+	if !recorded {
+		return false, nil
+	}
+	return removeCodexPlugin(harness.WithCodexHome(parent, defaultHome))
 }
 
 func codexPluginAbsent(output []byte, key string) bool {
@@ -742,7 +786,7 @@ func removeClaudeSkill(path, baseline string) (bool, error) {
 		managedBaseline := baseline != "" && ownedOrLegacySkillDir(baseline)
 		managedTarget := managedBaseline && pathsEquivalent(path, baseline)
 		if !managedTarget && managedBaseline {
-			managedTarget = brokenLinkTargetsPath(path, target, baseline)
+			managedTarget = brokenLinkToBaseline(path, target, baseline)
 		}
 		if !managedTarget {
 			return false, nil
@@ -770,6 +814,21 @@ func ownedOrLegacySkillDir(dir string) bool {
 	}
 	installed, err := os.ReadFile(filepath.Join(dir, skillFilename)) //nolint:gosec // fixed skill path
 	return err == nil && recognizedManagedSkillPayload(installed)
+}
+
+// brokenLinkToBaseline reports whether a broken Claude link was meant for the
+// shared baseline. Older installs wrote the same relative target even where
+// ~/.claude is itself a symlink, which points it somewhere that never existed.
+func brokenLinkToBaseline(linkPath, target, baseline string) bool {
+	if _, err := os.Stat(linkPath); !os.IsNotExist(err) {
+		return false
+	}
+	if target == claudeSkillLinkTarget {
+		if home, err := harness.UserHomeDir(); err == nil && linkPath == filepath.Join(home, ".claude", "skills", "basecamp") {
+			return true
+		}
+	}
+	return brokenLinkTargetsPath(linkPath, target, baseline)
 }
 
 func brokenLinkTargetsPath(linkPath, target, expected string) bool {
@@ -839,8 +898,25 @@ func removeOwnedSkillFiles(dir string) (bool, error) {
 			return false, fmt.Errorf("removing %s: %w", path, removeErr)
 		}
 	}
-	_ = os.Remove(dir)
-	return true, nil
+	return true, removeEmptiedSkillDir(dir)
+}
+
+// removeEmptiedSkillDir removes a skill directory once its managed files are
+// gone, and leaves one that still holds the user's files. An empty directory
+// that cannot be removed gets its marker back: without one, a later install
+// would refuse it as somebody else's.
+func removeEmptiedSkillDir(dir string) error {
+	removeErr := os.Remove(dir)
+	if removeErr == nil || os.IsNotExist(removeErr) {
+		return nil
+	}
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		return nil
+	}
+	if err := writeSkillFile(filepath.Join(dir, ownershipMarkerFile), []byte(ownershipMarkerText)); err != nil {
+		return fmt.Errorf("removing %s: %w", dir, errors.Join(removeErr, err))
+	}
+	return fmt.Errorf("removing %s: %w", dir, removeErr)
 }
 
 // removeOwnedOrLegacySkill also recognizes installs that predate the ownership
@@ -885,8 +961,7 @@ func removeOwnedOrLegacySkill(dir string) (bool, error) {
 	if err := os.Remove(filepath.Join(dir, skillFilename)); err != nil && !os.IsNotExist(err) {
 		return false, fmt.Errorf("removing legacy managed skill: %w", err)
 	}
-	_ = os.Remove(dir)
-	return true, nil
+	return true, removeEmptiedSkillDir(dir)
 }
 
 func recognizedManagedSkillPayload(data []byte) bool {

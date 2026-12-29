@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1224,6 +1225,7 @@ func TestSetupAgentsRemovePartialFailureHasStructuredMetadata(t *testing.T) {
 	assert.Contains(t, envelope.Meta.Removed, "agent skill")
 	require.NotEmpty(t, envelope.Meta.Failures)
 	assert.Contains(t, envelope.Meta.Failures[0], "codex binary not found")
+	assert.Contains(t, output.AsError(err).Message, "(removed: agent skill)")
 }
 
 func TestRemoveSkillAgentSkills(t *testing.T) {
@@ -1297,4 +1299,137 @@ func TestRemoveOwnedOrLegacySkillRecognizesV012Payload(t *testing.T) {
 	removed, err = removeOwnedOrLegacySkill(dir)
 	require.NoError(t, err)
 	assert.False(t, removed)
+}
+
+func TestSetupAgentsRemoveKeepsABaselineThatIsAlsoTheDefaultClaudeSkill(t *testing.T) {
+	home := emptyHome(t)
+	t.Setenv("PATH", t.TempDir())
+	_, err := installSkillFiles()
+	require.NoError(t, err)
+	require.NoError(t, os.Symlink(filepath.Join(home, ".agents"), filepath.Join(home, ".claude")))
+	t.Setenv("CLAUDE_CONFIG_DIR", "relative")
+
+	_, err = runSetupAgentsRemove(t)
+	require.Error(t, err)
+	assert.True(t, ownedSkillDir(filepath.Join(home, ".agents", "skills", "basecamp")), "the baseline proves the links on a retry")
+}
+
+func TestSetupAgentsRemoveCleansTheDefaultCodexHomeUnderACustomOne(t *testing.T) {
+	home := emptyHome(t)
+	installExecutableStub(t, "codex")
+	custom := filepath.Join(home, "custom")
+	require.NoError(t, os.MkdirAll(custom, 0o755))
+	t.Setenv("CODEX_HOME", custom)
+	defaultHome := filepath.Join(home, ".codex")
+	recordCodexPlugin(t, defaultHome, harness.CodexExpectedPluginKey)
+
+	original := codexInstalledPluginKeys
+	codexInstalledPluginKeys = func(ctx context.Context) ([]string, error) {
+		if harness.CodexHomeFromContext(ctx) == defaultHome {
+			return []string{harness.CodexExpectedPluginKey}, nil
+		}
+		return nil, nil
+	}
+	t.Cleanup(func() { codexInstalledPluginKeys = original })
+	var homes []string
+	stubAgentRemoveCommand(t, func(ctx context.Context, _, _ string, _ ...string) ([]byte, error) {
+		homes = append(homes, harness.CodexHomeFromContext(ctx))
+		return nil, nil
+	})
+
+	response, err := runSetupAgentsRemove(t)
+	require.NoError(t, err)
+	assert.Contains(t, string(response), "legacy Codex plugin")
+	assert.Equal(t, []string{defaultHome}, homes)
+}
+
+func TestRunAgentRemoveCommandPinsTheCodexHome(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh")
+	}
+	t.Setenv("CODEX_HOME", "/elsewhere")
+	out, err := runAgentRemoveCommand(harness.WithCodexHome(context.Background(), "/pinned"), "/bin/sh", "", "-c", "echo $CODEX_HOME")
+	require.NoError(t, err)
+	assert.Equal(t, "/pinned\n", string(out))
+}
+
+func TestRemoveSkillAgentSkillsExpandsATildeHome(t *testing.T) {
+	home := emptyHome(t)
+	t.Setenv("GROK_HOME", "~/custom-grok")
+	dir := filepath.Join(home, "custom-grok", "skills", "basecamp")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, skillFilename), []byte("managed"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ownershipMarkerFile), []byte("managed"), 0o644))
+
+	var removed, failures []string
+	removeSkillAgentSkills(home, "", &removed, &failures)
+	assert.Empty(t, failures)
+	assert.Equal(t, []string{"Grok skill"}, removed)
+	assert.NoDirExists(t, dir)
+}
+
+// Releases before the marker linked with a fixed relative target, which is
+// broken where ~/.claude is a symlink to another depth.
+func TestBrokenLinkFromAnOlderInstallIsRepairedAndRemoved(t *testing.T) {
+	setup := func(t *testing.T) (home, link string) {
+		home = emptyHome(t)
+		t.Setenv("PATH", t.TempDir())
+		realClaude := filepath.Join(home, "dot", "claude")
+		require.NoError(t, os.MkdirAll(filepath.Join(realClaude, "skills"), 0o755))
+		require.NoError(t, os.Symlink(realClaude, filepath.Join(home, ".claude")))
+		_, err := installSkillFiles()
+		require.NoError(t, err)
+		link = filepath.Join(home, ".claude", "skills", "basecamp")
+		require.NoError(t, os.Symlink(claudeSkillLinkTarget, link))
+		require.NoFileExists(t, filepath.Join(link, skillFilename))
+		return home, link
+	}
+	t.Run("install", func(t *testing.T) {
+		_, link := setup(t)
+		_, _, err := linkSkillToClaude()
+		require.NoError(t, err)
+		assert.FileExists(t, filepath.Join(link, skillFilename))
+	})
+	t.Run("repair after an upgrade", func(t *testing.T) {
+		_, link := setup(t)
+		require.NoError(t, repairClaudeSkillLink())
+		assert.FileExists(t, filepath.Join(link, skillFilename))
+	})
+	t.Run("remove", func(t *testing.T) {
+		_, link := setup(t)
+		_, err := runSetupAgentsRemove(t)
+		require.NoError(t, err)
+		_, statErr := os.Lstat(link)
+		assert.True(t, os.IsNotExist(statErr))
+	})
+}
+
+func TestRemoveSkillKeepsItsMarkerWhenTheDirectoryCannotBeRemoved(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs directory permissions that apply to this user")
+	}
+	for _, marker := range []string{ownershipMarkerFile, ""} {
+		t.Run("marker "+marker, func(t *testing.T) {
+			parent := filepath.Join(t.TempDir(), "skills")
+			dir := filepath.Join(parent, "basecamp")
+			require.NoError(t, os.MkdirAll(dir, 0o755))
+			embedded, err := skills.FS.ReadFile("basecamp/SKILL.md")
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, skillFilename), embedded, 0o644))
+			if marker != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, marker), []byte("managed"), 0o644))
+			}
+			require.NoError(t, os.Chmod(parent, 0o555))
+			t.Cleanup(func() { _ = os.Chmod(parent, 0o755) })
+
+			_, err = removeOwnedOrLegacySkill(dir)
+			require.Error(t, err)
+			require.NoError(t, claimSkillDir(dir), "a later install must still accept the directory")
+
+			require.NoError(t, os.Chmod(parent, 0o755))
+			_, err = removeOwnedOrLegacySkill(dir)
+			require.NoError(t, err)
+			assert.NoDirExists(t, dir)
+		})
+	}
 }

@@ -45,6 +45,9 @@ var (
 	codexLookPath   = exec.LookPath
 	runCodexCommand = func(ctx context.Context, path string, args ...string) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, path, args...) //nolint:gosec // path comes from exec.LookPath
+		if codexHome := CodexHomeFromContext(ctx); codexHome != "" {
+			cmd.Env = append(os.Environ(), "CODEX_HOME="+codexHome)
+		}
 		startInOwnProcessGroup(cmd)
 		cmd.WaitDelay = codexWaitDelay
 		stdout, err := cmd.StdoutPipe()
@@ -169,14 +172,10 @@ func CodexInstalledPluginKeys(ctx context.Context) ([]string, error) {
 	return keys, nil
 }
 
-// CodexConfigRecordsPlugin reports whether Codex's config.toml names this
-// CLI's plugin, for when there is no codex executable to ask. Codex adds a
-// [plugins."<id>"] table when it installs a plugin and drops it on removal.
-func CodexConfigRecordsPlugin() (bool, error) {
-	codexHome, err := CodexHome()
-	if err != nil {
-		return false, err
-	}
+// CodexConfigRecordsPlugin reports whether the config.toml in a Codex home has
+// a table for this CLI's plugin, for when there is no codex executable to ask.
+// Codex adds [plugins."<id>"] when it installs a plugin and drops it on removal.
+func CodexConfigRecordsPlugin(codexHome string) (bool, error) {
 	data, err := os.ReadFile(filepath.Join(codexHome, "config.toml")) //nolint:gosec // G304: Codex's own configuration path
 	if os.IsNotExist(err) {
 		return false, nil
@@ -184,8 +183,29 @@ func CodexConfigRecordsPlugin() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	config := string(data)
-	return strings.Contains(config, CodexExpectedPluginKey) || strings.Contains(config, CodexLegacyPluginKey), nil
+	for line := range strings.Lines(string(data)) {
+		line = strings.TrimSpace(line)
+		for _, key := range []string{CodexExpectedPluginKey, CodexLegacyPluginKey} {
+			if strings.HasPrefix(line, `[plugins."`+key+`"`) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+type codexHomeContextKey struct{}
+
+// WithCodexHome makes Codex commands run with ctx use codexHome instead of the
+// environment's CODEX_HOME.
+func WithCodexHome(ctx context.Context, codexHome string) context.Context {
+	return context.WithValue(ctx, codexHomeContextKey{}, codexHome)
+}
+
+// CodexHomeFromContext returns the home set by WithCodexHome, or "".
+func CodexHomeFromContext(ctx context.Context) string {
+	codexHome, _ := ctx.Value(codexHomeContextKey{}).(string)
+	return codexHome
 }
 
 // FindCodexBinary returns the Codex executable path, or an empty string.

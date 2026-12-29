@@ -22,6 +22,7 @@ import (
 const skillFilename = "SKILL.md"
 const installedVersionFile = ".installed-version"
 const ownershipMarkerFile = ".managed-by-basecamp-cli"
+const ownershipMarkerText = "This skill is managed by basecamp-cli. Manual edits will be overwritten on upgrade.\n"
 
 var claudeSkillLinkTarget = filepath.Join("..", "..", ".agents", "skills", "basecamp")
 
@@ -173,7 +174,7 @@ func installSkillFiles() (string, error) {
 
 	// Best-effort: stamp installed version
 	_ = writeSkillFile(filepath.Join(skillDir, installedVersionFile), []byte(version.Version))
-	if err := writeSkillFile(filepath.Join(skillDir, ownershipMarkerFile), []byte("This skill is managed by basecamp-cli. Manual edits will be overwritten on upgrade.\n")); err != nil {
+	if err := writeSkillFile(filepath.Join(skillDir, ownershipMarkerFile), []byte(ownershipMarkerText)); err != nil {
 		return "", fmt.Errorf("writing skill ownership marker: %w", err)
 	}
 
@@ -393,7 +394,7 @@ func runSkillWizard(cmd *cobra.Command, app *appctx.App) error {
 		return fmt.Errorf("writing skill file: %w", writeErr)
 	}
 	if selectedPredefined {
-		if markerErr := writeSkillFile(filepath.Join(dir, ownershipMarkerFile), []byte("This skill is managed by basecamp-cli. Manual edits will be overwritten on upgrade.\n")); markerErr != nil {
+		if markerErr := writeSkillFile(filepath.Join(dir, ownershipMarkerFile), []byte(ownershipMarkerText)); markerErr != nil {
 			return fmt.Errorf("writing skill ownership marker: %w", markerErr)
 		}
 		if versionErr := writeSkillFile(filepath.Join(dir, installedVersionFile), []byte(version.Version)); versionErr != nil {
@@ -414,7 +415,7 @@ func runSkillWizard(cmd *cobra.Command, app *appctx.App) error {
 		} else {
 			// The user explicitly confirmed this exact destination above, so it
 			// is safe to mark the selected canonical directory as CLI-managed.
-			_ = writeSkillFile(filepath.Join(canonicalDir, ownershipMarkerFile), []byte("This skill is managed by basecamp-cli. Manual edits will be overwritten on upgrade.\n"))
+			_ = writeSkillFile(filepath.Join(canonicalDir, ownershipMarkerFile), []byte(ownershipMarkerText))
 			_ = writeSkillFile(filepath.Join(canonicalDir, installedVersionFile), []byte(version.Version))
 		}
 	}
@@ -548,7 +549,8 @@ func removeExistingClaudeSkillLink(path, expectedTarget, expectedDestination str
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
 		target, readErr := os.Readlink(path)
-		if readErr != nil || (target != expectedTarget && !pathsEquivalent(path, expectedDestination)) {
+		if readErr != nil || (target != expectedTarget && !pathsEquivalent(path, expectedDestination) &&
+			!brokenLinkToBaseline(path, target, expectedDestination)) {
 			return &unmanagedSkillDirError{dir: path}
 		}
 		if removeErr := os.Remove(path); removeErr != nil {
@@ -716,7 +718,7 @@ func refreshInstalledSkills() skillRefreshOutcome {
 			if !recognizedManagedSkillPayload(installed) {
 				continue
 			}
-			if markerErr := writeSkillFile(filepath.Join(dir, ownershipMarkerFile), []byte("This skill is managed by basecamp-cli. Manual edits will be overwritten on upgrade.\n")); markerErr != nil {
+			if markerErr := writeSkillFile(filepath.Join(dir, ownershipMarkerFile), []byte(ownershipMarkerText)); markerErr != nil {
 				outcome.failed++
 				continue
 			}
@@ -797,7 +799,7 @@ func repairClaudeSkillLink() error {
 		return err
 	}
 	baseline := filepath.Join(home, ".agents", "skills", "basecamp")
-	if !brokenLinkTargetsPath(symlinkPath, target, baseline) {
+	if !brokenLinkToBaseline(symlinkPath, target, baseline) {
 		return nil
 	}
 
