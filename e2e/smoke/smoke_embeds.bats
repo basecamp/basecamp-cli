@@ -30,3 +30,9 @@ setup_file() {
   assert_success
   assert_json_value '.data.url' 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 }
+
+@test "embeds preview returns a page's title" {
+  run_smoke basecamp embeds preview "https://37signals.com" --json
+  assert_success
+  assert_json_not_null '.data.title'
+}

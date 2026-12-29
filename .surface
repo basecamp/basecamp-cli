@@ -212,6 +212,7 @@ ARG basecamp doors delete 00 <id|url>
 ARG basecamp doors show 00 <id|url>
 ARG basecamp doors update 00 <id|url>
 ARG basecamp embeds create 00 <url>
+ARG basecamp embeds preview 00 <url>
 ARG basecamp embeds show 00 <sgid>
 ARG basecamp events 00 [id|url]
 ARG basecamp external-links create 00 [title]
@@ -417,6 +418,7 @@ ARG basecamp recordings 00 [type]
 ARG basecamp recordings active 00 <id|url>
 ARG basecamp recordings archive 00 <id|url>
 ARG basecamp recordings archived 00 <id|url>
+ARG basecamp recordings backlinks 00 <id|url>
 ARG basecamp recordings client-visibility 00 <id|url>
 ARG basecamp recordings list 00 [type]
 ARG basecamp recordings restore 00 <id|url>
@@ -935,6 +937,7 @@ CMD basecamp drafts
 CMD basecamp drafts list
 CMD basecamp embeds
 CMD basecamp embeds create
+CMD basecamp embeds preview
 CMD basecamp embeds show
 CMD basecamp events
 CMD basecamp events poll
@@ -1248,6 +1251,7 @@ CMD basecamp recordings
 CMD basecamp recordings active
 CMD basecamp recordings archive
 CMD basecamp recordings archived
+CMD basecamp recordings backlinks
 CMD basecamp recordings client-visibility
 CMD basecamp recordings list
 CMD basecamp recordings restore
@@ -8619,6 +8623,27 @@ FLAG basecamp embeds create --stats type=bool
 FLAG basecamp embeds create --styled type=bool
 FLAG basecamp embeds create --todolist type=string
 FLAG basecamp embeds create --verbose type=count
+FLAG basecamp embeds preview --account type=string
+FLAG basecamp embeds preview --agent type=bool
+FLAG basecamp embeds preview --cache-dir type=string
+FLAG basecamp embeds preview --count type=bool
+FLAG basecamp embeds preview --help type=bool
+FLAG basecamp embeds preview --hints type=bool
+FLAG basecamp embeds preview --ids-only type=bool
+FLAG basecamp embeds preview --in type=string
+FLAG basecamp embeds preview --jq type=string
+FLAG basecamp embeds preview --json type=bool
+FLAG basecamp embeds preview --markdown type=bool
+FLAG basecamp embeds preview --md type=bool
+FLAG basecamp embeds preview --no-hints type=bool
+FLAG basecamp embeds preview --no-stats type=bool
+FLAG basecamp embeds preview --profile type=string
+FLAG basecamp embeds preview --project type=string
+FLAG basecamp embeds preview --quiet type=bool
+FLAG basecamp embeds preview --stats type=bool
+FLAG basecamp embeds preview --styled type=bool
+FLAG basecamp embeds preview --todolist type=string
+FLAG basecamp embeds preview --verbose type=count
 FLAG basecamp embeds show --account type=string
 FLAG basecamp embeds show --agent type=bool
 FLAG basecamp embeds show --cache-dir type=string
@@ -16182,6 +16207,27 @@ FLAG basecamp recordings archived --stats type=bool
 FLAG basecamp recordings archived --styled type=bool
 FLAG basecamp recordings archived --todolist type=string
 FLAG basecamp recordings archived --verbose type=count
+FLAG basecamp recordings backlinks --account type=string
+FLAG basecamp recordings backlinks --agent type=bool
+FLAG basecamp recordings backlinks --cache-dir type=string
+FLAG basecamp recordings backlinks --count type=bool
+FLAG basecamp recordings backlinks --help type=bool
+FLAG basecamp recordings backlinks --hints type=bool
+FLAG basecamp recordings backlinks --ids-only type=bool
+FLAG basecamp recordings backlinks --in type=string
+FLAG basecamp recordings backlinks --jq type=string
+FLAG basecamp recordings backlinks --json type=bool
+FLAG basecamp recordings backlinks --markdown type=bool
+FLAG basecamp recordings backlinks --md type=bool
+FLAG basecamp recordings backlinks --no-hints type=bool
+FLAG basecamp recordings backlinks --no-stats type=bool
+FLAG basecamp recordings backlinks --profile type=string
+FLAG basecamp recordings backlinks --project type=string
+FLAG basecamp recordings backlinks --quiet type=bool
+FLAG basecamp recordings backlinks --stats type=bool
+FLAG basecamp recordings backlinks --styled type=bool
+FLAG basecamp recordings backlinks --todolist type=string
+FLAG basecamp recordings backlinks --verbose type=count
 FLAG basecamp recordings client-visibility --account type=string
 FLAG basecamp recordings client-visibility --agent type=bool
 FLAG basecamp recordings client-visibility --cache-dir type=string
@@ -23469,6 +23515,7 @@ SUB basecamp drafts
 SUB basecamp drafts list
 SUB basecamp embeds
 SUB basecamp embeds create
+SUB basecamp embeds preview
 SUB basecamp embeds show
 SUB basecamp events
 SUB basecamp events poll
@@ -23782,6 +23829,7 @@ SUB basecamp recordings
 SUB basecamp recordings active
 SUB basecamp recordings archive
 SUB basecamp recordings archived
+SUB basecamp recordings backlinks
 SUB basecamp recordings client-visibility
 SUB basecamp recordings list
 SUB basecamp recordings restore

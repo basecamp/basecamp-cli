@@ -83,6 +83,24 @@ setup_file() {
   assert_json_value '.ok' 'true'
 }
 
+@test "recordings backlinks lists what links to a recording" {
+  ensure_todolist || return 0
+
+  # A throwaway todo: nothing links to it, so the list is empty.
+  local todo_out
+  todo_out=$(basecamp todos create "Backlinks target $(date +%s)" --list "$QA_TODOLIST" -p "$QA_PROJECT" --json 2>/dev/null) || {
+    mark_unverifiable "Cannot create todo for recordings backlinks test"
+    return
+  }
+  local todo_id
+  todo_id=$(echo "$todo_out" | jq -r '.data.id // empty')
+  [[ -n "$todo_id" ]] || mark_unverifiable "No todo ID returned"
+
+  run_smoke basecamp recordings backlinks "$todo_id" --json
+  assert_success
+  assert_json_value '.data | length' '0'
+}
+
 @test "spotlight and unspotlight a recording" {
   ensure_todolist || mark_unverifiable "Cannot discover todolist for spotlight"
 
