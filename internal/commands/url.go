@@ -116,10 +116,8 @@ func runURLParse(app *appctx.App, url string) error {
 	recordingID := parsed.RecordingID
 	commentID := parsed.CommentID
 	// The comment is in the URL's account, which need not be the configured one.
-	urlScope := followUpScope{
-		profile:          app.Config.ActiveProfile,
-		accountInherited: accountIDsEqual(accountID, app.Config.AccountID),
-	}
+	urlScope := newFollowUpScope(app)
+	urlScope.accountInherited = urlScope.accountInherited && accountIDsEqual(accountID, app.Config.AccountID)
 
 	// Normalize recording type (singular form)
 	typeSingular := recordingType

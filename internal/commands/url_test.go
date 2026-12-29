@@ -21,10 +21,15 @@ import (
 // parseURLWithOutput is a helper that runs URL parsing and captures output.
 func parseURLWithOutput(t *testing.T, url string) (output.Response, error) {
 	t.Helper()
+	return parseURLWithConfig(t, url, &config.Config{AccountID: "99999"})
+}
+
+func parseURLWithConfig(t *testing.T, url string, cfg *config.Config) (output.Response, error) {
+	t.Helper()
 
 	var buf bytes.Buffer
 	app := &appctx.App{
-		Config: &config.Config{AccountID: "99999"},
+		Config: cfg,
 		Output: output.New(output.Options{
 			Format: output.FormatJSON,
 			Writer: &buf,
@@ -463,20 +468,28 @@ func TestURLParseAccountScopedOccurrenceURL(t *testing.T) {
 	}
 }
 
-// The test app is configured for account 99999.
-func TestURLParseReplyBreadcrumbNamesAnotherAccount(t *testing.T) {
-	for url, want := range map[string]string{
-		"https://3.basecamp.com/99999999/buckets/1/messages/2#__recording_456": "basecamp comments reply 456 <text> --account 99999999",
-		"https://3.basecamp.com/0099999/buckets/1/messages/2#__recording_456":  "basecamp comments reply 456 <text>",
+func TestURLParseReplyBreadcrumbNamesAnAccountOnlyThisRunHas(t *testing.T) {
+	saved := &config.Config{AccountID: "99999"}
+	fromFlag := &config.Config{AccountID: "99999", Sources: map[string]string{"account_id": string(config.SourceFlag)}}
+	for name, tc := range map[string]struct {
+		account string
+		cfg     *config.Config
+		want    string
+	}{
+		"saved account":       {"0099999", saved, "basecamp comments reply 456 <text>"},
+		"another account":     {"99999999", saved, "basecamp comments reply 456 <text> --account 99999999"},
+		"account from a flag": {"0099999", fromFlag, "basecamp comments reply 456 <text> --account 0099999"},
 	} {
-		resp, err := parseURLWithOutput(t, url)
-		require.NoError(t, err)
-		var got string
-		for _, b := range resp.Breadcrumbs {
-			if b.Action == "reply" {
-				got = b.Cmd
+		t.Run(name, func(t *testing.T) {
+			resp, err := parseURLWithConfig(t, "https://3.basecamp.com/"+tc.account+"/buckets/1/messages/2#__recording_456", tc.cfg)
+			require.NoError(t, err)
+			var got string
+			for _, b := range resp.Breadcrumbs {
+				if b.Action == "reply" {
+					got = b.Cmd
+				}
 			}
-		}
-		assert.Equal(t, want, got)
+			assert.Equal(t, tc.want, got)
+		})
 	}
 }
