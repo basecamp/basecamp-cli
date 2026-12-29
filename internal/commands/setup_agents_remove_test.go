@@ -1459,3 +1459,23 @@ func TestRemoveClaudePluginKeepsScopedFailuresTheFallbackDidNotSettle(t *testing
 		})
 	}
 }
+
+func TestSetupAgentsRemoveKeepsABrokenLinkThatOnlyLooksLikeOurs(t *testing.T) {
+	home := emptyHome(t)
+	t.Setenv("PATH", t.TempDir())
+	_, err := installSkillFiles()
+	require.NoError(t, err)
+	outside := filepath.Join(home, "mine", "skills")
+	require.NoError(t, os.MkdirAll(outside, 0o755))
+	require.NoError(t, os.Symlink(outside, filepath.Join(home, ".agents", "skills", "alias")))
+	link := filepath.Join(home, ".claude", "skills", "basecamp")
+	require.NoError(t, os.MkdirAll(filepath.Dir(link), 0o755))
+	require.NoError(t, os.Symlink("../../.agents/skills/alias/../basecamp", link))
+
+	require.NoError(t, repairClaudeSkillLink())
+	_, err = runSetupAgentsRemove(t)
+	require.NoError(t, err)
+	target, err := os.Readlink(link)
+	require.NoError(t, err)
+	assert.Equal(t, "../../.agents/skills/alias/../basecamp", target)
+}

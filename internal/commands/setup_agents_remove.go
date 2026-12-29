@@ -851,7 +851,29 @@ func brokenLinkToBaseline(linkPath, target, baseline string) bool {
 	return brokenLinkTargetsPath(linkPath, target, baseline)
 }
 
+// climbsBackUp reports whether target has a ".." after a named component. What
+// that reaches depends on whether the component is a symlink, which joining the
+// path would hide, so such a broken link is not taken for ours.
+func climbsBackUp(target string) bool {
+	named := false
+	for _, part := range strings.Split(filepath.ToSlash(target), "/") {
+		switch part {
+		case "", ".":
+		case "..":
+			if named {
+				return true
+			}
+		default:
+			named = true
+		}
+	}
+	return false
+}
+
 func brokenLinkTargetsPath(linkPath, target, expected string) bool {
+	if climbsBackUp(target) {
+		return false
+	}
 	linkParent, err := filepath.EvalSymlinks(filepath.Dir(linkPath))
 	if err != nil {
 		linkParent = filepath.Dir(linkPath)
