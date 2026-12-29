@@ -102,7 +102,7 @@ Gateway tool: call with {"action": "...", "params": {...}}.
 Call {"action": "describe", "params": {"action": "NAME"}} for an action's full parameter schema.
 
 ACTIONS (RO = read-only):
-- create_comment: Create a new comment on a recording. Accepts a synthetic mentions parameter, expanded client-side.
+- create_comment: Create a new comment on a recording, optionally as a reply to another one. Accepts a synthetic mentions parameter, expanded client-side.
 - create_message: Create a new message on a message board
 - create_message_type: Create a new message type in a project
 - delete_message_type (destructive): Delete a message type
@@ -208,8 +208,10 @@ ACTIONS (RO = read-only):
 - get_google_document (RO): Get a single Google document by id
 - get_upload (RO): Get a single upload by id
 - get_vault (RO): Get a single vault by id
+- list_cloud_files (RO, paginated): List cloud files in a vault
 - list_documents (RO, paginated): List documents in a vault
 - list_folders (RO): List the authenticated user's folders in home-screen order
+- list_google_documents (RO, paginated): List Google documents in a vault
 - list_upload_versions (RO, paginated): List versions of an upload
 - list_uploads (RO, paginated): List uploads in a vault
 - list_vaults (RO, paginated): List vaults (subfolders) in a vault
