@@ -6,12 +6,14 @@ Coverage of Basecamp 3 API endpoints. Source: [bc3-api/sections](https://github.
 
 | Status | Sections | Endpoints |
 |--------|----------|-----------|
-| ✅ Implemented | 60 | 240 |
+| ✅ Implemented | 61 | 242 |
 | ⚠️ Blocked | 0 | 0 |
 | ⏭️ Out of scope | 4 | 12 |
-| **Total tracked** | **64** | **252** |
+| **Total tracked** | **65** | **254** |
 
-**240 of 240 tracked in-scope endpoints.** Listing, reading, creating, updating and
+**242 of 242 tracked in-scope endpoints.** Listing a folder's cloud files and Google
+documents (`GET /vaults/:id/cloud_files.json`, `GET /vaults/:id/google_documents.json`,
+added by [bc3#15309](https://github.com/basecamp/bc3/pull/15309)) lands in `files list`. Listing, reading, creating, updating and
 deleting a project's external links (`GET`/`POST /buckets/:id/dock/doors.json`,
 `GET`/`PUT`/`DELETE /dock/doors/:id`, added by
 [bc3#14314](https://github.com/basecamp/bc3/pull/14314) and modelled by the
@@ -271,12 +273,13 @@ cannot faithfully cover at least one endpoint for a reason outside the CLI. A
 | **Search & Recordings** |
 | my_assignments | 6 | `assignments` | ✅ | BC4 | - | list (priorities/non-priorities), completed, due (with scope filter), prioritize, deprioritize, reorder. `list` surfaces `priority_recording_id`, which is the only way to address a prioritized card-table step — it appears in no URL |
 | search | 2 | `search` | ✅ | BC4 | - | Full-text search + metadata. Filters: `--project`/`--in`, `--type`, `--creator`, `--since` (BC5-only), `--file-type`, `--exclude-chat`. Metadata lists recording/file search types |
-| recordings | 4 | `recordings` | ✅ | BC4 | - | Browse by type/status, trash/archive/restore. `files list` also reads a folder's cloud files and Google documents from here, since they have no per-folder index |
+| recordings | 4 | `recordings` | ✅ | BC4 | - | Browse by type/status, trash/archive/restore |
 | **Files & Documents** |
 | uploads | 8 | `files`, `uploads` | ✅ | BC4 | - | list, show, create, update, download, versions (`files versions <id>`), replace (`files replace <id> <file>`); trash/archive/restore go through `recordings`. Create supports `--visible-to-clients` (root vault only) |
 | vaults | 8 | `files`, `vaults` | ✅ | BC4 | - | list, show, create |
 | vaults (move) | 1 | `files move` | ✅ | BC5 | - | `POST /recordings/:id/filing.json`: moves a document, upload or folder into another folder in the same project, in place (same id and comments). `--to` takes a folder ID or URL; `--position` is 1-indexed. Flat route, so no `--in`. Moves and copies into another project go through recordings (moves, copies) with `--to-project`/`--to-folder` |
 | documents | 8 | `files`, `docs` | ✅ | BC4 | - | list, show, create, update (show and update also as `files documents show`/`update`). Create supports `--subscribe`/`--no-subscribe`, `--visible-to-clients` (root vault only) |
+| cloud_files, google_documents | 2 | `files` | ✅ | BC5 | - | `files list` includes a folder's cloud files and Google documents. |
 | attachments | 1 | `uploads`, `attachments` | ✅ | BC4 | - | Upload via `attach`; list embedded attachments via `attachments list` (parses `<bc-attachment>` from content) |
 | embeds | 2 | `embeds` | ✅ | BC5 | - | create, show. Rich-text commands also embed a URL that stands alone on its line in Markdown content, through the same create |
 | **Schedule** |

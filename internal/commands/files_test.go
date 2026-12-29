@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -959,7 +958,8 @@ func filesProjectScopedRoutes() []stubRoute {
 		{method: http.MethodGet, path: "/99999/vaults/555/vaults.json", status: http.StatusOK, body: `[]`},
 		{method: http.MethodGet, path: "/99999/vaults/555/uploads.json", status: http.StatusOK, body: `[]`},
 		{method: http.MethodGet, path: "/99999/vaults/555/documents.json", status: http.StatusOK, body: `[]`},
-		{method: http.MethodGet, path: "/99999/projects/recordings.json", status: http.StatusOK, body: `[]`},
+		{method: http.MethodGet, path: "/99999/vaults/555/cloud_files.json", status: http.StatusOK, body: `[]`},
+		{method: http.MethodGet, path: "/99999/vaults/555/google_documents.json", status: http.StatusOK, body: `[]`},
 	}
 }
 
@@ -1024,14 +1024,10 @@ func runFilesListJSON(t *testing.T, routes []stubRoute) (map[string]any, *record
 
 func TestFilesListIncludesTheFoldersCloudFilesAndGoogleDocuments(t *testing.T) {
 	envelope, transport := runFilesListJSON(t, filesProjectScopedRoutesWith(
-		stubRoute{method: http.MethodGet, path: "/99999/vaults/555.json", status: http.StatusOK,
-			body: `{"id":555,"title":"Docs & Files","status":"archived","bucket":{"id":77,"name":"Elsewhere","type":"Project"}}`},
-		stubRoute{method: http.MethodGet, path: "/99999/projects/recordings.json", status: http.StatusOK, bodies: []string{
-			`[{"id":1,"title":"Brand book","type":"CloudFile","inherits_status":true,"parent":{"id":555}},
-			  {"id":2,"title":"In another folder","type":"CloudFile","inherits_status":true,"parent":{"id":556}},
-			  {"id":3,"title":"Archived on its own","type":"CloudFile","inherits_status":false,"parent":{"id":555}}]`,
-			`[{"id":4,"title":"Meeting notes","type":"GoogleDocument","inherits_status":true,"parent":{"id":555}}]`,
-		}},
+		stubRoute{method: http.MethodGet, path: "/99999/vaults/555/cloud_files.json", status: http.StatusOK,
+			body: `[{"id":1,"title":"Brand book","type":"CloudFile"}]`},
+		stubRoute{method: http.MethodGet, path: "/99999/vaults/555/google_documents.json", status: http.StatusOK,
+			body: `[{"id":4,"title":"Meeting notes","type":"GoogleDocument"}]`},
 	))
 
 	assert.Equal(t, []any{
@@ -1041,26 +1037,16 @@ func TestFilesListIncludesTheFoldersCloudFilesAndGoogleDocuments(t *testing.T) {
 	assert.Equal(t, "0 folders, 0 files, 0 documents, 1 cloud files, 1 Google documents", envelope["summary"])
 	assert.NotContains(t, envelope, "notice")
 
-	var queries []url.Values
 	for _, call := range transport.recorded() {
-		if call.Path == "/99999/projects/recordings.json" {
-			query, err := url.ParseQuery(call.Query)
-			require.NoError(t, err)
-			queries = append(queries, query)
-		}
-	}
-	require.Len(t, queries, 2)
-	for i, recordingType := range []string{"CloudFile", "GoogleDocument"} {
-		assert.Equal(t, recordingType, queries[i].Get("type"))
-		assert.Equal(t, "77", queries[i].Get("bucket"), "the folder's own project, not the one in scope")
-		assert.Equal(t, "archived", queries[i].Get("status"), "an archived folder's items are archived with it")
+		assert.NotContains(t, call.Path, "recordings", "the listing reads only the folder")
 	}
 }
 
 func TestFilesListSaysWhichKindsItCouldNotList(t *testing.T) {
 	envelope, _ := runFilesListJSON(t, filesProjectScopedRoutesWith(
 		stubRoute{method: http.MethodGet, path: "/99999/vaults/555/uploads.json", status: http.StatusForbidden, body: `{}`},
-		stubRoute{method: http.MethodGet, path: "/99999/projects/recordings.json", status: http.StatusBadRequest, body: ``},
+		stubRoute{method: http.MethodGet, path: "/99999/vaults/555/cloud_files.json", status: http.StatusNotFound, body: ``},
+		stubRoute{method: http.MethodGet, path: "/99999/vaults/555/google_documents.json", status: http.StatusNotFound, body: ``},
 	))
 
 	assert.Equal(t, "This list may be incomplete: Basecamp couldn't list the folder's uploads, cloud files, Google documents", envelope["notice"])

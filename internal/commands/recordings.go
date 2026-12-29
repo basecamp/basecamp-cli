@@ -32,9 +32,8 @@ func NewRecordingsCmd() *cobra.Command {
 		Long: `Browse content across projects by type.
 
 Provides filtered view of content across all projects.
-Type is required: todos, messages, documents, comments, cards, uploads,
-cloud-files, google-docs.`,
-		Annotations: map[string]string{"agent_notes": "Does NOT include assignee data — cannot filter by person\nFor assigned todos use: basecamp reports assigned --json\nDefault status is active — use --status archived or --status trashed for other states\nTypes: todos, messages, documents, comments, cards, uploads, cloud-files, google-docs"},
+Type is required: todos, messages, documents, comments, cards, uploads.`,
+		Annotations: map[string]string{"agent_notes": "Does NOT include assignee data — cannot filter by person\nFor assigned todos use: basecamp reports assigned --json\nDefault status is active — use --status archived or --status trashed for other states\nTypes: todos, messages, documents, comments, cards, uploads"},
 		Args:        cobra.MaximumNArgs(1),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked bare (no type given) — skip account check
@@ -75,7 +74,7 @@ cloud-files, google-docs.`,
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Filter by project ID or name")
 	cmd.PersistentFlags().StringVar(&project, "in", "", "Project ID (alias for --project)")
 
-	cmd.Flags().StringVarP(&recordingType, "type", "t", "", "Content type (todo, message, document, comment, card, upload, cloud-file, google-doc)")
+	cmd.Flags().StringVarP(&recordingType, "type", "t", "", "Content type (todo, message, document, comment, card, upload)")
 	cmd.Flags().StringVarP(&status, "status", "s", "active", "Status filter (active, trashed, archived)")
 	cmd.Flags().StringVar(&sortBy, "sort", "updated_at", "Sort field (updated_at, created_at)")
 	cmd.Flags().StringVar(&direction, "direction", "desc", "Sort direction (asc, desc)")
@@ -98,23 +97,19 @@ cloud-files, google-docs.`,
 
 func normalizeRecordingType(input string) string {
 	typeMap := map[string]string{
-		"todos":       "Todo",
-		"todo":        "Todo",
-		"messages":    "Message",
-		"message":     "Message",
-		"documents":   "Document",
-		"document":    "Document",
-		"doc":         "Document",
-		"comments":    "Comment",
-		"comment":     "Comment",
-		"cards":       "Kanban::Card",
-		"card":        "Kanban::Card",
-		"uploads":     "Upload",
-		"upload":      "Upload",
-		"cloud-files": "CloudFile",
-		"cloud-file":  "CloudFile",
-		"google-docs": "GoogleDocument",
-		"google-doc":  "GoogleDocument",
+		"todos":     "Todo",
+		"todo":      "Todo",
+		"messages":  "Message",
+		"message":   "Message",
+		"documents": "Document",
+		"document":  "Document",
+		"doc":       "Document",
+		"comments":  "Comment",
+		"comment":   "Comment",
+		"cards":     "Kanban::Card",
+		"card":      "Kanban::Card",
+		"uploads":   "Upload",
+		"upload":    "Upload",
 	}
 
 	if normalized, ok := typeMap[input]; ok {
@@ -174,7 +169,7 @@ func newRecordingsListCmd(project *string) *cobra.Command {
 			if effectiveType == "" {
 				return output.ErrUsageHint(
 					"Type required",
-					"Use --type or shorthand: basecamp recordings list todos|messages|documents|comments|cards|uploads|cloud-files|google-docs",
+					"Use --type or shorthand: basecamp recordings list todos|messages|documents|comments|cards|uploads",
 				)
 			}
 
@@ -613,10 +608,6 @@ func recordingDisplayName(sdkType string) string {
 		return "check-in answers"
 	case "Vault::Document":
 		return "documents"
-	case "CloudFile":
-		return "cloud files"
-	case "GoogleDocument":
-		return "Google documents"
 	default:
 		return sdkType + "s"
 	}

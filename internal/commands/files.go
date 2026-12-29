@@ -37,7 +37,7 @@ func NewFilesCmd() *cobra.Command {
 
 Each project has a root folder containing documents, uploads, cloud files,
 Google documents, and subfolders.`,
-		Annotations: map[string]string{"agent_notes": "files is the unified view — use uploads, docs, folders for type-specific listing\ncloud files and Google documents are listed by files list, or across projects by recordings cloud-files|google-docs\nshow and update take any item's ID; to edit a document: files show <id> --json, then files update <id> --content - --content-version <content_version> with the new content on stdin\n--vault <id> filters to contents of a specific folder\nDocument content and upload descriptions are Markdown by default; --format html skips Markdown conversion (local images are still resolved)\nCross-project: basecamp recordings documents --json or basecamp recordings uploads --json"},
+		Annotations: map[string]string{"agent_notes": "files is the unified view — use uploads, docs, folders for type-specific listing\ncloud files and Google documents are listed only by files list, one folder at a time\nshow and update take any item's ID; to edit a document: files show <id> --json, then files update <id> --content - --content-version <content_version> with the new content on stdin\n--vault <id> filters to contents of a specific folder\nDocument content and upload descriptions are Markdown by default; --format html skips Markdown conversion (local images are still resolved)\nCross-project: basecamp recordings documents --json or basecamp recordings uploads --json"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -160,8 +160,7 @@ folder.
 With no project in scope, lists every file across all accessible projects
 instead of asking which project to use. Pass --all-projects to list
 account-wide even when a project is configured. The account-wide listing has no
-cloud files or Google documents: use basecamp recordings cloud-files and
-basecamp recordings google-docs for those.
+cloud files or Google documents.
 
 --kind and --person filter the account-wide listing only; the project-scoped
 folder listing has no equivalent for them.
@@ -268,8 +267,7 @@ func runFilesList(cmd *cobra.Command, project, vaultID string, allProjects bool,
 	}
 
 	// Validate vault exists
-	vault, err := app.Account().Vaults().Get(cmd.Context(), vaultIDNum)
-	if err != nil {
+	if _, err := app.Account().Vaults().Get(cmd.Context(), vaultIDNum); err != nil {
 		return convertSDKError(err)
 	}
 
@@ -299,19 +297,18 @@ func runFilesList(cmd *cobra.Command, project, vaultID string, allProjects bool,
 		documents = result.Documents
 	}
 
-	bucketID, err := vaultBucketID(vault, resolvedProjectID)
-	if err != nil {
-		return err
-	}
-
-	cloudFiles, err := listVaultRecordings(cmd.Context(), app, vault, bucketID, basecamp.RecordingTypeCloudFile)
-	if err != nil {
+	var cloudFiles []basecamp.CloudFile
+	if result, err := app.Account().CloudFiles().List(cmd.Context(), vaultIDNum, nil); err != nil {
 		unlisted = append(unlisted, "cloud files")
+	} else {
+		cloudFiles = result.CloudFiles
 	}
 
-	googleDocuments, err := listVaultRecordings(cmd.Context(), app, vault, bucketID, basecamp.RecordingTypeGoogleDocument)
-	if err != nil {
+	var googleDocuments []basecamp.GoogleDocument
+	if result, err := app.Account().GoogleDocuments().List(cmd.Context(), vaultIDNum, nil); err != nil {
 		unlisted = append(unlisted, "Google documents")
+	} else {
+		googleDocuments = result.GoogleDocuments
 	}
 
 	// Slim output to id, name, type, size
@@ -373,38 +370,6 @@ func runFilesList(cmd *cobra.Command, project, vaultID string, allProjects bool,
 	}
 
 	return app.OK(items, respOpts...)
-}
-
-// vaultBucketID is the project a folder is in, which --vault can name outside
-// the project in scope.
-func vaultBucketID(vault *basecamp.Vault, resolvedProjectID string) (int64, error) {
-	if vault.Bucket != nil {
-		return vault.Bucket.ID, nil
-	}
-	id, err := strconv.ParseInt(resolvedProjectID, 10, 64)
-	if err != nil {
-		return 0, output.ErrUsage("Invalid project ID")
-	}
-	return id, nil
-}
-
-// listVaultRecordings lists a folder's own items of a type that Basecamp has
-// no per-folder index for, by picking them out of the project's. Items share
-// the folder's status unless they were archived or trashed on their own, and
-// those aren't in its listing.
-func listVaultRecordings(ctx context.Context, app *appctx.App, vault *basecamp.Vault, bucketID int64, recordingType basecamp.RecordingType) ([]basecamp.Recording, error) {
-	result, err := app.Account().Recordings().List(ctx, recordingType, &basecamp.RecordingsListOptions{
-		Bucket: []int64{bucketID},
-		Status: string(vault.Status),
-		Limit:  -1, // SDK treats -1 as "fetch all"
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return slices.DeleteFunc(result.Recordings, func(r basecamp.Recording) bool {
-		return r.Parent == nil || r.Parent.ID != vault.ID || !r.InheritsStatus
-	}), nil
 }
 
 // runFilesListAccountWide lists every file across all accessible projects.
