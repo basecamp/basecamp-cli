@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	"golang.org/x/mod/semver"
@@ -44,6 +45,9 @@ var (
 	codexLookPath   = exec.LookPath
 	runCodexCommand = func(ctx context.Context, path string, args ...string) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, path, args...) //nolint:gosec // path comes from exec.LookPath
+		if codexHome := CodexHomeFromContext(ctx); codexHome != "" {
+			cmd.Env = append(os.Environ(), "CODEX_HOME="+codexHome)
+		}
 		startInOwnProcessGroup(cmd)
 		cmd.WaitDelay = codexWaitDelay
 		stdout, err := cmd.StdoutPipe()
@@ -136,14 +140,69 @@ func init() {
 
 // DetectCodex returns true when Codex has a home directory or executable.
 func DetectCodex() bool {
-	home, err := os.UserHomeDir()
+	codexHome, err := CodexHome()
 	if err == nil {
-		info, statErr := os.Stat(filepath.Join(filepath.Clean(home), ".codex"))
+		info, statErr := os.Stat(codexHome)
 		if statErr == nil && info.IsDir() {
 			return true
 		}
 	}
 	return FindCodexBinary() != ""
+}
+
+// CodexHome resolves CODEX_HOME, including shell-style home aliases.
+func CodexHome() (string, error) {
+	return resolveAgentConfigDir("CODEX_HOME", ".codex", resolveRelativeConfigPath)
+}
+
+// CodexInstalledPluginKeys returns the IDs this CLI's plugin is installed under
+// in Codex: the current one, the pre-rename one, both or neither.
+func CodexInstalledPluginKeys(ctx context.Context) ([]string, error) {
+	state, found, err := queryCodexPlugin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	if found && state.Installed {
+		keys = append(keys, CodexExpectedPluginKey)
+	}
+	if state.legacyInstalled {
+		keys = append(keys, CodexLegacyPluginKey)
+	}
+	return keys, nil
+}
+
+// CodexConfigRecordsPlugin reports whether the config.toml in a Codex home has
+// a table for this CLI's plugin, for when there is no codex executable to ask.
+// Codex adds [plugins."<id>"] when it installs a plugin and drops it on removal.
+func CodexConfigRecordsPlugin(codexHome string) (bool, error) {
+	data, err := os.ReadFile(filepath.Join(codexHome, "config.toml")) //nolint:gosec // G304: Codex's own configuration path
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return codexPluginTable.Match(data), nil
+}
+
+// codexPluginTable matches the header of a table for this CLI's plugin, in any
+// spelling TOML allows for it.
+var codexPluginTable = regexp.MustCompile(`(?m)^[ \t]*\[[ \t]*["']?plugins["']?[ \t]*\.[ \t]*["'](?:` +
+	regexp.QuoteMeta(CodexExpectedPluginKey) + `|` + regexp.QuoteMeta(CodexLegacyPluginKey) + `)["'][ \t]*[\].]`)
+
+type codexHomeContextKey struct{}
+
+// WithCodexHome makes Codex commands run with ctx use codexHome instead of the
+// environment's CODEX_HOME.
+func WithCodexHome(ctx context.Context, codexHome string) context.Context {
+	return context.WithValue(ctx, codexHomeContextKey{}, codexHome)
+}
+
+// CodexHomeFromContext returns the home set by WithCodexHome, or "".
+func CodexHomeFromContext(ctx context.Context) string {
+	codexHome, _ := ctx.Value(codexHomeContextKey{}).(string)
+	return codexHome
 }
 
 // FindCodexBinary returns the Codex executable path, or an empty string.

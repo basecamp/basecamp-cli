@@ -37,14 +37,19 @@ func init() {
 
 func claudeChecks(ctx context.Context) []*StatusCheck {
 	checks := []*StatusCheck{CheckClaudePlugin()}
-	// Only check the skill link if ~/.claude exists (i.e. Claude is dir-detected)
-	home, err := os.UserHomeDir()
-	if err == nil {
-		if info, statErr := os.Stat(filepath.Join(home, ".claude")); statErr == nil && info.IsDir() {
+	// Only check the skill link if Claude's configured home exists.
+	if configDir, err := ClaudeConfigDir(); err == nil {
+		if info, statErr := os.Stat(configDir); statErr == nil && info.IsDir() {
 			checks = append(checks, CheckClaudeSkillLink(ctx))
 		}
 	}
 	return checks
+}
+
+// ClaudeConfigDir resolves Claude Code's configured home. A relative override
+// is rejected because its meaning would otherwise depend on the caller's cwd.
+func ClaudeConfigDir() (string, error) {
+	return resolveAgentConfigDir("CLAUDE_CONFIG_DIR", ".claude", rejectRelativeConfigPath)
 }
 
 // ClaudeMarketplaceSource is the marketplace repository for the Basecamp plugin.
@@ -77,12 +82,10 @@ const ClaudeLegacyPluginKey = LegacyPluginName + "@" + ClaudeMarketplaceName
 const LegacyPluginName = "basecamp"
 
 // DetectClaude returns true if Claude Code is installed.
-// Checks ~/.claude/ directory first, then falls back to binary on PATH.
+// Checks Claude's configured home first, then falls back to binary on PATH.
 func DetectClaude() bool {
-	home, err := os.UserHomeDir()
-	if err == nil {
-		home = filepath.Clean(home)
-		info, statErr := os.Stat(filepath.Join(home, ".claude"))
+	if configDir, err := ClaudeConfigDir(); err == nil {
+		info, statErr := os.Stat(configDir)
 		if statErr == nil && info.IsDir() {
 			return true
 		}
@@ -117,16 +120,16 @@ func FindClaudeBinary() string {
 
 // CheckClaudePlugin checks whether the basecamp plugin is installed in Claude Code.
 func CheckClaudePlugin() *StatusCheck {
-	home, err := os.UserHomeDir()
+	configDir, err := ClaudeConfigDir()
 	if err != nil {
 		return &StatusCheck{
 			Name:    "Claude Code Plugin",
 			Status:  "warn",
-			Message: "Cannot determine home directory",
+			Message: "Cannot determine Claude home: " + err.Error(),
 		}
 	}
 
-	pluginsPath := filepath.Join(filepath.Clean(home), ".claude", "plugins", "installed_plugins.json")
+	pluginsPath := filepath.Join(configDir, "plugins", "installed_plugins.json")
 	data, err := os.ReadFile(pluginsPath) //nolint:gosec // G304: trusted path
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -182,19 +185,19 @@ func CheckClaudePlugin() *StatusCheck {
 }
 
 // CheckClaudeSkillLink checks whether Claude Code can load the basecamp skill,
-// from ~/.claude/skills/basecamp or from the installed plugin, which carries
-// its own copy.
+// from its configured home or from the installed plugin, which carries its own
+// copy.
 func CheckClaudeSkillLink(ctx context.Context) *StatusCheck {
-	home, err := os.UserHomeDir()
+	configDir, err := ClaudeConfigDir()
 	if err != nil {
 		return &StatusCheck{
 			Name:    "Claude Code Skill",
 			Status:  "warn",
-			Message: "Cannot determine home directory",
+			Message: "Cannot determine Claude home: " + err.Error(),
 		}
 	}
 
-	skillPath := filepath.Join(filepath.Clean(home), ".claude", "skills", "basecamp", "SKILL.md")
+	skillPath := filepath.Join(configDir, "skills", "basecamp", "SKILL.md")
 	if _, err := os.Stat(skillPath); err != nil {
 		provided, pluginErr := pluginProvidesSkill(ctx)
 		if provided {
@@ -356,11 +359,11 @@ func PluginUpdateNotice(cli string) string {
 	if cli == "dev" {
 		return ""
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	configDir, err := ClaudeConfigDir()
+	if err != nil {
 		return ""
 	}
-	data, err := os.ReadFile(filepath.Join(filepath.Clean(home), ".claude", "plugins", "installed_plugins.json")) //nolint:gosec // G304: trusted path
+	data, err := os.ReadFile(filepath.Join(configDir, "plugins", "installed_plugins.json")) //nolint:gosec // G304: trusted path
 	if err != nil {
 		return ""
 	}
@@ -377,14 +380,14 @@ func PluginUpdateNotice(cli string) string {
 	return ""
 }
 
-// InstalledPluginVersion reads the installed plugin version from
-// ~/.claude/plugins/installed_plugins.json. Returns "" if unreadable.
+// InstalledPluginVersion reads the installed plugin version from Claude's
+// configured home. Returns "" if unreadable.
 func InstalledPluginVersion() string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	configDir, err := ClaudeConfigDir()
+	if err != nil {
 		return ""
 	}
-	data, err := os.ReadFile(filepath.Join(filepath.Clean(home), ".claude", "plugins", "installed_plugins.json")) //nolint:gosec // G304: trusted path
+	data, err := os.ReadFile(filepath.Join(configDir, "plugins", "installed_plugins.json")) //nolint:gosec // G304: trusted path
 	if err != nil {
 		return ""
 	}
@@ -558,11 +561,11 @@ type StalePlugin struct {
 // its pre-rename key. Setup uninstalls each and reinstalls
 // ClaudeExpectedPluginKey at the scopes it removed.
 func StalePluginKeys() []StalePlugin {
-	home, err := os.UserHomeDir()
+	configDir, err := ClaudeConfigDir()
 	if err != nil {
 		return nil
 	}
-	data, err := os.ReadFile(filepath.Join(filepath.Clean(home), ".claude", "plugins", "installed_plugins.json")) //nolint:gosec // G304: trusted path
+	data, err := os.ReadFile(filepath.Join(configDir, "plugins", "installed_plugins.json")) //nolint:gosec // G304: trusted path
 	if err != nil {
 		return nil
 	}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,6 +25,69 @@ func TestDetectCodexDirectory(t *testing.T) {
 	assert.True(t, DetectCodex())
 }
 
+func TestCodexHomeAliases(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	tests := []struct {
+		configured string
+		want       string
+	}{
+		{"", filepath.Join(home, ".codex")},
+		{"~", home},
+		{"~/", home},
+		{"~\\", home},
+		{"~/custom", filepath.Join(home, "custom")},
+	}
+	for _, test := range tests {
+		t.Run(strconv.Quote(test.configured), func(t *testing.T) {
+			t.Setenv("CODEX_HOME", test.configured)
+			got, err := CodexHome()
+			require.NoError(t, err)
+			assert.Equal(t, filepath.Clean(test.want), got)
+		})
+	}
+}
+
+func TestCodexHomePreservesWhitespaceInOverride(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	configured := "  codex home  "
+	t.Setenv("CODEX_HOME", configured)
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+
+	got, err := CodexHome()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(cwd, configured), got)
+}
+
+func TestCodexHomeResolvesRelativeOverrideFromWorkingDirectory(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", "project-local-codex")
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+
+	got, err := CodexHome()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(cwd, "project-local-codex"), got)
+}
+
+func TestCodexHomeDoesNotRequireHomeForSelfContainedOverride(t *testing.T) {
+	t.Setenv("HOME", "")
+	absolute := filepath.Join(t.TempDir(), "codex")
+	t.Setenv("CODEX_HOME", absolute)
+	got, err := CodexHome()
+	require.NoError(t, err)
+	assert.Equal(t, absolute, got)
+
+	t.Setenv("CODEX_HOME", "project-local-codex")
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+	got, err = CodexHome()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(cwd, "project-local-codex"), got)
+}
+
 func TestDetectCodexBinary(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -31,6 +95,60 @@ func TestDetectCodexBinary(t *testing.T) {
 
 	assert.True(t, DetectCodex())
 	assert.Equal(t, "/usr/local/bin/codex", FindCodexBinary())
+}
+
+func TestDetectCodexCustomHomeWithoutBinary(t *testing.T) {
+	home := t.TempDir()
+	customHome := filepath.Join(t.TempDir(), "custom-codex")
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", customHome)
+	stubCodexLookPath(t, "", exec.ErrNotFound)
+
+	assert.False(t, DetectCodex())
+	require.NoError(t, os.MkdirAll(customHome, 0o755))
+	assert.True(t, DetectCodex())
+}
+
+func TestCodexConfigRecordsPlugin(t *testing.T) {
+	for config, want := range map[string]bool{
+		"[plugins.\"basecamp-cli@37signals\"]\nenabled = true\n": true,
+		"  [plugins.\"basecamp@37signals\"] # old name\n":        true,
+		"[plugins.'basecamp-cli@37signals']\n":                   true,
+		"[ plugins . \"basecamp-cli@37signals\" ]\r\n":           true,
+		"[plugins.\"basecamp-cli@37signals\".mcp]\n":             true,
+		"[plugins.\"my-basecamp-cli@37signals\"]\n":              false,
+		"# [plugins.\"basecamp-cli@37signals\"]\n":               false,
+		"note = \"basecamp-cli@37signals\"\n":                    false,
+		"[plugins.\"other@37signals\"]\n":                        false,
+	} {
+		home := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0o600))
+		got, err := CodexConfigRecordsPlugin(home)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, config)
+	}
+	got, err := CodexConfigRecordsPlugin(t.TempDir())
+	require.NoError(t, err)
+	assert.False(t, got)
+}
+
+func TestCodexInstalledPluginKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name, installed string
+		want            []string
+	}{
+		{"neither", ``, nil},
+		{"current", `{"pluginId":"basecamp-cli@37signals","installed":true,"enabled":false}`, []string{CodexExpectedPluginKey}},
+		{"pre-rename", `{"pluginId":"basecamp@37signals","installed":true}`, []string{CodexLegacyPluginKey}},
+		{"both", `{"pluginId":"basecamp-cli@37signals","installed":true},{"pluginId":"basecamp@37signals","installed":true}`, []string{CodexExpectedPluginKey, CodexLegacyPluginKey}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubCodexList(t, `{"installed":[`+tc.installed+`],"available":[]}`, nil)
+			keys, err := CodexInstalledPluginKeys(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, keys)
+		})
+	}
 }
 
 func TestCheckCodexPluginMissingBinary(t *testing.T) {

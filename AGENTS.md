@@ -49,8 +49,9 @@ claude|codex|grok|agents`). Claude Code and Codex each get a native plugin from 
 replaces it by key, and the SessionStart hook (routed through `agent-hook pre-commit-snapshot`
 so older CLIs stay silent) tells alias installs once to switch. That is safe only while
 `basecamp` in the marketplace means this plugin: drop the `isStalePluginKey` /
-`CodexLegacyPluginKey` handling before the marketplace points `basecamp` at the hosted
-connector. Grok Build has no plugin: it reads the shared `~/.agents/skills/basecamp` skill
+`CodexLegacyPluginKey` handling, and `setup agents --remove`'s (`basecampClaudePluginKey`),
+before the marketplace points `basecamp` at the hosted connector, or setup and removal would
+uninstall it. Grok Build has no plugin: it reads the shared `~/.agents/skills/basecamp` skill
 directly, so it is a row of `harness.SkillAgent` (name, id, home env var, home directory,
 binary) in `skill_agent.go`, and everything in `internal/commands` that touches a shared-skill
 agent — the setup handler, the `BASECAMP_SETUP_AGENT` values, doctor's remediation — loops over

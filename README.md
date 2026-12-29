@@ -469,6 +469,20 @@ becomes `basecamp-cli:basecamp`. The CLI itself is still `basecamp`.
 
 **Other agents:** Point your agent at [`skills/basecamp/SKILL.md`](skills/basecamp/SKILL.md) for Basecamp workflow coverage.
 
+To remove the Basecamp-managed shared skill and coding-agent plugins without
+removing Basecamp authentication, configuration, or data, run:
+
+```bash
+basecamp setup agents --remove
+```
+
+The command leaves user-authored skill directories and additional files alone.
+It also keeps the `37signals` marketplace registration in Claude, which may serve
+other plugins; remove it yourself with `claude plugin marketplace remove 37signals`.
+Plugins are removed with the agent's own command, so `claude` or `codex` must
+still be installed if it has the Basecamp plugin. Running the install script or
+`basecamp setup` again puts the integrations back.
+
 **Agent discovery:** Every command supports `--help --agent` for structured JSON output (flags, gotchas, subcommands). Use `basecamp commands --json` for the full catalog.
 
 See [install.md](install.md) for step-by-step setup instructions.
