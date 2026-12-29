@@ -20,6 +20,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/editor"
 	"github.com/basecamp/basecamp-cli/internal/hostutil"
+	"github.com/basecamp/basecamp-cli/internal/names"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
 	"github.com/basecamp/basecamp-cli/internal/stdinarg"
@@ -33,8 +34,8 @@ func NewCommentsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "comments",
 		Short:       "List and manage comments",
-		Long:        "List, show, and update comments on items.",
-		Annotations: map[string]string{"agent_notes": "Comments are flat — reply to parent item, not to other comments\nURL fragments (#__recording_456) are comment IDs — comment on the parent recording_id, not the comment_id\nComments are on items (todos, messages, cards, etc.) — not on other comments\nTo edit a comment: comments show <id> --json, then comments update <id> - --content-version <content_version> with the new text on stdin\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching"},
+		Long:        "List, show, add, reply to, and update comments on items.",
+		Annotations: map[string]string{"agent_notes": "To answer a comment: comments reply <id|url> <content>, which shows the comment it answers above yours; add --quote for the part you mean\nA comment that is a reply has original_id and original, the comment it answers (original is missing once that is trashed), and excerpt, the part it quotes\nURL fragments (#__recording_456) are comment IDs — comment on the parent recording_id, not the comment_id\ncomments create takes items (todos, messages, cards, etc.), not comments\nTo edit a comment: comments show <id> --json, then comments update <id> - --content-version <content_version> with the new text on stdin\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -45,6 +46,7 @@ func NewCommentsCmd() *cobra.Command {
 		newCommentsShowCmd(),
 		newCommentsThreadCmd(),
 		newCommentsCreateCmd(),
+		newCommentsReplyCmd(),
 		newCommentsUpdateCmd(),
 		newRecordableTrashCmd("comment"),
 		newRecordableArchiveCmd("comment"),
@@ -381,8 +383,8 @@ You can pass either a comment ID or a Basecamp URL:
 				m["reply_target"] = replyTarget(comment.Parent.ID, app.Config.AccountID)
 				breadcrumbs = append(breadcrumbs, output.Breadcrumb{
 					Action:      "reply",
-					Cmd:         fmt.Sprintf("basecamp comments create %d <text>%s", comment.Parent.ID, scopeArgs),
-					Description: "Reply on the parent recording",
+					Cmd:         commentReplyCmd(commentID) + scopeArgs,
+					Description: "Reply to this comment",
 				})
 			}
 
@@ -484,7 +486,6 @@ func runCommentsThread(cmd *cobra.Command, arg string, all bool, window int) err
 		}
 	}
 	parentID := trigger.Parent.ID
-	parentIDStr := strconv.FormatInt(parentID, 10)
 
 	// Step 3 — full parent recording, via a server-derived endpoint (never the
 	// parent's URL field, which could point off-origin).
@@ -555,8 +556,8 @@ func runCommentsThread(cmd *cobra.Command, arg string, all bool, window int) err
 	}
 	breadcrumbs = append(breadcrumbs, output.Breadcrumb{
 		Action:      "reply",
-		Cmd:         fmt.Sprintf("basecamp comments create %s <text>%s", parentIDStr, scopeArgs),
-		Description: "Reply on the parent recording",
+		Cmd:         commentReplyCmd(trigger.ID) + scopeArgs,
+		Description: "Reply to this comment",
 	})
 
 	respOpts := []output.ResponseOption{
@@ -998,6 +999,11 @@ func commentUpdateCmd(comment *basecamp.Comment) string {
 	return fmt.Sprintf("basecamp comments update %d <text> --content-version %s", comment.ID, version)
 }
 
+// commentReplyCmd is the command that answers a comment.
+func commentReplyCmd(commentID int64) string {
+	return fmt.Sprintf("basecamp comments reply %d <text>", commentID)
+}
+
 func newCommentsUpdateCmd() *cobra.Command {
 	var contentVersion string
 	var overwrite bool
@@ -1150,7 +1156,8 @@ func newCommentsCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create <id|url> <content>",
 		Short: "Add a comment",
-		Long: `Add a comment to a Basecamp item (todo, message, card, etc.)
+		Long: `Add a comment to a Basecamp item (todo, message, card, etc.). To answer
+someone's comment, use 'basecamp comments reply'.
 
 The first argument is the item ID or URL to comment on.
 Comma-separated IDs add the same comment to multiple items:
@@ -1176,7 +1183,7 @@ For multiline or non-ASCII content, prefer stdin over bash ANSI-C quoting
 ($'...'). $'...' is a bash/zsh extension; under a POSIX /bin/sh (dash,
 busybox-ash) it posts a literal leading $ and keeps \n as backslash-n:
   printf '%s\n' 'First line' '' '<bc-attachment ...>' | basecamp comments create 789 -`,
-		Annotations: map[string]string{"agent_notes": "Comments are flat — reply to parent item, not to other comments\nURL fragments (#__recording_456) are comment IDs — comment on the parent recording_id, not the comment_id\nComments are on items (todos, messages, cards, etc.) — not on other comments"},
+		Annotations: map[string]string{"agent_notes": "To answer a comment: comments reply <id|url> <content>, which shows the comment it answers above yours; add --quote for the part you mean\nA comment that is a reply has original_id and original, the comment it answers (original is missing once that is trashed), and excerpt, the part it quotes\nURL fragments (#__recording_456) are comment IDs — comment on the parent recording_id, not the comment_id\ncomments create takes items (todos, messages, cards, etc.), not comments"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 
@@ -1188,8 +1195,8 @@ busybox-ash) it posts a literal leading $ and keeps \n as backslash-n:
 			// First arg is always the recording ID(s)
 			recordingArg := args[0]
 
-			if edit && len(args) > 1 {
-				return output.ErrUsage("cannot combine --edit and positional content")
+			if err := refuseEditWithContent(args, edit); err != nil {
+				return err
 			}
 
 			// Attachment paths are readable or not regardless of the body, so
@@ -1204,39 +1211,9 @@ busybox-ash) it posts a literal leading $ and keeps \n as backslash-n:
 				return err
 			}
 
-			var content string
-			if len(args) > 1 {
-				var err error
-				content, err = resolveContentArg(cmd, args[1:], 1)
-				if err != nil {
-					return err
-				}
-			}
-			if edit {
-				fi, err := os.Stdin.Stat()
-				if err != nil || (fi.Mode()&os.ModeCharDevice) == 0 {
-					return output.ErrUsage("cannot use --edit when stdin is not a terminal")
-				}
-				content, err = editor.Open("")
-				if err != nil {
-					return output.ErrUsage(err.Error())
-				}
-			}
-
-			// Show help when invoked with no content; keep error if editor was opened.
-			// A pipe without "-" is deliberately not consumed: teach the explicit
-			// placeholder instead of silently reading stdin.
-			if strings.TrimSpace(content) == "" {
-				if edit {
-					return output.ErrUsage("Comment content required")
-				}
-				if stdinarg.IsPiped(cmd.InOrStdin()) {
-					return output.ErrUsageHint(
-						"<content> required",
-						fmt.Sprintf(`To read the piped stdin, pass "-" as the content: %s %s -`, cmd.CommandPath(), recordingArg),
-					)
-				}
-				return missingArg(cmd, "<content>")
+			content, err := readCommentContent(cmd, args, edit)
+			if err != nil || content == "" {
+				return err
 			}
 
 			if err := ensureAccount(cmd, app); err != nil {
@@ -1249,31 +1226,10 @@ busybox-ash) it posts a literal leading $ and keeps \n as backslash-n:
 				return err
 			}
 
-			// Create comments on all recordings
-			// Convert Markdown content to HTML for Basecamp's rich text fields
-			html := richTextToHTML(cmd, content)
-
-			// Resolve inline images (![alt](./path) → upload + <bc-attachment>)
-			html, err = resolveLocalImages(cmd, app, html)
+			// One body goes to every recording.
+			html, mentionNotice, err := buildCommentHTML(cmd, app, content, batchMentionScope(cmd, app, recordingArg), attachFiles)
 			if err != nil {
 				return err
-			}
-
-			// Resolve @mentions (e.g., @John, @John.Doe → clickable mention tags)
-			mentionResult, err := resolveMentions(cmd.Context(), app.Names, batchMentionScope(cmd, app, recordingArg), html)
-			if err != nil {
-				return err
-			}
-			html = mentionResult.HTML
-			mentionNotice := unresolvedMentionWarning(mentionResult.Unresolved)
-
-			// Upload explicit --attach files and embed
-			if len(attachFiles) > 0 {
-				refs, attachErr := uploadAttachments(cmd, app, attachFiles)
-				if attachErr != nil {
-					return attachErr
-				}
-				html = richtext.EmbedAttachments(html, refs)
 			}
 
 			req := &basecamp.CreateCommentRequest{
@@ -1384,4 +1340,84 @@ busybox-ash) it posts a literal leading $ and keeps \n as backslash-n:
 
 	addRichTextFormatFlag(cmd)
 	return cmd
+}
+
+// refuseEditWithContent refuses --edit alongside content on the command line.
+func refuseEditWithContent(args []string, edit bool) error {
+	if edit && len(args) > 1 {
+		return output.ErrUsage("cannot combine --edit and positional content")
+	}
+	return nil
+}
+
+// readCommentContent reads a new comment's text from args[1:], stdin when that
+// is "-", or the editor. Content is never blank: without any, it is "" and the
+// error is what missingArg returned, which is nil when that showed the help.
+func readCommentContent(cmd *cobra.Command, args []string, edit bool) (string, error) {
+	var content string
+	if len(args) > 1 {
+		var err error
+		content, err = resolveContentArg(cmd, args[1:], 1)
+		if err != nil {
+			return "", err
+		}
+	}
+	if edit {
+		fi, err := os.Stdin.Stat()
+		if err != nil || (fi.Mode()&os.ModeCharDevice) == 0 {
+			return "", output.ErrUsage("cannot use --edit when stdin is not a terminal")
+		}
+		content, err = editor.Open("")
+		if err != nil {
+			return "", output.ErrUsage(err.Error())
+		}
+	}
+
+	// Show help when invoked with no content; keep error if editor was opened.
+	// A pipe without "-" is deliberately not consumed: teach the explicit
+	// placeholder instead of silently reading stdin.
+	if strings.TrimSpace(content) == "" {
+		if edit {
+			return "", output.ErrUsage("Comment content required")
+		}
+		if stdinarg.IsPiped(cmd.InOrStdin()) {
+			return "", output.ErrUsageHint(
+				"<content> required",
+				fmt.Sprintf(`To read the piped stdin, pass "-" as the content: %s %s -`, cmd.CommandPath(), args[0]),
+			)
+		}
+		return "", missingArg(cmd, "<content>")
+	}
+	return content, nil
+}
+
+// buildCommentHTML turns a new comment's text into the HTML to post: Markdown
+// converted, local images and attachFiles uploaded and embedded, and @mentions
+// resolved in scope. notice names the mentions that stayed text.
+func buildCommentHTML(cmd *cobra.Command, app *appctx.App, content string, scope names.ProjectScope, attachFiles []string) (html, notice string, err error) {
+	// Convert Markdown content to HTML for Basecamp's rich text fields
+	html = richTextToHTML(cmd, content)
+
+	// Resolve inline images (![alt](./path) → upload + <bc-attachment>)
+	html, err = resolveLocalImages(cmd, app, html)
+	if err != nil {
+		return "", "", err
+	}
+
+	// Resolve @mentions (e.g., @John, @John.Doe → clickable mention tags)
+	mentionResult, err := resolveMentions(cmd.Context(), app.Names, scope, html)
+	if err != nil {
+		return "", "", err
+	}
+	html = mentionResult.HTML
+
+	// Upload explicit --attach files and embed
+	if len(attachFiles) > 0 {
+		refs, err := uploadAttachments(cmd, app, attachFiles)
+		if err != nil {
+			return "", "", err
+		}
+		html = richtext.EmbedAttachments(html, refs)
+	}
+	return html, unresolvedMentionWarning(mentionResult.Unresolved), nil
 }

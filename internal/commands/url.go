@@ -37,7 +37,7 @@ func NewURLCmd() *cobra.Command {
 
 Extracts components like account ID, project ID, type, and recording ID
 from Basecamp URLs.`,
-		Annotations: map[string]string{"agent_notes": "Always parse URLs before acting on them: basecamp url parse \"<url>\" --json\nReturns: account_id, bucket_id, type, recording_id, comment_id (from fragment)\nReplying to comments: comments are flat — reply to the parent recording_id, not the comment_id from the URL fragment"},
+		Annotations: map[string]string{"agent_notes": "Always parse URLs before acting on them: basecamp url parse \"<url>\" --json\nReturns: account_id, bucket_id, type, recording_id, comment_id (from fragment)\nReplying to a comment: comments reply <comment_id>. comments create takes the recording_id instead, and answers no one in particular"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<url>")
@@ -115,6 +115,9 @@ func runURLParse(app *appctx.App, url string) error {
 	recordingType := parsed.Type
 	recordingID := parsed.RecordingID
 	commentID := parsed.CommentID
+	// The comment is in the URL's account, which need not be the configured one.
+	urlScope := newFollowUpScope(app)
+	urlScope.accountInherited = urlScope.accountInherited && accountIDsEqual(accountID, app.Config.AccountID)
 
 	// Normalize recording type (singular form)
 	typeSingular := recordingType
@@ -253,6 +256,11 @@ func runURLParse(app *appctx.App, url string) error {
 						Action:      "show-comment",
 						Cmd:         fmt.Sprintf("basecamp comments show %s --in %s", commentID, bucketID),
 						Description: "View the comment",
+					},
+					output.Breadcrumb{
+						Action:      "reply",
+						Cmd:         fmt.Sprintf("basecamp comments reply %s <text>", commentID) + urlScope.args(accountID),
+						Description: "Reply to the comment",
 					},
 				)
 			}

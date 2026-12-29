@@ -391,11 +391,11 @@ func TestThreadResolvesAndBuildsContract(t *testing.T) {
 	meta := env.Data["comments_meta"].(map[string]any)
 	assert.Equal(t, true, meta["focus_in_active_comments"])
 
-	// The reply breadcrumb targets the parent recording.
+	// The reply breadcrumb answers the focus comment.
 	require.NotEmpty(t, env.Breadcrumbs)
 	last := env.Breadcrumbs[len(env.Breadcrumbs)-1]
 	assert.Equal(t, "reply", last.Action)
-	assert.Contains(t, last.Cmd, "comments create 123")
+	assert.Contains(t, last.Cmd, "comments reply 456")
 }
 
 func TestThreadFetchesParentViaTypeEndpointNotURL(t *testing.T) {
@@ -629,7 +629,7 @@ func TestThreadStyledRendersRecordingFocusAndComments(t *testing.T) {
 	iRecording := strings.Index(stdout, "Recording")
 	iFocus := strings.Index(stdout, "Focus")
 	iComments := strings.Index(stdout, "Comments:")
-	iReply := strings.Index(stdout, "comments create 123")
+	iReply := strings.Index(stdout, "comments reply 456")
 	require.Greater(t, iRecording, -1)
 	require.Greater(t, iFocus, iRecording)
 	require.Greater(t, iComments, iFocus)
