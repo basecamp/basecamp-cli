@@ -3,7 +3,6 @@ package commands
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -174,12 +173,7 @@ func TestMCPCommandServesMCP(t *testing.T) {
 	require.False(t, result.IsError, "list_projects failed: %v", result.Content)
 	text, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok, "content = %T", result.Content[0])
-	var projects []struct {
-		Name string `json:"name"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(text.Text), &projects))
-	require.NotEmpty(t, projects)
-	assert.Equal(t, "Making a Podcast", projects[0].Name)
+	assert.JSONEq(t, `{"next_page":null,"results":[{"id":1,"name":"Making a Podcast"}]}`, text.Text)
 }
 
 func TestMCPCommandFlagPassthrough(t *testing.T) {

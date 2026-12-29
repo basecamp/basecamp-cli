@@ -221,14 +221,24 @@ func TestNextPage(t *testing.T) {
 		return h
 	}
 
-	assert.Equal(t, 4,
-		nextPage(link(`<https://3.basecampapi.com/999/projects.json?page=4>; rel="next"`)))
-	assert.Equal(t, 2,
-		nextPage(link(`<https://x.test/a.json?page=1>; rel="prev", <https://x.test/a.json?page=2>; rel="next"`)))
-	assert.Zero(t, nextPage(link(`<https://x.test/a.json?page=1>; rel="prev"`)), "no next link")
-	assert.Zero(t, nextPage(link(`<https://x.test/a.json>; rel="next"`)), "next link without page")
-	assert.Zero(t, nextPage(link(`<https://x.test/a.json?page=bogus>; rel="next"`)), "non-numeric page")
-	assert.Zero(t, nextPage(http.Header{}), "no Link header")
+	for _, tc := range []struct {
+		name   string
+		header http.Header
+		next   any
+		linked bool
+	}{
+		{"a next link", link(`<https://3.basecampapi.com/999/projects.json?page=4>; rel="next"`), 4, true},
+		{"prev and next", link(`<https://x.test/a.json?page=1>; rel="prev", <https://x.test/a.json?page=2>; rel="next"`), 2, true},
+		{"only prev", link(`<https://x.test/a.json?page=1>; rel="prev"`), nil, false},
+		{"no Link header", http.Header{}, nil, false},
+		// There is another page, so these must not read as the last one.
+		{"a page that isn't a number", link(`<https://x.test/a.json?page=bogus>; rel="next"`), "bogus", true},
+		{"a next link without page", link(`<https://x.test/a.json>; rel="next"`), "https://x.test/a.json", true},
+	} {
+		next, linked := nextPage(tc.header)
+		assert.Equal(t, tc.next, next, tc.name)
+		assert.Equal(t, tc.linked, linked, tc.name)
+	}
 }
 
 // The catalog's own ungroup operation, whose path carries ?ungroup=true,
