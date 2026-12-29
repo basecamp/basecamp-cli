@@ -35,8 +35,9 @@ func NewFilesCmd() *cobra.Command {
 		Short:   "Manage Docs & Files",
 		Long: `Manage Docs & Files.
 
-Each project has a root folder containing documents, uploads, and subfolders.`,
-		Annotations: map[string]string{"agent_notes": "files is the unified view — use uploads, docs, folders for type-specific listing\nshow and update take any item's ID; to edit a document: files show <id> --json, then files update <id> --content - --content-version <content_version> with the new content on stdin\n--vault <id> filters to contents of a specific folder\nDocument content and upload descriptions are Markdown by default; --format html skips Markdown conversion (local images are still resolved)\nCross-project: basecamp recordings documents --json or basecamp recordings uploads --json"},
+Each project has a root folder containing documents, uploads, cloud files,
+Google documents, and subfolders.`,
+		Annotations: map[string]string{"agent_notes": "files is the unified view — use uploads, docs, folders for type-specific listing\ncloud files and Google documents are listed only by files list, one folder at a time\nshow and update take any item's ID; to edit a document: files show <id> --json, then files update <id> --content - --content-version <content_version> with the new content on stdin\n--vault <id> filters to contents of a specific folder\nDocument content and upload descriptions are Markdown by default; --format html skips Markdown conversion (local images are still resolved)\nCross-project: basecamp recordings documents --json or basecamp recordings uploads --json"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -153,18 +154,20 @@ func newFilesListCmd(project, vaultID *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List all items in a folder",
-		Long: `List all folders, documents, and uploads in a folder.
+		Long: `List all folders, documents, uploads, cloud files, and Google documents in a
+folder.
 
 With no project in scope, lists every file across all accessible projects
 instead of asking which project to use. Pass --all-projects to list
-account-wide even when a project is configured.
+account-wide even when a project is configured. The account-wide listing has no
+cloud files or Google documents.
 
 --kind and --person filter the account-wide listing only; the project-scoped
 folder listing has no equivalent for them.
 
 --limit/--page/--all page through the account-wide listing, which returns
-the first 100 files by default. A project's folder listing is a single
-unpaginated response, so it rejects all three.`,
+the first 100 files by default. A project's folder listing always
+returns everything in the folder, so it rejects all three.`,
 		Example: `  basecamp files list --in my-project
   basecamp files list --all-projects --kind images
   basecamp files list --all-projects --person me
@@ -209,10 +212,9 @@ func runFilesList(cmd *cobra.Command, project, vaultID string, allProjects bool,
 		return runFilesListAccountWide(cmd, app, vaultID, kind, people, limit, page, all)
 	}
 
-	// A project's folder listing is three unpaginated calls — Vaults, Uploads,
-	// and Documents each get a nil options struct, so there is no page number
-	// to thread. Accepting a cap here and ignoring it is the defect these
-	// scope rules exist to prevent.
+	// A project's folder listing merges one call per kind of item, each fetched
+	// in full, so there is no page number to thread. Accepting a cap here and
+	// ignoring it is the defect these scope rules exist to prevent.
 	if err := rejectScopedPaginationFlags(cmd, "a project's folder listing",
 		"Drop --project/--in (and pass --all-projects if a project is configured) to page through files across every project."); err != nil {
 		return err
@@ -269,31 +271,44 @@ func runFilesList(cmd *cobra.Command, project, vaultID string, allProjects bool,
 		return convertSDKError(err)
 	}
 
-	// Get folders (subvaults) using SDK
+	// Each kind is best-effort, so one failing doesn't hide the others. The
+	// kinds that failed are named in a notice: without it, a folder holding only
+	// those reads as empty.
+	var unlisted []string
+
 	var folders []basecamp.Vault
-	foldersResult, err := app.Account().Vaults().List(cmd.Context(), vaultIDNum, nil)
-	if err != nil {
-		folders = []basecamp.Vault{} // Best-effort
+	if result, err := app.Account().Vaults().List(cmd.Context(), vaultIDNum, nil); err != nil {
+		unlisted = append(unlisted, "folders")
 	} else {
-		folders = foldersResult.Vaults
+		folders = result.Vaults
 	}
 
-	// Get uploads using SDK
 	var uploads []basecamp.Upload
-	uploadsResult, err := app.Account().Uploads().List(cmd.Context(), vaultIDNum, nil)
-	if err != nil {
-		uploads = []basecamp.Upload{} // Best-effort
+	if result, err := app.Account().Uploads().List(cmd.Context(), vaultIDNum, nil); err != nil {
+		unlisted = append(unlisted, "uploads")
 	} else {
-		uploads = uploadsResult.Uploads
+		uploads = result.Uploads
 	}
 
-	// Get documents using SDK
 	var documents []basecamp.Document
-	documentsResult, err := app.Account().Documents().List(cmd.Context(), vaultIDNum, nil)
-	if err != nil {
-		documents = []basecamp.Document{} // Best-effort
+	if result, err := app.Account().Documents().List(cmd.Context(), vaultIDNum, nil); err != nil {
+		unlisted = append(unlisted, "documents")
 	} else {
-		documents = documentsResult.Documents
+		documents = result.Documents
+	}
+
+	var cloudFiles []basecamp.CloudFile
+	if result, err := app.Account().CloudFiles().List(cmd.Context(), vaultIDNum, nil); err != nil {
+		unlisted = append(unlisted, "cloud files")
+	} else {
+		cloudFiles = result.CloudFiles
+	}
+
+	var googleDocuments []basecamp.GoogleDocument
+	if result, err := app.Account().GoogleDocuments().List(cmd.Context(), vaultIDNum, nil); err != nil {
+		unlisted = append(unlisted, "Google documents")
+	} else {
+		googleDocuments = result.GoogleDocuments
 	}
 
 	// Slim output to id, name, type, size
@@ -313,8 +328,15 @@ func runFilesList(cmd *cobra.Command, project, vaultID string, allProjects bool,
 	for _, d := range documents {
 		items = append(items, fileListItem{ID: d.ID, Name: d.Title, Type: "Document"})
 	}
+	for _, c := range cloudFiles {
+		items = append(items, fileListItem{ID: c.ID, Name: c.Title, Type: "CloudFile"})
+	}
+	for _, g := range googleDocuments {
+		items = append(items, fileListItem{ID: g.ID, Name: g.Title, Type: "GoogleDocument"})
+	}
 
-	summary := fmt.Sprintf("%d folders, %d files, %d documents", len(folders), len(uploads), len(documents))
+	summary := fmt.Sprintf("%d folders, %d files, %d documents, %d cloud files, %d Google documents",
+		len(folders), len(uploads), len(documents), len(cloudFiles), len(googleDocuments))
 
 	respOpts := []output.ResponseOption{
 		output.WithSummary(summary),
@@ -337,9 +359,11 @@ func runFilesList(cmd *cobra.Command, project, vaultID string, allProjects bool,
 		),
 	}
 
-	// Add notice for large result sets pointing to subcommands with pagination
-	total := len(folders) + len(uploads) + len(documents)
-	if total > 50 {
+	if len(unlisted) > 0 {
+		respOpts = append(respOpts, output.WithDiagnostic(fmt.Sprintf(
+			"This list may be incomplete: Basecamp couldn't list the folder's %s", strings.Join(unlisted, ", "))))
+	} else if len(folders)+len(uploads)+len(documents) > 50 {
+		// Point large result sets to the subcommands with pagination
 		respOpts = append(respOpts, output.WithNotice(
 			"For pagination control, use: basecamp files folders, basecamp files uploads, or basecamp files documents",
 		))
