@@ -184,7 +184,9 @@ func CheckClaudePlugin() *StatusCheck {
 	}
 }
 
-// CheckClaudeSkillLink checks whether Claude Code can load the basecamp skill.
+// CheckClaudeSkillLink checks whether Claude Code can load the basecamp skill,
+// from its configured home or from the installed plugin, which carries its own
+// copy.
 func CheckClaudeSkillLink(ctx context.Context) *StatusCheck {
 	configDir, err := ClaudeConfigDir()
 	if err != nil {
@@ -357,11 +359,11 @@ func PluginUpdateNotice(cli string) string {
 	if cli == "dev" {
 		return ""
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	configDir, err := ClaudeConfigDir()
+	if err != nil {
 		return ""
 	}
-	data, err := os.ReadFile(filepath.Join(filepath.Clean(home), ".claude", "plugins", "installed_plugins.json")) //nolint:gosec // G304: trusted path
+	data, err := os.ReadFile(filepath.Join(configDir, "plugins", "installed_plugins.json")) //nolint:gosec // G304: trusted path
 	if err != nil {
 		return ""
 	}

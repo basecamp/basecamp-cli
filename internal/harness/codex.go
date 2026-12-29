@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"golang.org/x/mod/semver"
@@ -151,11 +152,40 @@ func CodexHome() (string, error) {
 	return resolveAgentConfigDir("CODEX_HOME", ".codex", resolveRelativeConfigPath)
 }
 
-// CodexPluginInstalledContext reports whether Basecamp is currently installed.
-// Callers can use it to distinguish a successful no-op removal from a real removal.
-func CodexPluginInstalledContext(ctx context.Context) (bool, error) {
+// CodexInstalledPluginKeys returns the IDs this CLI's plugin is installed under
+// in Codex: the current one, the pre-rename one, both or neither.
+func CodexInstalledPluginKeys(ctx context.Context) ([]string, error) {
 	state, found, err := queryCodexPlugin(ctx)
-	return found && state.Installed, err
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	if found && state.Installed {
+		keys = append(keys, CodexExpectedPluginKey)
+	}
+	if state.legacyInstalled {
+		keys = append(keys, CodexLegacyPluginKey)
+	}
+	return keys, nil
+}
+
+// CodexConfigRecordsPlugin reports whether Codex's config.toml names this
+// CLI's plugin, for when there is no codex executable to ask. Codex adds a
+// [plugins."<id>"] table when it installs a plugin and drops it on removal.
+func CodexConfigRecordsPlugin() (bool, error) {
+	codexHome, err := CodexHome()
+	if err != nil {
+		return false, err
+	}
+	data, err := os.ReadFile(filepath.Join(codexHome, "config.toml")) //nolint:gosec // G304: Codex's own configuration path
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	config := string(data)
+	return strings.Contains(config, CodexExpectedPluginKey) || strings.Contains(config, CodexLegacyPluginKey), nil
 }
 
 // FindCodexBinary returns the Codex executable path, or an empty string.

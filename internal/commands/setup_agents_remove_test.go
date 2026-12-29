@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/harness"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/skills"
 )
@@ -64,11 +65,20 @@ func stubAgentRemoveCommand(t *testing.T, fn func(context.Context, string, strin
 	t.Cleanup(func() { runAgentRemoveCommand = original })
 }
 
-func stubCodexInstalled(t *testing.T, installed bool, err error) {
+func stubCodexInstalled(t *testing.T, keys ...string) {
 	t.Helper()
-	original := codexPluginInstalled
-	codexPluginInstalled = func(context.Context) (bool, error) { return installed, err }
-	t.Cleanup(func() { codexPluginInstalled = original })
+	original := codexInstalledPluginKeys
+	codexInstalledPluginKeys = func(context.Context) ([]string, error) { return keys, nil }
+	t.Cleanup(func() { codexInstalledPluginKeys = original })
+}
+
+// recordCodexPlugin writes the entry Codex keeps in config.toml for an
+// installed plugin.
+func recordCodexPlugin(t *testing.T, codexHome, key string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(codexHome, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(codexHome, "config.toml"),
+		[]byte("[plugins.\""+key+"\"]\nenabled = true\n"), 0o600))
 }
 
 func installExecutableStub(t *testing.T, name string) string {
@@ -354,12 +364,12 @@ func TestRemoveCodexPluginReportsConfiguredHomeWithoutUserHome(t *testing.T) {
 	t.Setenv("HOME", "")
 	configured := filepath.Join(t.TempDir(), "codex")
 	t.Setenv("CODEX_HOME", configured)
-	require.NoError(t, os.MkdirAll(configured, 0o755))
+	recordCodexPlugin(t, configured, harness.CodexExpectedPluginKey)
 	t.Setenv("PATH", t.TempDir())
 
-	removed, failure := removeCodexPlugin(context.Background())
+	removed, failures := removeCodexPlugin(context.Background())
 	assert.False(t, removed)
-	assert.Contains(t, failure, "codex binary not found")
+	assert.Equal(t, []string{"Codex plugin: codex binary not found"}, failures)
 }
 
 func TestSetupAgentsRemoveDeletesClaudeLinkThroughConfigAlias(t *testing.T) {
@@ -939,6 +949,22 @@ func TestLegacyManagedSkillHashAllowlistDoesNotShrink(t *testing.T) {
 		"e1394abe6ff5affa3d94e8ea9b6460ebfd7ac06374070d7d5e10731004178bb3",
 		"dad3d2ed690e52fd22c28941665433814776fdb21a3adc5d3cd1b802d3ee9da7",
 		"fce231012727330989044032054f6cf250f6d7ca5700c99e0a7236125c956d64",
+		"56fa37d3bbaccdfd9733ae3c59a2394b821e75ff407c416a46160895c70e4f98",
+		"0b006a8ccf9e0eefd8014756a69294d4a714f7ea947bf89619ba076a448ddcae",
+		"0f0c470568037f94b93a586227aaabd50f22ce3f60b0310c8503e5984da648b9",
+		"fbf64c55ee18206fa7f620c64aedad3137a0e0211360ec8ba4c7da0a1eef3cab",
+		"947c4dcf0345459ecc488db4d2d76d191205c255eb4dbf7ef98df05dfd5d7bc5",
+		"cb52be80c667f0a2e9738746ddda1571d0617e199c393cbc4ca1eecb43585034",
+		"fe798b7a53358f68d96b6100feae2b4dfeefb3fc206f2af3a1dec17844042787",
+		"8d72d2e673408e9bb9c7e5aa0bdd82640038d8887a4c99f2b15cef95dbacc585",
+		"754c10bf821401169d1dbb27bd0eff93bbf3739d4f25e007579d4770a4e5c9da",
+		"b7493762763e29df928f479653f9f818f82776503ec2a80dc19548c4be4fc5b1",
+		"674f50e3f965551fb39c1c037a6e03972cdc549d203e2c4d632c52659c63ac18",
+		"0439c69cd4c1377ed8638caa23799572fb58c6c7106116c4ba0c9bd8dac859e0",
+		"6796d80dfff519f4ae294f4a500e0662d9acb978ec9e5c2c2f1f42f96099fa62",
+		"e381c2a7f34aa48791c24c88235bceeaedb6dc7b17cd519c87ea969d84196e27",
+		"d57df8006cd064c83350346219efba40a2a78b6697409f1f2c317f0fd44fb620",
+		"32bb39ec6737256f8de4317497f4b03c97c67909b43c71b19f356d95ee0c4209",
 	}
 	for _, hash := range want {
 		_, ok := legacyManagedSkillHashes[hash]
@@ -977,7 +1003,7 @@ func TestRemoveOwnedOrLegacyCodexSkillPreservesNonmatchingUserSkill(t *testing.T
 func TestSetupAgentsRemoveUsesOfficialCodexCommandWithAliasedHome(t *testing.T) {
 	home := emptyHome(t)
 	codex := installExecutableStub(t, "codex")
-	stubCodexInstalled(t, true, nil)
+	stubCodexInstalled(t, harness.CodexExpectedPluginKey)
 	_, err := installSkillFiles()
 	require.NoError(t, err)
 
@@ -1012,27 +1038,72 @@ func TestSetupAgentsRemoveUsesOfficialCodexCommandWithAliasedHome(t *testing.T) 
 
 func TestRemoveCodexPluginTreatsAlreadyAbsentAsSuccess(t *testing.T) {
 	installExecutableStub(t, "codex")
-	stubCodexInstalled(t, false, nil)
+	stubCodexInstalled(t)
 	stubAgentRemoveCommand(t, func(_ context.Context, _, _ string, _ ...string) ([]byte, error) {
 		t.Fatal("remove must not run when the plugin is absent")
 		return nil, nil
 	})
 
-	removed, failure := removeCodexPlugin(context.Background())
+	removed, failures := removeCodexPlugin(context.Background())
 	assert.False(t, removed)
-	assert.Empty(t, failure)
+	assert.Empty(t, failures)
+}
+
+func TestRemoveCodexPluginRemovesThePreRenameIDToo(t *testing.T) {
+	installExecutableStub(t, "codex")
+	stubCodexInstalled(t, harness.CodexExpectedPluginKey, harness.CodexLegacyPluginKey)
+	var keys []string
+	stubAgentRemoveCommand(t, func(_ context.Context, _, _ string, args ...string) ([]byte, error) {
+		keys = append(keys, args[2])
+		if args[2] == harness.CodexExpectedPluginKey {
+			return []byte("disk full"), errors.New("exit status 1")
+		}
+		return nil, nil
+	})
+
+	removed, failures := removeCodexPlugin(context.Background())
+	assert.True(t, removed)
+	assert.Equal(t, []string{"Codex plugin basecamp-cli@37signals: disk full"}, failures)
+	assert.Equal(t, []string{"basecamp-cli@37signals", "basecamp@37signals"}, keys)
+}
+
+// Someone who uninstalled Codex but kept ~/.codex has nothing to remove there.
+func TestSetupAgentsRemoveIgnoresALeftoverCodexHome(t *testing.T) {
+	home := emptyHome(t)
+	t.Setenv("PATH", t.TempDir())
+	codexHome := filepath.Join(home, ".codex")
+	require.NoError(t, os.MkdirAll(codexHome, 0o755))
+
+	_, err := runSetupAgentsRemove(t)
+	require.NoError(t, err)
+
+	recordCodexPlugin(t, codexHome, "other@somewhere")
+	_, err = runSetupAgentsRemove(t)
+	require.NoError(t, err)
+}
+
+func TestRemoveCodexPluginReportsAnUnreadableConfigWithoutTheBinary(t *testing.T) {
+	home := emptyHome(t)
+	t.Setenv("PATH", t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex", "config.toml"), 0o755))
+
+	removed, failures := removeCodexPlugin(context.Background())
+	assert.False(t, removed)
+	require.Len(t, failures, 1)
+	assert.Contains(t, failures[0], "its configuration cannot be checked")
 }
 
 func TestRemoveCodexPluginReportsUnrelatedNotFoundFailure(t *testing.T) {
 	installExecutableStub(t, "codex")
-	stubCodexInstalled(t, true, nil)
+	stubCodexInstalled(t, harness.CodexExpectedPluginKey)
 	stubAgentRemoveCommand(t, func(_ context.Context, _, _ string, _ ...string) ([]byte, error) {
 		return []byte("marketplace metadata not found"), errors.New("exit status 1")
 	})
 
-	removed, failure := removeCodexPlugin(context.Background())
+	removed, failures := removeCodexPlugin(context.Background())
 	assert.False(t, removed)
-	assert.Contains(t, failure, "marketplace metadata not found")
+	require.Len(t, failures, 1)
+	assert.Contains(t, failures[0], "marketplace metadata not found")
 }
 
 func TestSetupAgentsRemoveDeletesOwnedDirectCodexSkill(t *testing.T) {
@@ -1047,7 +1118,7 @@ func TestSetupAgentsRemoveDeletesOwnedDirectCodexSkill(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "mine.txt"), []byte("keep"), 0o600))
 
 	_, err := runSetupAgentsRemove(t)
-	require.Error(t, err, "the missing binary is still reported")
+	require.NoError(t, err)
 	_, statErr := os.Stat(filepath.Join(dir, skillFilename))
 	assert.True(t, os.IsNotExist(statErr))
 	data, readErr := os.ReadFile(filepath.Join(dir, "mine.txt"))
@@ -1082,7 +1153,7 @@ func TestSetupAgentsRemoveDeletesManagedProjectRelativeCodexSkill(t *testing.T) 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ownershipMarkerFile), []byte("managed"), 0o644))
 
 	_, err := runSetupAgentsRemove(t)
-	require.Error(t, err, "the missing Codex binary remains reportable")
+	require.NoError(t, err)
 	_, statErr := os.Lstat(filepath.Join(dir, skillFilename))
 	assert.True(t, os.IsNotExist(statErr), "verified managed project-relative Codex data must be removed")
 }
@@ -1097,7 +1168,7 @@ func TestSetupAgentsRemovePreservesUnownedDirectCodexSkill(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, skillFilename), []byte("user"), 0o644))
 
 	_, err := runSetupAgentsRemove(t)
-	require.Error(t, err, "the missing binary is still reported")
+	require.NoError(t, err)
 	data, readErr := os.ReadFile(filepath.Join(dir, skillFilename))
 	require.NoError(t, readErr)
 	assert.Equal(t, "user", string(data))
@@ -1107,7 +1178,7 @@ func TestSetupAgentsRemoveReportsMissingCodexBinaryForCustomHome(t *testing.T) {
 	home := emptyHome(t)
 	t.Setenv("PATH", t.TempDir())
 	customHome := filepath.Join(home, "custom-codex")
-	require.NoError(t, os.MkdirAll(customHome, 0o755))
+	recordCodexPlugin(t, customHome, harness.CodexLegacyPluginKey)
 	t.Setenv("CODEX_HOME", customHome)
 
 	_, err := runSetupAgentsRemove(t)
@@ -1119,7 +1190,7 @@ func TestSetupAgentsRemoveReportsMissingCodexBinaryForCustomHome(t *testing.T) {
 func TestSetupAgentsRemoveContinuesAfterPluginFailure(t *testing.T) {
 	home := emptyHome(t)
 	t.Setenv("PATH", t.TempDir())
-	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	recordCodexPlugin(t, filepath.Join(home, ".codex"), harness.CodexExpectedPluginKey)
 	_, err := installSkillFiles()
 	require.NoError(t, err)
 
@@ -1135,7 +1206,7 @@ func TestSetupAgentsRemoveContinuesAfterPluginFailure(t *testing.T) {
 func TestSetupAgentsRemovePartialFailureHasStructuredMetadata(t *testing.T) {
 	home := emptyHome(t)
 	t.Setenv("PATH", t.TempDir())
-	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	recordCodexPlugin(t, filepath.Join(home, ".codex"), harness.CodexExpectedPluginKey)
 	_, err := installSkillFiles()
 	require.NoError(t, err)
 

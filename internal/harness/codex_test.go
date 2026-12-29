@@ -109,6 +109,25 @@ func TestDetectCodexCustomHomeWithoutBinary(t *testing.T) {
 	assert.True(t, DetectCodex())
 }
 
+func TestCodexInstalledPluginKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name, installed string
+		want            []string
+	}{
+		{"neither", ``, nil},
+		{"current", `{"pluginId":"basecamp-cli@37signals","installed":true,"enabled":false}`, []string{CodexExpectedPluginKey}},
+		{"pre-rename", `{"pluginId":"basecamp@37signals","installed":true}`, []string{CodexLegacyPluginKey}},
+		{"both", `{"pluginId":"basecamp-cli@37signals","installed":true},{"pluginId":"basecamp@37signals","installed":true}`, []string{CodexExpectedPluginKey, CodexLegacyPluginKey}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubCodexList(t, `{"installed":[`+tc.installed+`],"available":[]}`, nil)
+			keys, err := CodexInstalledPluginKeys(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, keys)
+		})
+	}
+}
+
 func TestCheckCodexPluginMissingBinary(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	stubCodexLookPath(t, "", exec.ErrNotFound)

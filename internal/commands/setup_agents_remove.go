@@ -27,8 +27,9 @@ const agentRemoveTimeout = 20 * time.Second
 
 var legacyManagedSkillHashes = map[string]struct{}{
 	// Every unique skills/basecamp/SKILL.md payload shipped from v0.1.0 through
-	// v0.12.0, plus 17a00ac immediately before this command. Exact hashes let us
-	// recognize pre-marker wizard installs without claiming user-authored files.
+	// v0.36.0, plus the one on main when the ownership marker was added. Exact
+	// hashes let us recognize pre-marker wizard installs without claiming
+	// user-authored files; a copy missing here is neither refreshed nor removed.
 	// Any release that ships before the ownership marker does must be added here.
 	"9ba73c37394e2f3fd41b1fb88dfcb5765c8d28f817a4d8c186cb3bc6eb9b7c0b": {},
 	"5b8dbaee9258079695e078c2fffea835d53ac408aa1265fd5116fd4a8657aaed": {},
@@ -44,6 +45,22 @@ var legacyManagedSkillHashes = map[string]struct{}{
 	"e1394abe6ff5affa3d94e8ea9b6460ebfd7ac06374070d7d5e10731004178bb3": {},
 	"dad3d2ed690e52fd22c28941665433814776fdb21a3adc5d3cd1b802d3ee9da7": {},
 	"fce231012727330989044032054f6cf250f6d7ca5700c99e0a7236125c956d64": {},
+	"56fa37d3bbaccdfd9733ae3c59a2394b821e75ff407c416a46160895c70e4f98": {},
+	"0b006a8ccf9e0eefd8014756a69294d4a714f7ea947bf89619ba076a448ddcae": {},
+	"0f0c470568037f94b93a586227aaabd50f22ce3f60b0310c8503e5984da648b9": {},
+	"fbf64c55ee18206fa7f620c64aedad3137a0e0211360ec8ba4c7da0a1eef3cab": {},
+	"947c4dcf0345459ecc488db4d2d76d191205c255eb4dbf7ef98df05dfd5d7bc5": {},
+	"cb52be80c667f0a2e9738746ddda1571d0617e199c393cbc4ca1eecb43585034": {},
+	"fe798b7a53358f68d96b6100feae2b4dfeefb3fc206f2af3a1dec17844042787": {},
+	"8d72d2e673408e9bb9c7e5aa0bdd82640038d8887a4c99f2b15cef95dbacc585": {},
+	"754c10bf821401169d1dbb27bd0eff93bbf3739d4f25e007579d4770a4e5c9da": {},
+	"b7493762763e29df928f479653f9f818f82776503ec2a80dc19548c4be4fc5b1": {},
+	"674f50e3f965551fb39c1c037a6e03972cdc549d203e2c4d632c52659c63ac18": {},
+	"0439c69cd4c1377ed8638caa23799572fb58c6c7106116c4ba0c9bd8dac859e0": {},
+	"6796d80dfff519f4ae294f4a500e0662d9acb978ec9e5c2c2f1f42f96099fa62": {},
+	"e381c2a7f34aa48791c24c88235bceeaedb6dc7b17cd519c87ea969d84196e27": {},
+	"d57df8006cd064c83350346219efba40a2a78b6697409f1f2c317f0fd44fb620": {},
+	"32bb39ec6737256f8de4317497f4b03c97c67909b43c71b19f356d95ee0c4209": {},
 }
 
 var runAgentRemoveCommand = func(ctx context.Context, path, dir string, args ...string) ([]byte, error) {
@@ -136,7 +153,7 @@ type claudePluginInstallation struct {
 	ScopesKnown bool
 }
 
-var codexPluginInstalled = harness.CodexPluginInstalledContext
+var codexInstalledPluginKeys = harness.CodexInstalledPluginKeys
 
 // runRemoveAgentSetup removes only coding-agent integrations managed by the
 // Basecamp CLI. Authentication, Basecamp configuration, and project data are
@@ -230,13 +247,11 @@ func runRemoveAgentSetup(cmd *cobra.Command, app *appctx.App) error {
 		}
 	}
 
-	codexRemoved, codexFailure := removeCodexPlugin(cmd.Context())
+	codexRemoved, codexFailures := removeCodexPlugin(cmd.Context())
 	if codexRemoved {
 		removed = append(removed, "Codex plugin")
 	}
-	if codexFailure != "" {
-		failures = append(failures, codexFailure)
-	}
+	failures = append(failures, codexFailures...)
 
 	resolvedCodexHome, codexHomeErr := harness.CodexHome()
 	if codexHomeErr != nil {
@@ -467,35 +482,41 @@ func claudePluginAbsent(output []byte, key string) bool {
 	return absent && strings.Contains(message, strings.ToLower(key))
 }
 
-func removeCodexPlugin(parent context.Context) (bool, string) {
+// removeCodexPlugin removes this CLI's plugin under its current ID and the one
+// it had before the rename. Codex keeps the two as separate installs.
+func removeCodexPlugin(parent context.Context) (bool, []string) {
 	codexPath := harness.FindCodexBinary()
 	if codexPath == "" {
-		if codexHomeExists() {
-			return false, "Codex plugin: codex binary not found"
+		recorded, err := harness.CodexConfigRecordsPlugin()
+		if err != nil {
+			return false, []string{"Codex plugin: codex binary not found, and its configuration cannot be checked: " + err.Error()}
 		}
-		return false, ""
+		if recorded {
+			return false, []string{"Codex plugin: codex binary not found"}
+		}
+		return false, nil
 	}
-	installed, queryErr := codexPluginInstalled(parent)
+	keys, queryErr := codexInstalledPluginKeys(parent)
 	if queryErr != nil {
-		return false, "Codex plugin: checking installed state: " + queryErr.Error()
-	}
-	if !installed {
-		return false, ""
+		return false, []string{"Codex plugin: checking installed state: " + queryErr.Error()}
 	}
 
-	commandOutput, err := runRemoveStep(parent, codexPath, "", "plugin", "remove", harness.CodexExpectedPluginKey, "--json")
-	if err == nil {
-		return true, ""
+	removed := false
+	var failures []string
+	for _, key := range keys {
+		commandOutput, err := runRemoveStep(parent, codexPath, "", "plugin", "remove", key, "--json")
+		if err == nil {
+			removed = true
+		} else if !codexPluginAbsent(commandOutput, key) {
+			failures = append(failures, "Codex plugin "+key+": "+commandOutputFailure(commandOutput, err))
+		}
 	}
-	if codexPluginAbsent(commandOutput) {
-		return false, ""
-	}
-	return false, "Codex plugin: " + commandOutputFailure(commandOutput, err)
+	return removed, failures
 }
 
-func codexPluginAbsent(output []byte) bool {
+func codexPluginAbsent(output []byte, key string) bool {
 	message := strings.ToLower(string(output))
-	return strings.Contains(message, strings.ToLower(harness.CodexExpectedPluginKey)) &&
+	return strings.Contains(message, strings.ToLower(key)) &&
 		(strings.Contains(message, "not installed") || strings.Contains(message, "not found"))
 }
 
@@ -507,15 +528,6 @@ func runRemoveStep(parent context.Context, path, dir string, args ...string) ([]
 		return output, ctx.Err()
 	}
 	return output, err
-}
-
-func codexHomeExists() bool {
-	resolved, err := harness.CodexHome()
-	if err != nil {
-		return false
-	}
-	info, err := os.Stat(resolved)
-	return err == nil && info.IsDir()
 }
 
 func pathsEquivalent(left, right string) bool {

@@ -857,7 +857,7 @@ func newSetupAgentsCmd() *cobra.Command {
 			"Use --remove to uninstall Basecamp-managed coding-agent integrations without\n" +
 			"removing authentication, configuration, or Basecamp data. It leaves the\n" +
 			"37signals marketplace registration in place, since other plugins may use it,\n" +
-			"and uses the codex binary to inspect and remove the Codex plugin.\n\n" +
+			"and removes each plugin with that agent's own command.\n\n" +
 			"Selection is controlled by " + agentSetupEnv + ": " + agentSelectorProse() + ". When\n" +
 			"unset, a single detected agent is connected; when several are detected none is\n" +
 			"guessed — the per-agent `basecamp setup <id>` commands are surfaced instead.",

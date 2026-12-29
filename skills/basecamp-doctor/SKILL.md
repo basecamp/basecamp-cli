@@ -37,6 +37,7 @@ Report failures and warnings with their `hint` fields. Also inspect the top-leve
   the client id filled in — prefer it verbatim over reconstructing one, and
   follow it rather than choosing for yourself whenever `oauth_type` is absent.
 - Agent plugin installation or version: `basecamp setup agents` (honors `BASECAMP_SETUP_AGENT`)
+- Removing the integrations: `basecamp setup agents --remove` (only when the user asks; keeps login, config and their own files)
 - Codex plugin specifically: `basecamp setup codex`
 - Claude Code plugin specifically: `basecamp setup claude`
 - Grok skill specifically: `basecamp setup grok` (skill-only; Grok reads the shared `~/.agents/skills/basecamp` skill)
