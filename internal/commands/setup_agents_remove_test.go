@@ -766,6 +766,32 @@ func TestRunAgentRemoveCommandOutlivingGrandchild(t *testing.T) {
 	}
 }
 
+// Once the output has closed only Wait is left, and cancellation must still end
+// the command.
+func TestRunAgentRemoveCommandCancelsAfterItsOutputCloses(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("sh not available")
+	}
+	closed := filepath.Join(t.TempDir(), "closed")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := runAgentRemoveCommand(ctx, sh, "", "-c", "exec >&- 2>&-; : > "+strconv.Quote(closed)+"; exec sleep 60")
+		done <- err
+	}()
+	require.Eventually(t, func() bool { _, err := os.Stat(closed); return err == nil }, 5*time.Second, 10*time.Millisecond)
+	time.Sleep(50 * time.Millisecond) // let the reader see the end of the output
+	cancel()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(5 * time.Second):
+		t.Fatal("removal command did not return")
+	}
+}
+
 func TestSetupAgentsRemoveCleansConfiguredAndLegacyClaudePlugins(t *testing.T) {
 	home := emptyHome(t)
 	claude := installExecutableStub(t, "claude")

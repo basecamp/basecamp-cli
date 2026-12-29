@@ -73,8 +73,14 @@ var runAgentRemoveCommand = func(ctx context.Context, path, dir string, args ...
 		command.Env = append(command.Environ(), "CODEX_HOME="+codexHome)
 	}
 	startRemoveProcessGroup(command)
-	// Replace CommandContext's wrapper-only cancellation before starting it.
-	command.Cancel = func() error { return killRemoveProcessGroup(command) }
+	// The group is killed below, before Wait: its ID is the wrapper's PID, which
+	// can be reused once Wait has reaped the wrapper. Cancel kills the wrapper
+	// alone, and only after that, since Windows finds the group through it.
+	groupHandled := make(chan struct{})
+	command.Cancel = func() error {
+		<-groupHandled
+		return command.Process.Kill()
+	}
 	command.WaitDelay = time.Second
 	stdout, err := command.StdoutPipe()
 	if err != nil {
@@ -93,6 +99,7 @@ var runAgentRemoveCommand = func(ctx context.Context, path, dir string, args ...
 	select {
 	case output = <-read:
 	case <-ctx.Done():
+		_ = killRemoveProcessGroup(command)
 		select {
 		case output = <-read:
 		case <-time.After(time.Second):
@@ -100,6 +107,7 @@ var runAgentRemoveCommand = func(ctx context.Context, path, dir string, args ...
 			output = <-read
 		}
 	}
+	close(groupHandled)
 	waitErr := command.Wait()
 	if ctx.Err() != nil {
 		return output.data, ctx.Err()
