@@ -147,9 +147,11 @@ func TestCommentsReplyRefusals(t *testing.T) {
 }
 
 func TestCommentsReplyWithoutContentPostsNothing(t *testing.T) {
-	transport := &commentReplyTransport{}
-	_, _ = runCommentsReply(t, transport, nil, "456", " ")
-	assert.Empty(t, transport.bodies)
+	for _, args := range [][]string{{"456"}, {"456", " "}} {
+		transport := &commentReplyTransport{}
+		_, _ = runCommentsReply(t, transport, nil, args...)
+		assert.Empty(t, transport.requests, "it is refused before anything is read")
+	}
 }
 
 func TestCommentContainsKeepsWordsApart(t *testing.T) {

@@ -55,6 +55,12 @@ The content is written as for 'basecamp comments create': Markdown, or HTML with
 				return err
 			}
 
+			// With no content to read, say so before signing in or asking for an account.
+			if !edit && strings.TrimSpace(strings.Join(args[1:], "")) == "" {
+				_, err := readCommentContent(cmd, args, edit)
+				return err
+			}
+
 			// The comment is found before the content is read, so a bad
 			// reference does not cost the caller a drained pipe.
 			scope := newFollowUpScope(app)
