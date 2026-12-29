@@ -576,7 +576,7 @@ func runCardsListInProject(cmd *cobra.Command, app *appctx.App, opts cardsListOp
 	}
 
 	// Get card table ID from project dock
-	cardTableID, err := getCardTableID(cmd, app, resolvedProjectID, opts.cardTable)
+	cardTableID, err := getCardTableID(cmd, app, &resolvedProjectID, opts.cardTable)
 	if err != nil {
 		return err
 	}
@@ -1010,7 +1010,7 @@ Use - as the body argument to read the body from stdin:
 				cardTableIDVal = "" // Not needed for numeric column ID
 			} else {
 				// Need to discover card table and resolve column
-				cardTableIDVal, err = getCardTableID(cmd, app, resolvedProjectID, *cardTable)
+				cardTableIDVal, err = getCardTableID(cmd, app, &resolvedProjectID, *cardTable)
 				if err != nil {
 					return err
 				}
@@ -1482,7 +1482,7 @@ Basecamp to finish the move and shows the card where it landed.`,
 					return output.ErrUsage("Invalid column ID")
 				}
 			} else {
-				cardTableIDVal, err = getCardTableID(cmd, app, resolvedProjectID, *cardTable)
+				cardTableIDVal, err = getCardTableID(cmd, app, &resolvedProjectID, *cardTable)
 				if err != nil {
 					return err
 				}
@@ -1507,7 +1507,7 @@ Basecamp to finish the move and shows the card where it landed.`,
 			}
 
 			if positionSet && position > 0 && cardTableIDVal == "" {
-				cardTableIDVal, err = getCardTableID(cmd, app, resolvedProjectID, *cardTable)
+				cardTableIDVal, err = getCardTableID(cmd, app, &resolvedProjectID, *cardTable)
 				if err != nil {
 					return err
 				}
@@ -2216,7 +2216,7 @@ func moveCardOnHold(cmd *cobra.Command, app *appctx.App, cardID int64, cardIDStr
 		}
 		column = col
 	} else {
-		cardTableIDVal, err := getCardTableID(cmd, app, projectID, cardTableFlag)
+		cardTableIDVal, err := getCardTableID(cmd, app, &projectID, cardTableFlag)
 		if err != nil {
 			return err
 		}
@@ -2306,7 +2306,7 @@ func newCardsColumnsCmd(project, cardTable *string) *cobra.Command {
 			}
 
 			// Get card table ID from project dock
-			cardTableID, err := getCardTableID(cmd, app, resolvedProjectID, *cardTable)
+			cardTableID, err := getCardTableID(cmd, app, &resolvedProjectID, *cardTable)
 			if err != nil {
 				return err
 			}
@@ -2472,7 +2472,7 @@ func newCardsColumnCreateCmd(project, cardTable *string) *cobra.Command {
 			}
 
 			// Get card table ID
-			cardTableID, err := getCardTableID(cmd, app, resolvedProjectID, *cardTable)
+			cardTableID, err := getCardTableID(cmd, app, &resolvedProjectID, *cardTable)
 			if err != nil {
 				return err
 			}
@@ -2664,7 +2664,7 @@ and On hold, which every card table has.`,
 			}
 
 			// Get card table ID
-			cardTableID, err := getCardTableID(cmd, app, resolvedProjectID, *cardTable)
+			cardTableID, err := getCardTableID(cmd, app, &resolvedProjectID, *cardTable)
 			if err != nil {
 				return err
 			}
@@ -3075,7 +3075,7 @@ func newCardsWormholesListCmd(project, cardTable *string) *cobra.Command {
 				return err
 			}
 
-			cardTableID, err := getCardTableID(cmd, app, resolvedProjectID, *cardTable)
+			cardTableID, err := getCardTableID(cmd, app, &resolvedProjectID, *cardTable)
 			if err != nil {
 				return err
 			}
@@ -3142,14 +3142,14 @@ A card table holds at most four wormholes.`,
 				return err
 			}
 
+			cardTableID, err := getCardTableID(cmd, app, &resolvedProjectID, *cardTable)
+			if err != nil {
+				return err
+			}
+
 			bucketID, err := strconv.ParseInt(resolvedProjectID, 10, 64)
 			if err != nil {
 				return output.ErrUsage("Project ID must be numeric")
-			}
-
-			cardTableID, err := getCardTableID(cmd, app, resolvedProjectID, *cardTable)
-			if err != nil {
-				return err
 			}
 
 			cardTableIDInt, err := strconv.ParseInt(cardTableID, 10, 64)
@@ -3797,13 +3797,17 @@ func resolveCardsProjectID(cmd *cobra.Command, app *appctx.App, flagProject stri
 // getCardTableID retrieves the card table ID from a project's dock.
 // If the project has multiple card tables and no explicit cardTableID is provided,
 // an error is returned with the available card table IDs.
-func getCardTableID(cmd *cobra.Command, app *appctx.App, projectID, explicitCardTableID string) (string, error) {
-	cardTables, err := listProjectCardTables(cmd, app, projectID)
+func getCardTableID(cmd *cobra.Command, app *appctx.App, projectID *string, explicitCardTableID string) (string, error) {
+	var cardTables []projectCardTable
+	err := withSavedProjectFallback(cmd, app, projectID, func(projectID string) (err error) {
+		cardTables, err = listProjectCardTables(cmd, app, projectID)
+		return err
+	})
 	if err != nil {
 		return "", err
 	}
 	if len(cardTables) == 0 {
-		return "", output.ErrNotFound("card table", projectID)
+		return "", output.ErrNotFound("card table", *projectID)
 	}
 
 	if explicitCardTableID != "" {

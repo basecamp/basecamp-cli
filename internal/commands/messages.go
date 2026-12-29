@@ -143,7 +143,7 @@ func runMessagesList(cmd *cobra.Command, project string, messageBoard string, li
 	}
 
 	// Get message board ID from project dock
-	messageBoardIDStr, err := getMessageBoardID(cmd, app, resolvedProjectID, messageBoard)
+	messageBoardIDStr, err := getMessageBoardID(cmd, app, &resolvedProjectID, messageBoard)
 	if err != nil {
 		return err
 	}
@@ -542,7 +542,7 @@ List a project's message types with: basecamp messagetypes list --in <project>`,
 			}
 
 			// Get message board ID from project dock
-			messageBoardIDStr, err := getMessageBoardID(cmd, app, resolvedProjectID, *messageBoard)
+			messageBoardIDStr, err := getMessageBoardID(cmd, app, &resolvedProjectID, *messageBoard)
 			if err != nil {
 				return err
 			}
@@ -998,8 +998,8 @@ You can pass either a message ID or a Basecamp URL:
 }
 
 // getMessageBoardID retrieves the message board ID from a project's dock, handling multi-dock projects.
-func getMessageBoardID(cmd *cobra.Command, app *appctx.App, projectID string, explicitID string) (string, error) {
-	return getDockToolID(cmd.Context(), app, projectID, "message_board", explicitID, "message board", "message-board")
+func getMessageBoardID(cmd *cobra.Command, app *appctx.App, projectID *string, explicitID string) (string, error) {
+	return getProjectToolID(cmd, app, projectID, "message_board", explicitID, "message board", "message-board")
 }
 
 // validateMessageCategoryFlag rejects a --category value that can never name a

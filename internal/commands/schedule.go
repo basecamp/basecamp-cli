@@ -97,7 +97,7 @@ func runScheduleShow(cmd *cobra.Command, app *appctx.App, project, scheduleID st
 
 	// Get schedule ID from dock if not specified
 	if scheduleID == "" {
-		scheduleID, err = getScheduleID(cmd, app, resolvedProjectID)
+		scheduleID, err = getScheduleID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return err
 		}
@@ -202,7 +202,7 @@ func runScheduleEntries(cmd *cobra.Command, app *appctx.App, project, scheduleID
 
 	// Get schedule ID from dock if not specified
 	if scheduleID == "" {
-		scheduleID, err = getScheduleID(cmd, app, resolvedProjectID)
+		scheduleID, err = getScheduleID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return err
 		}
@@ -577,7 +577,7 @@ func runScheduleCreate(cmd *cobra.Command, app *appctx.App, scope followUpScope,
 
 	// Get schedule ID from dock if not specified
 	if scheduleID == "" {
-		scheduleID, err = getScheduleID(cmd, app, resolvedProjectID)
+		scheduleID, err = getScheduleID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return err
 		}
@@ -992,7 +992,7 @@ func newScheduleSettingsCmd(project, scheduleID *string) *cobra.Command {
 			// Get schedule ID from dock if not specified
 			effectiveScheduleID := *scheduleID
 			if effectiveScheduleID == "" {
-				effectiveScheduleID, err = getScheduleID(cmd, app, resolvedProjectID)
+				effectiveScheduleID, err = getScheduleID(cmd, app, &resolvedProjectID)
 				if err != nil {
 					return err
 				}
@@ -1031,8 +1031,8 @@ func newScheduleSettingsCmd(project, scheduleID *string) *cobra.Command {
 }
 
 // getScheduleID retrieves the schedule ID from a project's dock, handling multi-dock projects.
-func getScheduleID(cmd *cobra.Command, app *appctx.App, projectID string) (string, error) {
-	return getDockToolID(cmd.Context(), app, projectID, "schedule", "", "schedule", "schedule")
+func getScheduleID(cmd *cobra.Command, app *appctx.App, projectID *string) (string, error) {
+	return getProjectToolID(cmd, app, projectID, "schedule", "", "schedule", "schedule")
 }
 
 // validateScheduleTimestamp accepts what bc3 accepts: an RFC 3339 timestamp,

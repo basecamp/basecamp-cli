@@ -420,11 +420,19 @@ func pingsError(err error) error {
 	}
 	switch e.HTTPStatus {
 	case 403:
-		if strings.Contains(strings.ToLower(e.Message), "pings have been disabled") {
+		if pingsTurnedOff(e) {
 			e.Hint = "Your company has turned Pings off, so no ping command works for you"
 		}
 	}
 	return e
+}
+
+// pingsTurnedOff reports whether err is Basecamp's refusal of any Ping because
+// the company has turned them off.
+func pingsTurnedOff(err error) bool {
+	var e *output.Error
+	return errors.As(err, &e) && e.HTTPStatus == 403 &&
+		strings.Contains(strings.ToLower(e.Message), "pings have been disabled")
 }
 
 type pingLookup int

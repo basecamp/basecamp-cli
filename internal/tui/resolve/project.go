@@ -46,7 +46,20 @@ func (r *Resolver) Project(ctx context.Context) (*ResolvedValue, error) {
 		return nil, output.ErrUsageHint("Project ID required", "Use --project or set in .basecamp/config.json")
 	}
 
-	// 4. Interactive mode - show picker with loading spinner
+	// 4. Interactive mode - show picker (auto-selects if only one project)
+	return r.pickProject(ctx, "Select a project", tui.WithAutoSelectSingle())
+}
+
+// ProjectReplacing asks for a project to use instead of a saved one that
+// Basecamp says isn't there, and names the missing one in the picker's title.
+// Unlike Project it never selects an only project by itself: the person named
+// another one, so moving the command to this one is theirs to confirm.
+func (r *Resolver) ProjectReplacing(ctx context.Context, missingID string) (*ResolvedValue, error) {
+	return r.pickProject(ctx, fmt.Sprintf("Your saved project (#%s) wasn't found. Select a project", missingID))
+}
+
+// pickProject shows the project picker with a loading spinner.
+func (r *Resolver) pickProject(ctx context.Context, title string, opts ...tui.PickerOption) (*ResolvedValue, error) {
 	// Capture accountID for the loader closure
 	accountID := r.config.AccountID
 	loader := func() ([]tui.PickerItem, error) {
@@ -71,13 +84,11 @@ func (r *Resolver) Project(ctx context.Context) (*ResolvedValue, error) {
 		return items, nil
 	}
 
-	// Show picker with loading state (auto-selects if only one project)
-	selected, err := tui.NewPickerWithLoader(loader,
-		tui.WithPickerTitle("Select a project"),
+	selected, err := tui.NewPickerWithLoader(loader, append([]tui.PickerOption{
+		tui.WithPickerTitle(title),
 		tui.WithEmptyMessage("No projects found"),
-		tui.WithAutoSelectSingle(),
 		tui.WithLoading("Loading projects..."),
-	).Run()
+	}, opts...)...).Run()
 
 	if err != nil {
 		return nil, fmt.Errorf("project selection failed: %w", err)
