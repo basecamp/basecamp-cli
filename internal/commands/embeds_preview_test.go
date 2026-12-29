@@ -3,6 +3,7 @@ package commands
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 type previewUpstream struct {
 	status   int
 	reply    string
+	header   http.Header
 	requests []string
 }
 
@@ -24,7 +26,9 @@ func (u *previewUpstream) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	u.requests = append(u.requests, req.Method+" "+req.URL.RequestURI()+" "+string(body))
-	return jsonResponse(u.status, u.reply, http.Header{"Content-Type": {"application/json"}}), nil
+	header := http.Header{"Content-Type": {"application/json"}}
+	maps.Copy(header, u.header)
+	return jsonResponse(u.status, u.reply, header), nil
 }
 
 func TestEmbedsPreviewShowsWhatThePageSays(t *testing.T) {
@@ -73,6 +77,17 @@ func TestEmbedsPreviewPastTheHoursLimitIsNotRetryable(t *testing.T) {
 	assert.False(t, outErr.Retryable)
 	assert.Contains(t, outErr.Message, "50 link previews")
 	assert.Len(t, upstream.requests, 1)
+}
+
+func TestEmbedsPreviewThrottledWithARetryTimeStaysRetryable(t *testing.T) {
+	app, _ := setupProjectsMockApp(t, &previewUpstream{status: http.StatusTooManyRequests, reply: `{}`,
+		header: http.Header{"Retry-After": {"1"}}})
+
+	var outErr *output.Error
+	require.ErrorAs(t, executeCommand(NewEmbedsCmd(), app, "preview", "https://example.com"), &outErr)
+	assert.Equal(t, output.CodeRateLimit, outErr.Code)
+	assert.True(t, outErr.Retryable)
+	assert.NotContains(t, outErr.Message, "50 link previews")
 }
 
 func TestEmbedsPreviewWithoutAURLAsksForNothing(t *testing.T) {

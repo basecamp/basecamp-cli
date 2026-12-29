@@ -141,11 +141,12 @@ Basecamp gives each person 50 previews an hour.`,
 	}
 }
 
-// linkPreviewError says what bc3's 429 means here: the hour's previews are
-// used up, so the short wait a rate limit usually asks for doesn't help.
+// linkPreviewError says what bc3's 429 with no Retry-After means here: the
+// hour's previews are used up, so the short wait a rate limit usually asks for
+// doesn't help. One that names its wait is Basecamp's general throttle.
 func linkPreviewError(err error) error {
 	var sdkErr *basecamp.Error
-	if !errors.As(err, &sdkErr) || sdkErr.HTTPStatus != http.StatusTooManyRequests {
+	if !errors.As(err, &sdkErr) || sdkErr.HTTPStatus != http.StatusTooManyRequests || sdkErr.RetryAfter > 0 {
 		return convertSDKError(err)
 	}
 	return &output.Error{
