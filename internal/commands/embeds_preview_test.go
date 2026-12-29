@@ -57,7 +57,7 @@ func TestEmbedsPreviewOfAPageWithNoneSucceeds(t *testing.T) {
 				var envelope map[string]any
 				require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
 				assert.Equal(t, true, envelope["ok"])
-				assert.Nil(t, envelope["data"])
+				assert.NotContains(t, envelope, "data")
 			}
 		})
 	}

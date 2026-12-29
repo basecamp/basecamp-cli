@@ -93,7 +93,8 @@ func TestRecordingsBacklinksSaysWhenTheListMayBeCut(t *testing.T) {
 
 func TestRecordingsBacklinksReadsPastedURLs(t *testing.T) {
 	for name, tc := range map[string]struct{ url, want string }{
-		"an item": {"https://3.basecamp.com/0099999/buckets/456/messages/789", "GET /99999/recordings/789/backlinks.json"},
+		"an item":             {"https://3.basecamp.com/0099999/buckets/456/messages/789", "GET /99999/recordings/789/backlinks.json"},
+		"a hill chart update": {"https://3.basecamp.com/0099999/todosets/123/hills/versions/789", "GET /99999/recordings/789/backlinks.json"},
 		// bc3 counts a link to a comment for the item it sits on.
 		"a comment": {"https://3.basecamp.com/0099999/buckets/456/messages/789#__recording_1011", "GET /99999/recordings/789/backlinks.json"},
 	} {
