@@ -1433,3 +1433,29 @@ func TestRemoveSkillKeepsItsMarkerWhenTheDirectoryCannotBeRemoved(t *testing.T) 
 		})
 	}
 }
+
+// An unscoped uninstall that finds nothing here says nothing about a project
+// scope that could not be reached.
+func TestRemoveClaudePluginKeepsScopedFailuresTheFallbackDidNotSettle(t *testing.T) {
+	for _, settled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("settled=%t", settled), func(t *testing.T) {
+			config := t.TempDir()
+			installExecutableStub(t, "claude")
+			writeClaudeRegistry(t, config, `{"version":2,"plugins":{"basecamp-cli@37signals":[{"scope":"project","projectPath":"/gone"},{}]}}`)
+			stubAgentRemoveCommand(t, func(_ context.Context, _, _ string, _ ...string) ([]byte, error) {
+				if settled {
+					writeClaudeRegistry(t, config, `{"version":2,"plugins":{}}`)
+				}
+				return []byte("Plugin basecamp-cli@37signals is not installed"), errors.New("exit status 1")
+			})
+
+			_, failures := removeClaudePlugin(context.Background(), config)
+			if settled {
+				assert.Empty(t, failures)
+			} else {
+				require.Len(t, failures, 1)
+				assert.Contains(t, failures[0], "recorded project path is missing or invalid")
+			}
+		})
+	}
+}

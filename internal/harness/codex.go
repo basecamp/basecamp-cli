@@ -9,7 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
+	"regexp"
 	"time"
 
 	"golang.org/x/mod/semver"
@@ -183,16 +183,13 @@ func CodexConfigRecordsPlugin(codexHome string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	for line := range strings.Lines(string(data)) {
-		line = strings.TrimSpace(line)
-		for _, key := range []string{CodexExpectedPluginKey, CodexLegacyPluginKey} {
-			if strings.HasPrefix(line, `[plugins."`+key+`"`) {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
+	return codexPluginTable.Match(data), nil
 }
+
+// codexPluginTable matches the header of a table for this CLI's plugin, in any
+// spelling TOML allows for it.
+var codexPluginTable = regexp.MustCompile(`(?m)^[ \t]*\[[ \t]*["']?plugins["']?[ \t]*\.[ \t]*["'](?:` +
+	regexp.QuoteMeta(CodexExpectedPluginKey) + `|` + regexp.QuoteMeta(CodexLegacyPluginKey) + `)["'][ \t]*[\].]`)
 
 type codexHomeContextKey struct{}
 

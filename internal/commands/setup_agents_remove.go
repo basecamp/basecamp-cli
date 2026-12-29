@@ -447,6 +447,11 @@ func removeClaudePlugin(parent context.Context, configDir string) (bool, []strin
 			fallbackRemoved, fallbackErr := uninstallClaudeUnscoped(parent, claudePath, installation.Key)
 			if fallbackErr == nil {
 				removed = removed || fallbackRemoved
+				// The fallback answers for the caller's directory only. A scope
+				// that failed is settled once Claude no longer records the plugin.
+				if len(scopedFailures) > 0 && claudePluginStillRecorded(configDir, installation.Key) {
+					failures = append(failures, scopedFailures...)
+				}
 				continue
 			}
 			if fallbackRemoved {
@@ -459,6 +464,21 @@ func removeClaudePlugin(parent context.Context, configDir string) (bool, []strin
 		failures = append(failures, scopedFailures...)
 	}
 	return removed, failures
+}
+
+// claudePluginStillRecorded reports whether Claude's registry lists key now. A
+// registry that cannot be read counts as listing it.
+func claudePluginStillRecorded(configDir, key string) bool {
+	installations, err := readClaudePluginInstallations(configDir)
+	if err != nil {
+		return true
+	}
+	for _, installation := range installations {
+		if installation.Key == key {
+			return true
+		}
+	}
+	return false
 }
 
 func validClaudeScopes(installation claudePluginInstallation) ([]claudePluginScope, bool) {

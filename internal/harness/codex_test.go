@@ -113,6 +113,10 @@ func TestCodexConfigRecordsPlugin(t *testing.T) {
 	for config, want := range map[string]bool{
 		"[plugins.\"basecamp-cli@37signals\"]\nenabled = true\n": true,
 		"  [plugins.\"basecamp@37signals\"] # old name\n":        true,
+		"[plugins.'basecamp-cli@37signals']\n":                   true,
+		"[ plugins . \"basecamp-cli@37signals\" ]\r\n":           true,
+		"[plugins.\"basecamp-cli@37signals\".mcp]\n":             true,
+		"[plugins.\"my-basecamp-cli@37signals\"]\n":              false,
 		"# [plugins.\"basecamp-cli@37signals\"]\n":               false,
 		"note = \"basecamp-cli@37signals\"\n":                    false,
 		"[plugins.\"other@37signals\"]\n":                        false,
