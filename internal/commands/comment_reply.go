@@ -170,14 +170,12 @@ func commentGoneError(commentID, parentID int64, scopeArgs string) error {
 func commentContains(content, quote string) bool {
 	var text strings.Builder
 	tokens := html.NewTokenizer(strings.NewReader(content))
-	for {
-		switch tokens.Next() {
-		case html.ErrorToken:
-			return strings.Contains(withoutSpaces(text.String()), withoutSpaces(quote))
-		case html.TextToken:
+	for kind := tokens.Next(); kind != html.ErrorToken; kind = tokens.Next() {
+		if kind == html.TextToken {
 			text.WriteString(tokens.Token().Data)
 		}
 	}
+	return strings.Contains(withoutSpaces(text.String()), withoutSpaces(quote))
 }
 
 func withoutSpaces(s string) string {
