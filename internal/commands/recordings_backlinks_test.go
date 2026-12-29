@@ -93,8 +93,9 @@ func TestRecordingsBacklinksSaysWhenTheListMayBeCut(t *testing.T) {
 
 func TestRecordingsBacklinksReadsPastedURLs(t *testing.T) {
 	for name, tc := range map[string]struct{ url, want string }{
-		"an item":   {"https://3.basecamp.com/0099999/buckets/456/messages/789", "GET /99999/recordings/789/backlinks.json"},
-		"a comment": {"https://3.basecamp.com/0099999/buckets/456/messages/789#__recording_1011", "GET /99999/recordings/1011/backlinks.json"},
+		"an item": {"https://3.basecamp.com/0099999/buckets/456/messages/789", "GET /99999/recordings/789/backlinks.json"},
+		// bc3 counts a link to a comment for the item it sits on.
+		"a comment": {"https://3.basecamp.com/0099999/buckets/456/messages/789#__recording_1011", "GET /99999/recordings/789/backlinks.json"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var requests []string
@@ -111,6 +112,9 @@ func TestRecordingsBacklinksRefusesBeforeAnyRequest(t *testing.T) {
 		"another host":    "https://evil.example/0099999/buckets/456/messages/789",
 		"a project":       "https://3.basecamp.com/0099999/projects/456",
 		"a person":        "https://3.basecamp.com/0099999/people/456",
+		"a subtask":       "https://3.basecamp.com/0099999/subtasks/789",
+		"a chat line":     "https://3.basecamp.com/0099999/buckets/456/chats/7/lines/789",
+		"a folder":        "https://3.basecamp.com/0099999/buckets/456/vaults/789",
 		"an occurrence":   "https://3.basecamp.com/0099999/buckets/456/schedule_entries/789/occurrences/20261229",
 		"not an ID":       "launch",
 		"zero":            "0",

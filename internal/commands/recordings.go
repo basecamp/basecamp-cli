@@ -491,11 +491,15 @@ You can pass either an ID or a Basecamp URL:
   basecamp recordings backlinks 789
   basecamp recordings backlinks https://3.basecamp.com/0000123/buckets/456/messages/789
 
-A comment's URL (…#__recording_<id>) lists what links to that comment.
+Basecamp keeps track of links to messages, documents, files, cloud files,
+Google docs, to-dos, to-do lists, cards, card table columns, schedule entries,
+check-in answers, forwarded emails, and gauge and Hill Chart updates. A link to
+a comment counts for the item the comment sits on, so a comment's URL
+(…#__recording_<id>) lists what links to that item.
 
 Basecamp lists the newest 20 at most, and only those in projects and Pings you
 can see. Each has the text around the link in its excerpt field.`,
-		Annotations: map[string]string{"agent_notes": "Returns at most the newest 20, with no paging: 20 results may mean there are more\nEach item is the one holding the link; excerpt is the text around the link, and is absent when Basecamp can't find it\nping_title is set only when the item is in a Ping"},
+		Annotations: map[string]string{"agent_notes": "Returns at most the newest 20, with no paging: 20 results may mean there are more\nA comment, subtask, chat line or folder ID always gets an empty list, since Basecamp keeps no links to those: pass the ID of the item the comment or subtask is on\nEach item is the one holding the link; excerpt is the text around the link, and is absent when Basecamp can't find it\nping_title is set only when the item is in a Ping"},
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -542,20 +546,21 @@ can see. Each has the text around the link in its excerpt field.`,
 // pages and says nothing about what it left out.
 const maxBacklinks = 20
 
-// backlinkKinds are the URL types that name a recording. A URL for anything
-// else (a project, a person, a boost) carries an ID from another table, which
-// would read as an unrelated recording's.
+// backlinkKinds are the URL types that name a recording bc3 records links to
+// (Recording::Backlinkable), or a generic recordings/<id> URL, which is as good
+// as its bare ID. Anything else, a subtask or a chat line say, would answer
+// with an empty list that reads as "nothing links here", and a project's or a
+// person's ID would read as an unrelated recording's.
 var backlinkKinds = []string{
-	"approvals", "card_tables", "cards", "chats", "cloud_files", "columns", "comments", "correspondences",
-	"documents", "doors", "google_documents", "inbox_forwards", "inboxes", "lines", "message_boards", "messages",
-	"needles", "question_answers", "questionnaires", "questions", "recordings", "replies", "schedule_entries",
-	"schedules", "steps", "todolists", "todos", "todosets", "uploads", "vaults",
+	"cards", "cloud_files", "columns", "documents", "google_documents", "inbox_forwards", "messages", "needles",
+	"question_answers", "recordings", "schedule_entries", "todolists", "todos", "uploads", "versions",
 }
 
 // backlinksTarget reads the recording to list backlinks for: an ID, or the URL
-// of a single item. A comment's permalink names the comment. A URL's account is
-// adopted when none is configured and refused when it differs, so a
-// same-numbered recording in another account is never read.
+// of a single item. A comment's permalink names the item it sits on, which is
+// what bc3 counts a link to the comment for. A URL's account is adopted when
+// none is configured and refused when it differs, so a same-numbered recording
+// in another account is never read.
 func backlinksTarget(cmd *cobra.Command, app *appctx.App, arg string) (int64, error) {
 	idStr := arg
 	if urlarg.IsURL(arg) {
@@ -567,16 +572,14 @@ func backlinksTarget(cmd *cobra.Command, app *appctx.App, arg string) (int64, er
 			return 0, err
 		}
 		switch {
-		case parsed.CommentID != "":
-			idStr = parsed.CommentID
 		case parsed.OccurrenceDate != "":
 			// The URL's ID is the recurring event's; the occurrence is a
 			// recording of its own.
 			return 0, output.ErrUsageHint("The URL names one occurrence of a recurring event",
 				"Pass the occurrence's own ID, which "+showOccurrence(arg)+" prints, or the event's ID for the whole series")
 		case !slices.Contains(backlinkKinds, parsed.Type):
-			return 0, output.ErrUsageHint("The URL doesn't name an item that can be linked to this way",
-				"Pass the ID or URL of an item in a project, such as a message, to-do, card or comment")
+			return 0, output.ErrUsageHint("Basecamp doesn't keep track of links to what this URL names",
+				"Pass the ID or URL of an item such as a message, document, to-do or card; basecamp recordings backlinks --help lists the kinds")
 		default:
 			idStr = parsed.RecordingID
 		}
