@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -958,6 +959,7 @@ func filesProjectScopedRoutes() []stubRoute {
 		{method: http.MethodGet, path: "/99999/vaults/555/vaults.json", status: http.StatusOK, body: `[]`},
 		{method: http.MethodGet, path: "/99999/vaults/555/uploads.json", status: http.StatusOK, body: `[]`},
 		{method: http.MethodGet, path: "/99999/vaults/555/documents.json", status: http.StatusOK, body: `[]`},
+		{method: http.MethodGet, path: "/99999/projects/recordings.json", status: http.StatusOK, body: `[]`},
 	}
 }
 
@@ -991,6 +993,77 @@ func TestFilesListWithConfiguredProjectStaysProjectScoped(t *testing.T) {
 	paths := filesRequestPaths(transport.recorded())
 	assert.NotContains(t, paths, "/99999/files.json")
 	assert.Contains(t, paths, "/99999/vaults/555/documents.json")
+}
+
+// filesProjectScopedRoutesWith swaps in the given routes for those with the
+// same path.
+func filesProjectScopedRoutesWith(overrides ...stubRoute) []stubRoute {
+	routes := filesProjectScopedRoutes()
+	for i, route := range routes {
+		for _, override := range overrides {
+			if route.path == override.path {
+				routes[i] = override
+			}
+		}
+	}
+	return routes
+}
+
+func runFilesListJSON(t *testing.T, routes []stubRoute) (map[string]any, *recordingTransport) {
+	t.Helper()
+	buf := &bytes.Buffer{}
+	app, transport := setupRecordingTestApp(t, routes...)
+	app.Config.ProjectID = "123"
+	app.Output = output.New(output.Options{Format: output.FormatJSON, Writer: buf})
+
+	require.NoError(t, runFilesListCmd(t, app))
+	var envelope map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &envelope))
+	return envelope, transport
+}
+
+func TestFilesListIncludesTheFoldersCloudFilesAndGoogleDocuments(t *testing.T) {
+	envelope, transport := runFilesListJSON(t, filesProjectScopedRoutesWith(
+		stubRoute{method: http.MethodGet, path: "/99999/vaults/555.json", status: http.StatusOK,
+			body: `{"id":555,"title":"Docs & Files","status":"archived","bucket":{"id":77,"name":"Elsewhere","type":"Project"}}`},
+		stubRoute{method: http.MethodGet, path: "/99999/projects/recordings.json", status: http.StatusOK, bodies: []string{
+			`[{"id":1,"title":"Brand book","type":"CloudFile","inherits_status":true,"parent":{"id":555}},
+			  {"id":2,"title":"In another folder","type":"CloudFile","inherits_status":true,"parent":{"id":556}},
+			  {"id":3,"title":"Archived on its own","type":"CloudFile","inherits_status":false,"parent":{"id":555}}]`,
+			`[{"id":4,"title":"Meeting notes","type":"GoogleDocument","inherits_status":true,"parent":{"id":555}}]`,
+		}},
+	))
+
+	assert.Equal(t, []any{
+		map[string]any{"id": float64(1), "name": "Brand book", "type": "CloudFile"},
+		map[string]any{"id": float64(4), "name": "Meeting notes", "type": "GoogleDocument"},
+	}, envelope["data"])
+	assert.Equal(t, "0 folders, 0 files, 0 documents, 1 cloud files, 1 Google documents", envelope["summary"])
+	assert.NotContains(t, envelope, "notice")
+
+	var queries []url.Values
+	for _, call := range transport.recorded() {
+		if call.Path == "/99999/projects/recordings.json" {
+			query, err := url.ParseQuery(call.Query)
+			require.NoError(t, err)
+			queries = append(queries, query)
+		}
+	}
+	require.Len(t, queries, 2)
+	for i, recordingType := range []string{"CloudFile", "GoogleDocument"} {
+		assert.Equal(t, recordingType, queries[i].Get("type"))
+		assert.Equal(t, "77", queries[i].Get("bucket"), "the folder's own project, not the one in scope")
+		assert.Equal(t, "archived", queries[i].Get("status"), "an archived folder's items are archived with it")
+	}
+}
+
+func TestFilesListSaysWhichKindsItCouldNotList(t *testing.T) {
+	envelope, _ := runFilesListJSON(t, filesProjectScopedRoutesWith(
+		stubRoute{method: http.MethodGet, path: "/99999/vaults/555/uploads.json", status: http.StatusForbidden, body: `{}`},
+		stubRoute{method: http.MethodGet, path: "/99999/projects/recordings.json", status: http.StatusBadRequest, body: ``},
+	))
+
+	assert.Equal(t, "This list may be incomplete: Basecamp couldn't list the folder's uploads, cloud files, Google documents", envelope["notice"])
 }
 
 func TestFilesListWithoutProjectListsAccountWide(t *testing.T) {
