@@ -957,7 +957,7 @@ changed dates get a new ID. What you don't name stays as it is.`,
 				if err != nil {
 					return err
 				}
-				return occurrence.apply(cmd, app, entryIDInt, change, scopeArgs, mentionNotice)
+				return occurrence.apply(cmd, app, entryIDInt, occurrenceRead, change, scopeArgs, mentionNotice)
 			}
 
 			entry, err := app.Account().Schedules().UpdateEntry(cmd.Context(), entryIDInt, req)

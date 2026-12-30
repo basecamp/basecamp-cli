@@ -167,6 +167,7 @@ func TestScheduleUpdateOccurrenceIsSentOnceAndSaysItMayBeSaved(t *testing.T) {
 	_, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--summary", "X")
 	require.Error(t, err)
 	assert.Contains(t, output.AsError(err).Hint, "may have been saved")
+	assert.Contains(t, output.AsError(err).Hint, "basecamp schedule entries --project 123")
 	assert.False(t, output.AsError(err).Retryable)
 	assert.Len(t, api.puts, 1)
 }

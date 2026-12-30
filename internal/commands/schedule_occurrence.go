@@ -246,13 +246,15 @@ func (f *occurrenceFlags) repeatFrom(start time.Time, now *basecamp.RecurrenceSc
 }
 
 // apply sends the change and reports what became of the event.
-func (f *occurrenceFlags) apply(cmd *cobra.Command, app *appctx.App, entryID int64, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, scopeArgs, diagnostic string) error {
+func (f *occurrenceFlags) apply(cmd *cobra.Command, app *appctx.App, entryID int64, read *basecamp.ScheduleEntry, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, scopeArgs, diagnostic string) error {
 	date := f.on.Format(time.DateOnly)
 	entry, err := app.Account().Schedules().ReplaceEntryOccurrence(cmd.Context(), entryID, date, req)
 	if err != nil {
 		failure := output.AsError(convertSDKError(err))
 		if sdkErr := basecamp.AsError(err); sdkErr.Code == basecamp.CodeNetwork || sdkErr.HTTPStatus >= 500 {
-			failure.Hint = fmt.Sprintf("The change may have been saved, and saving it twice can duplicate the event. Before trying again, see what is on the schedule: basecamp schedule show %d --date %s%s", entryID, f.on.Format("20060102"), scopeArgs)
+			// A saved change moved the date to an event with an ID not known
+			// here, so only the whole schedule shows it.
+			failure.Hint = "The change may have been saved, and saving it twice can duplicate the event. Before trying again, see what is on the schedule: " + scheduleEntriesCmd(cmd.Context(), app, read) + scopeArgs
 			failure.Retryable = false
 		}
 		return failure
