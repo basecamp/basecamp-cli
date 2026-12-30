@@ -352,6 +352,9 @@ func newPeopleUpdateCmd() *cobra.Command {
 Only your own profile can be edited, so the target is always "me" — the same
 sentinel accepted by "basecamp people show me".
 
+Basecamp does not let an API token change your email address, so --email is
+refused. Change it on the web, from your profile.
+
 Each field is left unchanged unless you pass its flag. Pass a flag with an
 empty value to clear that field:
 
@@ -376,7 +379,7 @@ are not edited here.`,
 	}
 
 	cmd.Flags().StringVar(&name, "name", "", "Display name")
-	cmd.Flags().StringVar(&email, "email", "", "Email address")
+	cmd.Flags().StringVar(&email, "email", "", "Email address (refused with an API token; change it on the web)")
 	cmd.Flags().StringVar(&title, "title", "", "Job title")
 	cmd.Flags().StringVar(&bio, "bio", "", "Short bio (tagline)")
 	cmd.Flags().StringVar(&location, "location", "", "Location")
@@ -857,7 +860,10 @@ func newPeopleAddCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add <person-id>...",
 		Short: "Add people to a project",
-		Long:  "Grant people access to a project.",
+		Long: `Grant team members and agents access to a project.
+
+Basecamp skips clients here; add them with "basecamp people clients add".
+Anyone it did not add is listed in the notice.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<person-id>...")
@@ -924,15 +930,19 @@ func runPeopleAdd(cmd *cobra.Command, personIDs []string, projectID string) erro
 		return convertSDKError(err)
 	}
 
-	summary := fmt.Sprintf("Added %d person(s) to project #%s", len(ids), resolvedProjectID)
-	breadcrumbs := []output.Breadcrumb{
-		{Action: "list", Cmd: fmt.Sprintf("basecamp people list --project %s", resolvedProjectID), Description: "List project members"},
+	respOpts := []output.ResponseOption{
+		output.WithSummary(fmt.Sprintf("Added %d person(s) to project #%s", len(result.Granted), resolvedProjectID)),
+		output.WithBreadcrumbs(output.Breadcrumb{
+			Action: "list", Cmd: fmt.Sprintf("basecamp people list --project %s", resolvedProjectID), Description: "List project members",
+		}),
+	}
+	if missed := unaffectedPersonIDs(ids, result.Granted); len(missed) != 0 {
+		respOpts = append(respOpts, output.WithDiagnostic(fmt.Sprintf(
+			"Not added: %s. They are already on the project, or Basecamp skips them here, as it does clients. To add a client: basecamp people clients add <id> --in %s",
+			joinInt64s(missed, ", "), resolvedProjectID)))
 	}
 
-	return app.OK(result,
-		output.WithSummary(summary),
-		output.WithBreadcrumbs(breadcrumbs...),
-	)
+	return app.OK(result, respOpts...)
 }
 
 func newPeopleRemoveCmd() *cobra.Command {
@@ -941,7 +951,9 @@ func newPeopleRemoveCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "remove <person-id>...",
 		Short: "Remove people from a project",
-		Long:  "Revoke people's access to a project.",
+		Long: `Revoke people's access to a project.
+
+Anyone Basecamp did not remove is listed in the notice.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return missingArg(cmd, "<person-id>...")
@@ -1008,15 +1020,18 @@ func runPeopleRemove(cmd *cobra.Command, personIDs []string, projectID string) e
 		return convertSDKError(err)
 	}
 
-	summary := fmt.Sprintf("Removed %d person(s) from project #%s", len(ids), resolvedProjectID)
-	breadcrumbs := []output.Breadcrumb{
-		{Action: "list", Cmd: fmt.Sprintf("basecamp people list --project %s", resolvedProjectID), Description: "List project members"},
+	respOpts := []output.ResponseOption{
+		output.WithSummary(fmt.Sprintf("Removed %d person(s) from project #%s", len(result.Revoked), resolvedProjectID)),
+		output.WithBreadcrumbs(output.Breadcrumb{
+			Action: "list", Cmd: fmt.Sprintf("basecamp people list --project %s", resolvedProjectID), Description: "List project members",
+		}),
+	}
+	if missed := unaffectedPersonIDs(ids, result.Revoked); len(missed) != 0 {
+		respOpts = append(respOpts, output.WithDiagnostic(fmt.Sprintf(
+			"Not removed (not on the project): %s", joinInt64s(missed, ", "))))
 	}
 
-	return app.OK(result,
-		output.WithSummary(summary),
-		output.WithBreadcrumbs(breadcrumbs...),
-	)
+	return app.OK(result, respOpts...)
 }
 
 // newPeopleClientsCmd groups the client-side counterpart of people add/remove.
