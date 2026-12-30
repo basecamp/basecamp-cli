@@ -55,7 +55,7 @@ Use - as the command argument to read it from stdin.`,
 			}
 			if len(args) > 2 {
 				return output.ErrUsageHint("chat command takes the command as one argument",
-					fmt.Sprintf("Quote it: basecamp chat command %s %s", bot, shellQuote(strings.Join(args[1:], " "))))
+					"Quote it: "+chatCommandLine("", bot, strings.Join(args[1:], " ")))
 			}
 			if *chatID != "" {
 				if _, err := strconv.ParseInt(*chatID, 10, 64); err != nil {
@@ -119,6 +119,15 @@ func chatbotCallNotice(message string, chatID int64) string {
 	if call == nil {
 		return ""
 	}
-	return fmt.Sprintf("Posted as text, which no chatbot answers. To send !%s a command: basecamp chat command %s %s --room %d",
-		call[1], call[1], shellQuote(call[2]), chatID)
+	return fmt.Sprintf("Posted as text, which no chatbot answers. To send !%s a command: %s",
+		call[1], chatCommandLine(fmt.Sprintf("--room %d ", chatID), call[1], call[2]))
+}
+
+// chatCommandLine is the `chat command` that sends command. One that begins
+// with a dash goes after "--", or it would be read as a flag or as stdin.
+func chatCommandLine(flags, bot, command string) string {
+	if strings.HasPrefix(command, "-") {
+		flags += "-- "
+	}
+	return fmt.Sprintf("basecamp chat command %s%s %s", flags, bot, shellQuote(command))
 }

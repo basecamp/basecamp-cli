@@ -113,14 +113,45 @@ func TestPostAttachesPicturesAsOneLineAfterTheText(t *testing.T) {
 	assert.Equal(t, []any{801.0}, dataMap(t, env)["upload_ids"])
 }
 
-func TestPostPostsNothingWhenAPictureCannotBeUploaded(t *testing.T) {
+func TestPostPostsNothingWhenAFileCannotBeUploaded(t *testing.T) {
+	for name, files := range map[string][]string{
+		"pictures":    {"a.png", "b.jpg"},
+		"one picture": {"a.png"},
+		"a document":  {"notes.pdf"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newChatFilesFake()
+			f.on("POST", "/99999/attachments.json", 422, `{"error":"no"}`)
+			args := []string{"post", "--room", "700", "See attached"}
+			for _, path := range chatFiles(t, files...) {
+				args = append(args, "--attach", path)
+			}
+			_, err := runPings(t, f, NewChatCmd, args...)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), files[0])
+			assert.Equal(t, []string{stageFile}, f.writes())
+		})
+	}
+}
+
+func TestPostNamesTheLineOfOneFileAfterIt(t *testing.T) {
 	f := newChatFilesFake()
-	f.on("POST", "/99999/attachments.json", 422, `{"error":"no"}`)
-	files := chatFiles(t, "a.png", "b.jpg")
-	_, err := runPings(t, f, NewChatCmd, "post", "--room", "700", "Before and after", "--attach", files[0], "--attach", files[1])
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "a.png")
-	assert.False(t, f.asked(postLine), f.requests)
+	f.on("POST", "/99999/chats/700/lines.json", 201, `{"id":801,"created_at":"2026-12-30T15:15:25.688Z","attachments":[{"filename":"notes.pdf"}]}`)
+	env, err := runPings(t, f, NewChatCmd, "post", "--room", "700", "See attached", "--attach", chatFiles(t, "notes.pdf")[0])
+	require.NoError(t, err)
+	assert.Equal(t, []string{stageFile, postLine, postLine}, f.writes())
+	assert.Equal(t, map[string]any{"type": "upload", "name": "notes.pdf", "sgid": []any{"sgid-picture"}}, f.body(postLine))
+	assert.Empty(t, env.Notice)
+}
+
+func TestChatCommandSendsDashesAfterTheSeparator(t *testing.T) {
+	for _, command := range []string{"--help", "-"} {
+		f := newChatFilesFake()
+		f.on("POST", "/99999/chats/700/lines.json", 202, "")
+		_, err := runPings(t, f, NewChatCmd, "command", "--room", "700", "--", "deploy", command)
+		require.NoError(t, err)
+		assert.Equal(t, command, f.body(postLine)["command"])
+	}
 }
 
 func TestTooManyPicturesAreRefusedBeforeUploading(t *testing.T) {
@@ -184,7 +215,9 @@ func TestChatCommandSaysAnAgentCannotSendOne(t *testing.T) {
 
 func TestChatPostSaysACommandWasOnlyPosted(t *testing.T) {
 	for message, want := range map[string]string{
-		"!deploy beta now": "Posted as text, which no chatbot answers. To send !deploy a command: basecamp chat command deploy 'beta now' --room 700",
+		"!deploy beta now": "Posted as text, which no chatbot answers. To send !deploy a command: basecamp chat command --room 700 deploy 'beta now'",
+		"!deploy --help":   "Posted as text, which no chatbot answers. To send !deploy a command: basecamp chat command --room 700 -- deploy --help",
+		"!deploy -":        "Posted as text, which no chatbot answers. To send !deploy a command: basecamp chat command --room 700 -- deploy -",
 		"!deploy":          "",
 		"Wow! deploy beta": "",
 	} {

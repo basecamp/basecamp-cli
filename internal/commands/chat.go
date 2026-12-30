@@ -572,7 +572,7 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt, originalID int64
 			"Mention someone with @First.Last, or send HTML with --content-type text/html, or the message exactly as typed with --content-type text/plain")
 	}
 
-	if err := stageChatPictures(cmd.Context(), app, fileLines); err != nil {
+	if err := stageChatFiles(cmd.Context(), app, fileLines, content != ""); err != nil {
 		return err
 	}
 
@@ -864,7 +864,7 @@ func runChatUpload(cmd *cobra.Command, app *appctx.App, chatID, project string, 
 
 // uploadToChat posts planned local files to a Campfire.
 func uploadToChat(cmd *cobra.Command, app *appctx.App, chatIDInt int64, fileLines []*chatFileLine, nav chatNav) error {
-	if err := stageChatPictures(cmd.Context(), app, fileLines); err != nil {
+	if err := stageChatFiles(cmd.Context(), app, fileLines, false); err != nil {
 		return err
 	}
 	posted, notice, err := postChatFiles(cmd.Context(), app, chatIDInt, fileLines)
