@@ -927,8 +927,9 @@ func embedFigureHTML(s string) string {
 // HasEmbed reports whether s holds an embed Basecamp rendered. A line that is
 // only an embed has none of the tags IsHTML looks for, and IsHTML also judges
 // what people type, where a <figure> is not a sign of rich text.
+// Like IsHTML, it leaves out what is in Markdown code.
 func HasEmbed(s string) bool {
-	return reEmbedFigure.MatchString(s)
+	return reEmbedFigure.MatchString(stripMarkdownCode(s))
 }
 
 // mentionMarkdown converts one <bc-attachment> mention element to bold
@@ -1977,11 +1978,7 @@ func IsHTML(s string) bool {
 		return false
 	}
 
-	// Strip fenced code blocks and backtick code spans so that HTML tags
-	// appearing inside code contexts don't trigger a false positive.
-	stripped := reFencedBlock.ReplaceAllString(s, "")
-	stripped = reCodeSpan.ReplaceAllString(stripped, "")
-
+	stripped := stripMarkdownCode(s)
 	for _, match := range reSafeTag.FindAllStringIndex(stripped, -1) {
 		if !isEscapedAt(stripped, match[0]) {
 			return true
@@ -1989,6 +1986,12 @@ func IsHTML(s string) bool {
 	}
 
 	return false
+}
+
+// stripMarkdownCode removes fenced code blocks and backtick code spans, so that
+// HTML tags inside them don't count as HTML.
+func stripMarkdownCode(s string) string {
+	return reCodeSpan.ReplaceAllString(reFencedBlock.ReplaceAllString(s, ""), "")
 }
 
 // reTableHTML matches a real <table> tag — with attributes (`<table …>`), bare

@@ -1905,6 +1905,8 @@ func TestChatLineDisplayContent_Embed(t *testing.T) {
     <iframe src="https://www.youtube.com/embed/a_b?feature=oembed" class="embed"></iframe>
 </figure>`
 	for name, tc := range map[string]struct{ content, want string }{
+		"in code":    {"`" + figure + "`", "`" + figure + "`"},
+		"in a fence": {"```\n" + figure + "\n```", "```\n" + figure + "\n```"},
 		"alone":      {figure, "https://www.youtube.com/watch?v=a_b&t=1"},
 		"amid words": {"<div>watch this<br>" + figure + "<br>after</div>", "watch this\n\nhttps://www.youtube.com/watch?v=a_b&t=1\n\nafter"},
 	} {

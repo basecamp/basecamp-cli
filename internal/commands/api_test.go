@@ -169,6 +169,7 @@ func TestPostsHTMLAsPlainChat(t *testing.T) {
 	}{
 		{"HTML", "chats/1/lines.json", html, true},
 		{"in its bucket, from a full URL", "/buckets/2/chats/1/lines.json?a=b", html, true},
+		{"only an embed", "chats/1/lines.json", map[string]any{"content": `<figure data-embed-url="https://vimeo.com/1"><iframe></iframe></figure>`}, true},
 		{"content type given", "chats/1/lines.json", map[string]any{"content": "<p>Hi</p>", "content_type": "text/html"}, false},
 		{"plain text asked for", "chats/1/lines.json", map[string]any{"content": "<p>Hi</p>", "content_type": "text/plain"}, false},
 		{"plain words", "chats/1/lines.json", map[string]any{"content": "2 < 3 and 4 > 1"}, false},

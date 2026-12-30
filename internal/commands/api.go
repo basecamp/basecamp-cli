@@ -262,7 +262,7 @@ func postsHTMLAsPlainChat(path string, body any) bool {
 		return false
 	}
 	content, _ := fields["content"].(string)
-	return richtext.IsHTML(content)
+	return richtext.IsHTML(content) || richtext.HasEmbed(content)
 }
 
 // apiPathArgs validates that exactly one positional arg (the API path) is given.
