@@ -159,13 +159,13 @@ func TestEntryURLAndIDStillReachTheEntry(t *testing.T) {
 		want   []string
 		wantID []string // when the bare ID asks differently from the URL
 	}{
-		{refusedOccurrenceCases[0], []string{"GET /99999/schedule_entries/789.json", "PUT /99999/schedule_entries/789.json"}, nil},
-		{refusedOccurrenceCases[1], []string{"PUT /99999/recordings/789/status/trashed.json"}, nil},
-		{refusedOccurrenceCases[2], []string{"PUT /99999/recordings/789/status/archived.json"}, nil},
-		{refusedOccurrenceCases[3], []string{"POST /99999/recordings/789/comments.json"}, nil},
-		{refusedOccurrenceCases[4], []string{"GET /99999/recordings/789/comments.json"}, nil},
-		{refusedOccurrenceCases[5], []string{"POST /99999/recordings/789/boosts.json"}, nil},
-		{refusedOccurrenceCases[6], []string{"POST /99999/recordings/789/subscription.json"}, nil},
+		{occurrenceCase{"schedule update", NewScheduleCmd, "update %s --summary X"}, []string{"GET /99999/schedule_entries/789.json", "PUT /99999/schedule_entries/789.json"}, nil},
+		{refusedOccurrenceCases[0], []string{"PUT /99999/recordings/789/status/trashed.json"}, nil},
+		{refusedOccurrenceCases[1], []string{"PUT /99999/recordings/789/status/archived.json"}, nil},
+		{refusedOccurrenceCases[2], []string{"POST /99999/recordings/789/comments.json"}, nil},
+		{refusedOccurrenceCases[3], []string{"GET /99999/recordings/789/comments.json"}, nil},
+		{refusedOccurrenceCases[4], []string{"POST /99999/recordings/789/boosts.json"}, nil},
+		{refusedOccurrenceCases[5], []string{"POST /99999/recordings/789/subscription.json"}, nil},
 		{
 			occurrenceCase{"attachments list", NewAttachmentsCmd, "list %s"},
 			[]string{"GET /99999/schedule_entries/789.json"},
