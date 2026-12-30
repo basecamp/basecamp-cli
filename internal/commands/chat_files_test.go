@@ -205,6 +205,21 @@ func TestChatCommandRefusesBadArgumentsBeforeTheNetwork(t *testing.T) {
 	}
 }
 
+func TestChatCommandRetryKeepsTheChat(t *testing.T) {
+	for _, tc := range []struct {
+		where []string
+		want  string
+	}{
+		{nil, "Quote it: basecamp chat command deploy 'beta now'"},
+		{[]string{"--room", "700"}, "Quote it: basecamp chat command --room 700 deploy 'beta now'"},
+		{[]string{"--in", "Test Project"}, "Quote it: basecamp chat command --in 'Test Project' deploy 'beta now'"},
+	} {
+		_, err := runPings(t, newChatFilesFake(), NewChatCmd, append([]string{"command", "deploy", "beta", "now"}, tc.where...)...)
+		require.Error(t, err)
+		assert.Equal(t, tc.want, pingsErrorHint(t, err))
+	}
+}
+
 func TestChatCommandSaysAnAgentCannotSendOne(t *testing.T) {
 	f := newChatFilesFake()
 	f.on("POST", "/99999/chats/700/lines.json", 403, "")

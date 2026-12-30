@@ -54,8 +54,16 @@ Use - as the command argument to read it from stdin.`,
 				return missingArg(cmd, "<command>")
 			}
 			if len(args) > 2 {
+				// The retry must reach the chat this one named.
+				var where string
+				if *project != "" {
+					where = "--in " + shellQuote(*project) + " "
+				}
+				if *chatID != "" {
+					where += "--room " + shellQuote(*chatID) + " "
+				}
 				return output.ErrUsageHint("chat command takes the command as one argument",
-					"Quote it: "+chatCommandLine("", bot, strings.Join(args[1:], " ")))
+					"Quote it: "+chatCommandLine(where, bot, strings.Join(args[1:], " ")))
 			}
 			if *chatID != "" {
 				if _, err := strconv.ParseInt(*chatID, 10, 64); err != nil {
