@@ -811,8 +811,9 @@ func TestResolveSearchRange(t *testing.T) {
 		{name: "only from runs to today", from: "2026-06-01", now: noon, wantFrom: "2026-06-01", wantTo: "2026-06-15"},
 		{name: "only to starts at the beginning", to: "2026-06-01", now: noon, wantFrom: "1970-01-01", wantTo: "2026-06-01"},
 		{name: "one day", from: "yesterday", to: "yesterday", now: noon, wantFrom: "2026-06-14", wantTo: "2026-06-14"},
-		{name: "west of UTC, already tomorrow there", from: "today", now: time.Date(2026, 6, 15, 21, 0, 0, 0, west), wantFrom: "2026-06-15", wantTo: "2026-06-16"},
-		{name: "east of UTC, still yesterday there", from: "today", now: time.Date(2026, 6, 15, 8, 0, 0, 0, east), wantFrom: "2026-06-15", wantTo: "2026-06-15"},
+		{name: "today where UTC is a day ahead", from: "today", now: time.Date(2026, 6, 15, 21, 0, 0, 0, west), wantFrom: "2026-06-16", wantTo: "2026-06-16"},
+		{name: "today where UTC is a day behind", from: "today", now: time.Date(2026, 6, 15, 8, 0, 0, 0, east), wantFrom: "2026-06-14", wantTo: "2026-06-14"},
+		{name: "a day UTC hasn't reached", from: "2026-06-15", to: "2026-06-15", now: time.Date(2026, 6, 15, 8, 0, 0, 0, east), wantErr: "--from 2026-06-15 is in the future: today is 2026-06-14 in UTC"},
 		{name: "future start", from: "monday", now: noon, wantErr: "--from 2026-06-22 is in the future"},
 	}
 	for _, tt := range tests {

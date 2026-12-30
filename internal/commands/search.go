@@ -50,9 +50,9 @@ recording and file types the API accepts.
 
 --from and --to find what was created between two dates, both days included.
 Give only --from to search up to today, or only --to for everything until that
-day. Dates are YYYY-MM-DD or relative (today, yesterday), and Basecamp counts
-each day in UTC. --since instead finds what was last updated recently, so the
-two can't be combined.`,
+day. Dates are YYYY-MM-DD or relative (today, yesterday). Basecamp counts days in
+UTC, so today is UTC's today. --since instead finds what was last updated
+recently, so the two can't be combined.`,
 		Example: `  basecamp search "quarterly goals"
   basecamp search "bug report" --sort recency
   basecamp search "design review" --limit 5
@@ -378,9 +378,10 @@ const searchEarliestDate = "1970-01-01"
 // with a different range: it searches all time for an unreadable date, swaps
 // reversed ones, and moves a future start back to today.
 func resolveSearchRange(from, to string, hasFrom, hasTo bool, now time.Time) (string, string, error) {
-	// Basecamp's today is UTC's, which can be a day either side of the local
-	// one, so the later of the two is what still counts as today.
-	today := max(now.Format(time.DateOnly), now.UTC().Format(time.DateOnly))
+	// Basecamp's days are UTC's, so today and relative dates are too, even
+	// where the local date is already a day ahead or behind.
+	now = now.UTC()
+	today := now.Format(time.DateOnly)
 	fromDate, toDate := searchEarliestDate, today
 
 	var err error
@@ -390,7 +391,7 @@ func resolveSearchRange(from, to string, hasFrom, hasTo bool, now time.Time) (st
 		}
 		if fromDate > today {
 			return "", "", output.ErrUsageHint(
-				fmt.Sprintf("--from %s is in the future", fromDate),
+				fmt.Sprintf("--from %s is in the future: today is %s in UTC, which Basecamp counts days in", fromDate, today),
 				"Weekday names mean the next one; use YYYY-MM-DD for a past date")
 		}
 	}
