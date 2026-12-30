@@ -798,6 +798,9 @@ changed dates get a new ID. What you don't name stays as it is.`,
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
+			if err := occurrence.checkAccount(app); err != nil {
+				return err
+			}
 			scopeArgs := scope.args(app.Config.AccountID)
 
 			// Resolve project - use URL > flag > config, with interactive fallback
@@ -848,6 +851,10 @@ changed dates get a new ID. What you don't name stays as it is.`,
 				req.EndsAt = basecamp.Ptr(endsAt)
 				hasChanges = true
 			}
+			if cmd.Flags().Changed("all-day") {
+				req.AllDay = &allDay
+				hasChanges = true
+			}
 			var mentionNotice string
 			html := ""
 			if description != "" {
@@ -895,10 +902,6 @@ changed dates get a new ID. What you don't name stays as it is.`,
 				}
 
 				req.Description = basecamp.Ptr(html)
-				hasChanges = true
-			}
-			if cmd.Flags().Changed("all-day") {
-				req.AllDay = &allDay
 				hasChanges = true
 			}
 			// Notify is a directive, not a field, and the SDK sends it only

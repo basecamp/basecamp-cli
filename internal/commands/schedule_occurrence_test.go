@@ -46,6 +46,9 @@ type occurrenceChangeAPI struct {
 
 func (a *occurrenceChangeAPI) RoundTrip(req *http.Request) (*http.Response, error) {
 	status, body := http.StatusNotFound, `{"error": "not found"}`
+	if strings.HasSuffix(req.URL.Path, "/my/profile.json") {
+		status, body = http.StatusOK, `{"id": 11, "name": "Ann", "time_zone": "America/Chicago"}`
+	}
 	if strings.HasPrefix(req.URL.Path, "/99999/schedule_entries/789/occurrences/2027-06-04") {
 		status, body = http.StatusOK, a.read
 		if req.Method == http.MethodPut {
@@ -173,4 +176,37 @@ func TestScheduleUpdateOccurrenceSaysWhenItStoppedRepeating(t *testing.T) {
 	out, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--future", "--repeat-until", "2027-06-04")
 	require.NoError(t, err)
 	assert.Contains(t, out, "It no longer repeats")
+}
+
+func TestScheduleUpdateOccurrenceRefusesAnotherAccountsEvent(t *testing.T) {
+	for _, target := range []string{
+		"https://3.basecamp.com/0000123/buckets/123/schedule_entries/789/occurrences/20270604",
+		"https://3.basecamp.com/0000123/buckets/123/schedule_entries/789",
+	} {
+		api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON}
+		_, err := changeOccurrence(t, api, target, "--summary", "X")
+		require.Error(t, err)
+		assert.Contains(t, output.AsError(err).Message, "URL is for account 0000123")
+		assert.Empty(t, api.puts)
+	}
+}
+
+func TestScheduleUpdateOccurrenceTurnsATimedDateIntoAnAllDayOne(t *testing.T) {
+	api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON}
+	_, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--all-day", "--starts-at", "2027-06-04", "--ends-at", "2027-06-04")
+	require.NoError(t, err)
+	require.Len(t, api.puts, 1)
+	assert.Equal(t, true, api.puts[0]["all_day"])
+	assert.Equal(t, "2027-06-04", api.puts[0]["starts_at"])
+}
+
+// 23:30 in Chicago on Friday 3 December is six hours from UTC, not the five of
+// the June date read.
+func TestScheduleUpdateOccurrenceKeepsItsDayAcrossADaylightSavingChange(t *testing.T) {
+	api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON}
+	_, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--future", "--repeat", "every month on the first Friday", "--repeat-until", "2028-12-31",
+		"--starts-at", "2027-12-03T23:30:00-06:00", "--ends-at", "2027-12-03T23:45:00-06:00")
+	require.NoError(t, err)
+	require.Len(t, api.puts, 1)
+	assert.Equal(t, map[string]any{"frequency": "every_month", "week_instance": float64(1)}, api.puts[0]["recurrence_schedule"])
 }

@@ -8,7 +8,7 @@ require (
 	charm.land/bubbles/v2 v2.2.1
 	charm.land/bubbletea/v2 v2.1.0
 	charm.land/lipgloss/v2 v2.0.6
-	github.com/basecamp/basecamp-sdk/go v0.66.1-0.20261230223647-015fc616c7c0
+	github.com/basecamp/basecamp-sdk/go v0.66.1-0.20261230224416-016c5f51ff5b
 	github.com/basecamp/cli v0.2.2-0.20261023171439-c9bce8206df9
 	github.com/basecamp/mcp v0.0.0-20261118214004-663b2e5d2836
 	github.com/basecamp/surfguard/go v0.1.0

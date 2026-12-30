@@ -24,6 +24,11 @@ type occurrenceFlags struct {
 	repeat string
 	until  string
 
+	// account is the one the event's URL names, when it was given as a URL.
+	account string
+	// zone is the person's own time zone, when a new start may need it.
+	zone *time.Location
+
 	// Set by validate. on is zero when the update is not of an occurrence.
 	on        time.Time
 	rule      *repeatRule
@@ -41,14 +46,26 @@ func (f *occurrenceFlags) register(cmd *cobra.Command) {
 // target reads the event and, from an occurrence's URL, the date to change.
 func (f *occurrenceFlags) target(arg string) (entryID, projectID string, err error) {
 	if urlarg.IsURL(arg) {
-		if parsed := urlarg.Parse(arg); parsed != nil && parsed.OccurrenceDate != "" {
-			if f.date == "" {
-				f.date = parsed.OccurrenceDate
+		if parsed := urlarg.Parse(arg); parsed != nil {
+			f.account = parsed.AccountID
+			if parsed.OccurrenceDate != "" {
+				if f.date == "" {
+					f.date = parsed.OccurrenceDate
+				}
+				return parsed.RecordingID, parsed.ProjectID, nil
 			}
-			return parsed.RecordingID, parsed.ProjectID, nil
 		}
 	}
 	return extractWithProject(arg)
+}
+
+// checkAccount refuses an event of another account, whose ID would name
+// something else in this one.
+func (f *occurrenceFlags) checkAccount(app *appctx.App) error {
+	if f.account != "" && !accountIDsEqual(f.account, app.Config.AccountID) {
+		return output.ErrUsage(fmt.Sprintf("URL is for account %s, but this session uses account %s", f.account, app.Config.AccountID))
+	}
+	return nil
 }
 
 // validate checks what the flags alone decide, before anything is read or sent.
@@ -115,6 +132,13 @@ func (f *occurrenceFlags) read(cmd *cobra.Command, app *appctx.App, entryID int6
 			fmt.Sprintf("Schedule entry #%d doesn't repeat", entryID),
 			fmt.Sprintf("Update it without a date: basecamp schedule update %d --project %s%s", occurrence.ID, recordProject(occurrence.Bucket), scopeArgs))
 	}
+	if f.future && !occurrence.AllDay && f.zone == nil {
+		// Only a guess at the event's zone, checked in startDate, so a profile
+		// that can't be read or names no known zone is no reason to stop.
+		if name, err := profileTimeZone(cmd.Context(), app); err == nil {
+			f.zone, _ = loadTimeZone(name)
+		}
+	}
 	return occurrence, nil
 }
 
@@ -161,14 +185,25 @@ func (f *occurrenceFlags) request(read *basecamp.ScheduleEntry, update *basecamp
 
 // startDate is the calendar date the changed occurrence starts on, in the
 // event's own time zone. Basecamp doesn't name that zone, but it gives the
-// local time the event repeats at, which tells how far it is from UTC.
+// local time the event repeats at, which tells how far it is from UTC on the
+// date read. The person's own zone, where it agrees with that, also tells how
+// far it is on the new date, across a daylight saving change.
 func (f *occurrenceFlags) startDate(read *basecamp.ScheduleEntry, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, starts time.Time) time.Time {
 	if !req.AllDay && !read.AllDay {
 		repeat := read.RecurrenceSchedule
 		local := f.on.Add(time.Duration(repeat.Hour)*time.Hour + time.Duration(repeat.Minute)*time.Minute)
-		starts = starts.UTC().Add(local.Sub(read.StartsAt.Time))
+		offset := local.Sub(read.StartsAt.Time)
+		if f.zone != nil && offset == utcOffset(read.StartsAt.Time, f.zone) {
+			offset = utcOffset(starts, f.zone)
+		}
+		starts = starts.UTC().Add(offset)
 	}
 	return time.Date(starts.Year(), starts.Month(), starts.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+func utcOffset(t time.Time, zone *time.Location) time.Duration {
+	_, seconds := t.In(zone).Zone()
+	return time.Duration(seconds) * time.Second
 }
 
 // repeatFrom sets how the event repeats from start on: as it does now, unless
