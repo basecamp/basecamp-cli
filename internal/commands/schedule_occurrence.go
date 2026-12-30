@@ -28,11 +28,11 @@ type occurrenceFlags struct {
 	account string
 	// timeZone names the event's time zone, which Basecamp doesn't give.
 	timeZone string
-	// zone is timeZone's, else the person's own as a guess.
-	zone *time.Location
 
-	// Set by validate. on is zero when the update is not of an occurrence.
+	// Set by validate. on is zero when the update is not of an occurrence, and
+	// zone is nil without timeZone.
 	on        time.Time
+	zone      *time.Location
 	rule      *repeatRule
 	untilDate time.Time
 }
@@ -143,13 +143,6 @@ func (f *occurrenceFlags) read(cmd *cobra.Command, app *appctx.App, entryID int6
 			fmt.Sprintf("Schedule entry #%d doesn't repeat", entryID),
 			fmt.Sprintf("Update it without a date: basecamp schedule update %d --project %s%s", occurrence.ID, recordProject(occurrence.Bucket), scopeArgs))
 	}
-	if f.future && !occurrence.AllDay && f.zone == nil {
-		// Only a guess at the event's zone, weighed in startDate, so a profile
-		// that can't be read or names no known zone is no reason to stop.
-		if name, err := profileTimeZone(cmd.Context(), app); err == nil {
-			f.zone, _ = loadTimeZone(name)
-		}
-	}
 	return occurrence, nil
 }
 
@@ -211,9 +204,8 @@ func (f *occurrenceFlags) startDate(read *basecamp.ScheduleEntry, req *basecamp.
 	repeat := read.RecurrenceSchedule
 	local := f.on.Add(time.Duration(repeat.Hour)*time.Hour + time.Duration(repeat.Minute)*time.Minute)
 	offset := local.Sub(read.StartsAt.Time)
-	agrees := f.zone != nil && offset == utcOffset(read.StartsAt.Time, f.zone)
-	if f.timeZone != "" {
-		if !agrees {
+	if f.zone != nil {
+		if offset != utcOffset(read.StartsAt.Time, f.zone) {
 			return time.Time{}, output.ErrUsage(fmt.Sprintf("--time-zone %s isn't the event's: it repeats at %02d:%02d, which is another time there", f.timeZone, repeat.Hour, repeat.Minute))
 		}
 		return calendarDate(starts.In(f.zone)), nil
@@ -223,11 +215,7 @@ func (f *occurrenceFlags) startDate(read *basecamp.ScheduleEntry, req *basecamp.
 	if starts.Equal(read.StartsAt.Time) {
 		return date, nil
 	}
-	others := []time.Duration{offset - time.Hour, offset + time.Hour}
-	if agrees {
-		others = []time.Duration{utcOffset(starts, f.zone)}
-	}
-	for _, other := range others {
+	for _, other := range []time.Duration{offset - time.Hour, offset + time.Hour} {
 		if maybe := calendarDate(starts.UTC().Add(other)); !maybe.Equal(date) {
 			return time.Time{}, output.ErrUsageHint(
 				fmt.Sprintf("Can't tell whether it would start on %s or %s in the event's own time zone", date.Format(time.DateOnly), maybe.Format(time.DateOnly)),
@@ -291,7 +279,7 @@ func (f *occurrenceFlags) apply(cmd *cobra.Command, app *appctx.App, entryID int
 	entry, err := app.Account().Schedules().ReplaceEntryOccurrence(cmd.Context(), entryID, date, req)
 	if err != nil {
 		failure := output.AsError(convertSDKError(err))
-		if sdkErr := basecamp.AsError(err); sdkErr.Code == basecamp.CodeNetwork || sdkErr.HTTPStatus >= 500 {
+		if mayHaveBeenSaved(err) {
 			// A saved change moved the date to an event with an ID not known
 			// here, so only the whole schedule shows it.
 			failure.Hint = "The change may have been saved, and saving it twice can duplicate the event. Before trying again, see what is on the schedule: " + scheduleEntriesCmd(cmd.Context(), app, read) + scopeArgs
@@ -338,6 +326,15 @@ func (f *occurrenceFlags) apply(cmd *cobra.Command, app *appctx.App, entryID int
 		opts = append(opts, output.WithNotice(strings.TrimSpace(notice)))
 	}
 	return app.OK(entry, opts...)
+}
+
+// mayHaveBeenSaved reports whether a failed change could still have reached
+// Basecamp: no answer came, one came that can't be read, or its server failed.
+// Every answer that says it was refused carries its status.
+func mayHaveBeenSaved(err error) bool {
+	sdkErr := basecamp.AsError(err)
+	unread := sdkErr.HTTPStatus == 0 && sdkErr.Code == basecamp.CodeAPI
+	return unread || sdkErr.Code == basecamp.CodeNetwork || sdkErr.HTTPStatus >= 500
 }
 
 func setIf[T any](field, value *T) {

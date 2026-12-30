@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"cmp"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -41,16 +40,12 @@ type occurrenceChangeAPI struct {
 	read   string
 	status int
 	answer string
-	zone   string // the profile's, Chicago when empty
 
 	puts []map[string]any
 }
 
 func (a *occurrenceChangeAPI) RoundTrip(req *http.Request) (*http.Response, error) {
 	status, body := http.StatusNotFound, `{"error": "not found"}`
-	if strings.HasSuffix(req.URL.Path, "/my/profile.json") {
-		status, body = http.StatusOK, `{"id": 11, "name": "Ann", "time_zone": "`+cmp.Or(a.zone, "America/Chicago")+`"}`
-	}
 	if strings.HasPrefix(req.URL.Path, "/99999/schedule_entries/789/occurrences/2027-06-04") {
 		status, body = http.StatusOK, a.read
 		if req.Method == http.MethodPut {
@@ -165,13 +160,32 @@ func TestScheduleUpdateOccurrenceRefusesBeforeItChangesAnything(t *testing.T) {
 // A change whose answer was lost may be saved, and saving it again can split
 // the event twice.
 func TestScheduleUpdateOccurrenceIsSentOnceAndSaysItMayBeSaved(t *testing.T) {
-	api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON, status: http.StatusServiceUnavailable, answer: `{}`}
-	_, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--summary", "X")
-	require.Error(t, err)
-	assert.Contains(t, output.AsError(err).Hint, "may have been saved")
-	assert.Contains(t, output.AsError(err).Hint, "basecamp schedule entries --project 123")
-	assert.False(t, output.AsError(err).Retryable)
-	assert.Len(t, api.puts, 1)
+	for name, tt := range map[string]struct {
+		status int
+		answer string
+		saved  bool
+	}{
+		"server failed": {http.StatusServiceUnavailable, `{}`, true},
+		"empty":         {http.StatusOK, " ", true},
+		"no content":    {http.StatusNoContent, " ", true},
+		"cut short":     {http.StatusOK, `{"id": 2000, "summ`, true},
+		"refused":       {http.StatusUnprocessableEntity, `{"error": "no"}`, false},
+		"redirected":    {http.StatusFound, `{}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON, status: tt.status, answer: tt.answer}
+			_, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--summary", "X")
+			require.Error(t, err)
+			assert.Len(t, api.puts, 1)
+			if !tt.saved {
+				assert.NotContains(t, output.AsError(err).Hint, "may have been saved")
+				return
+			}
+			assert.Contains(t, output.AsError(err).Hint, "may have been saved")
+			assert.Contains(t, output.AsError(err).Hint, "basecamp schedule entries --project 123")
+			assert.False(t, output.AsError(err).Retryable)
+		})
+	}
 }
 
 func TestScheduleUpdateOccurrenceSaysWhenItStoppedRepeating(t *testing.T) {
@@ -210,20 +224,19 @@ func TestScheduleUpdateOccurrenceNeedsTheZoneWhenItDecidesTheDay(t *testing.T) {
 	chicagoDecember := []string{"--starts-at", "2027-12-03T23:30:00-06:00", "--ends-at", "2027-12-03T23:45:00-06:00"}
 	phoenixDecember := []string{"--starts-at", "2027-12-03T00:30:00-07:00", "--ends-at", "2027-12-03T00:45:00-07:00"}
 	for name, tt := range map[string]struct {
-		read, profile, zone string
-		times               []string
-		refusal             string
+		read, zone string
+		times      []string
+		refusal    string
 	}{
-		"not named":              {weeklyOccurrenceJSON, "America/Chicago", "", chicagoDecember, "Can't tell whether it would start on 2027-12-04 or 2027-12-03"},
-		"named":                  {weeklyOccurrenceJSON, "America/Chicago", "America/Chicago", chicagoDecember, ""},
-		"profile elsewhere":      {phoenix, "America/Los_Angeles", "", phoenixDecember, "Can't tell whether it would start on 2027-12-03 or 2027-12-02"},
-		"profile far away":       {phoenix, "Europe/London", "", phoenixDecember, "Can't tell"},
-		"named, not the profile": {phoenix, "America/Los_Angeles", "America/Phoenix", phoenixDecember, ""},
-		"named wrong":            {phoenix, "America/Phoenix", "Europe/London", phoenixDecember, "--time-zone Europe/London isn't the event's"},
-		"midday":                 {weeklyOccurrenceJSON, "Europe/London", "", []string{"--starts-at", "2027-12-03T12:00:00-06:00", "--ends-at", "2027-12-03T13:00:00-06:00"}, ""},
+		"not named":            {weeklyOccurrenceJSON, "", chicagoDecember, "Can't tell whether it would start on 2027-12-04 or 2027-12-03"},
+		"named":                {weeklyOccurrenceJSON, "America/Chicago", chicagoDecember, ""},
+		"not named, no change": {phoenix, "", phoenixDecember, "Can't tell whether it would start on 2027-12-03 or 2027-12-02"},
+		"named, no change":     {phoenix, "America/Phoenix", phoenixDecember, ""},
+		"named wrong":          {phoenix, "Europe/London", phoenixDecember, "--time-zone Europe/London isn't the event's"},
+		"midday":               {weeklyOccurrenceJSON, "", []string{"--starts-at", "2027-12-03T12:00:00-06:00", "--ends-at", "2027-12-03T13:00:00-06:00"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			api := &occurrenceChangeAPI{read: tt.read, zone: tt.profile}
+			api := &occurrenceChangeAPI{read: tt.read}
 			args := append([]string{"789", "--date", "2027-06-04", "--future", "--repeat", "every 2 months", "--repeat-until", "2028-12-31"}, tt.times...)
 			if tt.zone != "" {
 				args = append(args, "--time-zone", tt.zone)

@@ -419,7 +419,8 @@ type copyListing func(place copyPlace, t filingTarget) string
 // later included, is checked by opening the destination in Basecamp.
 //
 //   - recordings list serves these types in the active, archived and trashed
-//     statuses, in projects (bc3 doc/api/sections/recordings.md).
+//     statuses, in projects (bc3 doc/api/sections/recordings.md). A trashed
+//     answer has no listing, since Basecamp takes its copy out of the trash.
 //   - drafts list holds drafted messages, documents and uploads, and no
 //     other drafts (drafts.md). It holds only the 250 most recently updated,
 //     and a copy keeps its original's updated_at, so it is capped: a copy
@@ -433,7 +434,8 @@ type copyListing func(place copyPlace, t filingTarget) string
 //     recordings that inherit their status, which an archived, trashed or
 //     drafted copy does not.
 var copyListings = copyTable([]copyRow{
-	{[]string{"Document", "Kanban::Card", "Message", "Question::Answer", "Schedule::Entry", "Todo", "Todolist", "Upload", "Vault"}, []string{"active", "archived", "trashed"}, false, listRecordings, false},
+	{[]string{"Document", "Kanban::Card", "Message", "Schedule::Entry", "Todo", "Todolist", "Upload", "Vault"}, []string{"active", "archived", "trashed"}, false, listRecordings, false},
+	{[]string{"Question::Answer"}, []string{"active", "archived"}, false, listRecordings, false},
 	{[]string{"Message", "Document", "Upload"}, []string{"drafted"}, false, listDrafts, true},
 	{[]string{"Schedule::Entry"}, []string{"active", "archived", "trashed"}, true, listCalendarEntries, false},
 	{[]string{"CloudFile"}, []string{"active", "archived"}, false, listTimeline, false},
