@@ -16859,6 +16859,7 @@ FLAG basecamp schedule update --starts-at type=string
 FLAG basecamp schedule update --stats type=bool
 FLAG basecamp schedule update --styled type=bool
 FLAG basecamp schedule update --summary type=string
+FLAG basecamp schedule update --time-zone type=string
 FLAG basecamp schedule update --title type=string
 FLAG basecamp schedule update --todolist type=string
 FLAG basecamp schedule update --verbose type=count

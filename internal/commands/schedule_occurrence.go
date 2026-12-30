@@ -26,7 +26,9 @@ type occurrenceFlags struct {
 
 	// account is the one the event's URL names, when it was given as a URL.
 	account string
-	// zone is the person's own time zone, when a new start may need it.
+	// timeZone names the event's time zone, which Basecamp doesn't give.
+	timeZone string
+	// zone is timeZone's, else the person's own as a guess.
 	zone *time.Location
 
 	// Set by validate. on is zero when the update is not of an occurrence.
@@ -41,6 +43,7 @@ func (f *occurrenceFlags) register(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&f.future, "future", false, "With --date: change every later date too")
 	cmd.Flags().StringVar(&f.repeat, "repeat", "", "With --future: how often it repeats from --date on, e.g. \"every other week\" (default: as now)")
 	cmd.Flags().StringVar(&f.until, "repeat-until", "", "With --future: last date it can repeat on (default: as now)")
+	cmd.Flags().StringVar(&f.timeZone, "time-zone", "", "With --future: the time zone the event already repeats in, e.g. America/Chicago; needed only when the day it moves to depends on it")
 }
 
 // target reads the event and, from an occurrence's URL, the date to change.
@@ -71,7 +74,7 @@ func (f *occurrenceFlags) checkAccount(app *appctx.App) error {
 // validate checks what the flags alone decide, before anything is read or sent.
 func (f *occurrenceFlags) validate(cmd *cobra.Command) error {
 	if f.date == "" {
-		for _, flag := range []string{"date", "occurrence", "future", "repeat", "repeat-until"} {
+		for _, flag := range []string{"date", "occurrence", "future", "repeat", "repeat-until", "time-zone"} {
 			if cmd.Flags().Changed(flag) {
 				return output.ErrUsageHint(fmt.Sprintf("--%s needs a date of the repeating event", flag), "Name it with --date, e.g. --date 2026-06-01")
 			}
@@ -91,6 +94,14 @@ func (f *occurrenceFlags) validate(cmd *cobra.Command) error {
 	for _, flag := range []string{"repeat", "repeat-until"} {
 		if cmd.Flags().Changed(flag) && !f.future {
 			return output.ErrUsageHint(fmt.Sprintf("--%s needs --future", flag), "One date alone doesn't repeat. Add --future to change it and every later one")
+		}
+	}
+	if cmd.Flags().Changed("time-zone") {
+		if !f.future {
+			return output.ErrUsage("--time-zone needs --future: one date alone doesn't repeat")
+		}
+		if f.zone, err = loadTimeZone(f.timeZone); err != nil {
+			return output.ErrUsageHint(fmt.Sprintf("Invalid --time-zone: %q is not a time zone", f.timeZone), "Use an IANA name such as America/Chicago or Europe/London")
 		}
 	}
 	if cmd.Flags().Changed("repeat") {
@@ -133,7 +144,7 @@ func (f *occurrenceFlags) read(cmd *cobra.Command, app *appctx.App, entryID int6
 			fmt.Sprintf("Update it without a date: basecamp schedule update %d --project %s%s", occurrence.ID, recordProject(occurrence.Bucket), scopeArgs))
 	}
 	if f.future && !occurrence.AllDay && f.zone == nil {
-		// Only a guess at the event's zone, weighed in startDates, so a profile
+		// Only a guess at the event's zone, weighed in startDate, so a profile
 		// that can't be read or names no known zone is no reason to stop.
 		if name, err := profileTimeZone(cmd.Context(), app); err == nil {
 			f.zone, _ = loadTimeZone(name)
@@ -180,41 +191,54 @@ func (f *occurrenceFlags) request(read *basecamp.ScheduleEntry, update *basecamp
 	if !f.future {
 		return req, nil
 	}
-	var refusal error
-	for _, start := range f.startDates(read, req, starts) {
-		err := f.repeatFrom(start, read.RecurrenceSchedule, req)
-		if err == nil {
-			return req, nil
-		}
-		if refusal == nil {
-			refusal = err
-		}
+	start, err := f.startDate(read, req, starts)
+	if err != nil {
+		return nil, err
 	}
-	return nil, refusal
+	return req, f.repeatFrom(start, read.RecurrenceSchedule, req)
 }
 
-// startDates are the calendar dates the changed occurrence can start on in the
-// event's own time zone, the likeliest first. Basecamp doesn't name that zone,
-// but it gives the local time the event repeats at, which tells how far it is
-// from UTC on the date read. Across a daylight saving change that can differ
-// on the new date. The person's own zone tells by how much if it is the
-// event's too, which only its agreeing on the date read suggests.
-func (f *occurrenceFlags) startDates(read *basecamp.ScheduleEntry, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, starts time.Time) []time.Time {
-	moved := []time.Time{starts}
-	if !req.AllDay && !read.AllDay {
-		repeat := read.RecurrenceSchedule
-		local := f.on.Add(time.Duration(repeat.Hour)*time.Hour + time.Duration(repeat.Minute)*time.Minute)
-		offset := local.Sub(read.StartsAt.Time)
-		moved = []time.Time{starts.UTC().Add(offset)}
-		if f.zone != nil && offset == utcOffset(read.StartsAt.Time, f.zone) {
-			moved = []time.Time{starts.UTC().Add(utcOffset(starts, f.zone)), moved[0]}
+// startDate is the calendar date the changed occurrence starts on in the
+// event's own time zone. Basecamp doesn't name that zone, but it gives the
+// local time the event repeats at, which tells how far it is from UTC on the
+// date read. Across a daylight saving change that can differ on the new date,
+// so a start near midnight whose day depends on it needs --time-zone.
+func (f *occurrenceFlags) startDate(read *basecamp.ScheduleEntry, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, starts time.Time) (time.Time, error) {
+	if req.AllDay || read.AllDay {
+		return calendarDate(starts), nil
+	}
+
+	repeat := read.RecurrenceSchedule
+	local := f.on.Add(time.Duration(repeat.Hour)*time.Hour + time.Duration(repeat.Minute)*time.Minute)
+	offset := local.Sub(read.StartsAt.Time)
+	agrees := f.zone != nil && offset == utcOffset(read.StartsAt.Time, f.zone)
+	if f.timeZone != "" {
+		if !agrees {
+			return time.Time{}, output.ErrUsage(fmt.Sprintf("--time-zone %s isn't the event's: it repeats at %02d:%02d, which is another time there", f.timeZone, repeat.Hour, repeat.Minute))
+		}
+		return calendarDate(starts.In(f.zone)), nil
+	}
+
+	date := calendarDate(starts.UTC().Add(offset))
+	if starts.Equal(read.StartsAt.Time) {
+		return date, nil
+	}
+	others := []time.Duration{offset - time.Hour, offset + time.Hour}
+	if agrees {
+		others = []time.Duration{utcOffset(starts, f.zone)}
+	}
+	for _, other := range others {
+		if maybe := calendarDate(starts.UTC().Add(other)); !maybe.Equal(date) {
+			return time.Time{}, output.ErrUsageHint(
+				fmt.Sprintf("Can't tell whether it would start on %s or %s in the event's own time zone", date.Format(time.DateOnly), maybe.Format(time.DateOnly)),
+				"Name that time zone with --time-zone, e.g. America/Chicago")
 		}
 	}
-	dates := make([]time.Time, 0, len(moved))
-	for _, t := range moved {
-		dates = append(dates, time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC))
-	}
-	return dates
+	return date, nil
+}
+
+func calendarDate(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }
 
 func utcOffset(t time.Time, zone *time.Location) time.Duration {

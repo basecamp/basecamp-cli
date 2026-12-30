@@ -203,23 +203,41 @@ func TestScheduleUpdateOccurrenceTurnsATimedDateIntoAnAllDayOne(t *testing.T) {
 	assert.Equal(t, "2027-06-04", api.puts[0]["starts_at"])
 }
 
-// 23:30 in Chicago on Friday 3 December is six hours from UTC, not the five of
-// the June date read.
-func TestScheduleUpdateOccurrenceKeepsItsDayAcrossADaylightSavingChange(t *testing.T) {
-	api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON}
-	_, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--future", "--repeat", "every month on the first Friday", "--repeat-until", "2028-12-31",
-		"--starts-at", "2027-12-03T23:30:00-06:00", "--ends-at", "2027-12-03T23:45:00-06:00")
-	require.NoError(t, err)
-	require.Len(t, api.puts, 1)
-	assert.Equal(t, map[string]any{"frequency": "every_month", "week_instance": float64(1)}, api.puts[0]["recurrence_schedule"])
-}
-
-// An event in Phoenix, which has no daylight saving time, is as far from UTC in
-// June as the Los Angeles profile, but not in December.
-func TestScheduleUpdateOccurrenceAllowsForAZoneThatIsNotTheProfiles(t *testing.T) {
-	api := &occurrenceChangeAPI{zone: "America/Los_Angeles", read: strings.NewReplacer("T14:", "T16:").Replace(weeklyOccurrenceJSON)}
-	_, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--future", "--repeat", "every month on the first Friday", "--repeat-until", "2028-12-31",
-		"--starts-at", "2027-12-03T00:30:00-07:00", "--ends-at", "2027-12-03T00:45:00-07:00")
-	require.NoError(t, err)
-	assert.Len(t, api.puts, 1)
+// How far an event is from UTC in December isn't told by a date in June, and
+// near midnight the day depends on it.
+func TestScheduleUpdateOccurrenceNeedsTheZoneWhenItDecidesTheDay(t *testing.T) {
+	phoenix := strings.ReplaceAll(weeklyOccurrenceJSON, "T14:", "T16:")
+	chicagoDecember := []string{"--starts-at", "2027-12-03T23:30:00-06:00", "--ends-at", "2027-12-03T23:45:00-06:00"}
+	phoenixDecember := []string{"--starts-at", "2027-12-03T00:30:00-07:00", "--ends-at", "2027-12-03T00:45:00-07:00"}
+	for name, tt := range map[string]struct {
+		read, profile, zone string
+		times               []string
+		refusal             string
+	}{
+		"not named":              {weeklyOccurrenceJSON, "America/Chicago", "", chicagoDecember, "Can't tell whether it would start on 2027-12-04 or 2027-12-03"},
+		"named":                  {weeklyOccurrenceJSON, "America/Chicago", "America/Chicago", chicagoDecember, ""},
+		"profile elsewhere":      {phoenix, "America/Los_Angeles", "", phoenixDecember, "Can't tell whether it would start on 2027-12-03 or 2027-12-02"},
+		"profile far away":       {phoenix, "Europe/London", "", phoenixDecember, "Can't tell"},
+		"named, not the profile": {phoenix, "America/Los_Angeles", "America/Phoenix", phoenixDecember, ""},
+		"named wrong":            {phoenix, "America/Phoenix", "Europe/London", phoenixDecember, "--time-zone Europe/London isn't the event's"},
+		"midday":                 {weeklyOccurrenceJSON, "Europe/London", "", []string{"--starts-at", "2027-12-03T12:00:00-06:00", "--ends-at", "2027-12-03T13:00:00-06:00"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := &occurrenceChangeAPI{read: tt.read, zone: tt.profile}
+			args := append([]string{"789", "--date", "2027-06-04", "--future", "--repeat", "every 2 months", "--repeat-until", "2028-12-31"}, tt.times...)
+			if tt.zone != "" {
+				args = append(args, "--time-zone", tt.zone)
+			}
+			_, err := changeOccurrence(t, api, args...)
+			if tt.refusal != "" {
+				require.Error(t, err)
+				assert.Contains(t, output.AsError(err).Message, tt.refusal)
+				assert.Empty(t, api.puts)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, api.puts, 1)
+			assert.Equal(t, []any{float64(3)}, api.puts[0]["recurrence_schedule"].(map[string]any)["days"])
+		})
+	}
 }
