@@ -154,7 +154,10 @@ func runHillchartsUpdate(cmd *cobra.Command, project, todosetID string, dotArgs 
 
 	var mentionNotice string
 	if strings.TrimSpace(note) != "" {
-		html := richTextToHTML(cmd, note)
+		html, err := richTextToHTML(cmd, note)
+		if err != nil {
+			return err
+		}
 		mentions, err := resolveMentions(cmd.Context(), app.Names, mentionScope(app, resolvedProjectID), html)
 		if err != nil {
 			return err

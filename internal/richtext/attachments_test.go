@@ -1,6 +1,7 @@
 package richtext
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -187,5 +188,63 @@ func TestHasAttachmentInMarkdown(t *testing.T) {
 				t.Errorf("HasAttachmentInMarkdown(%q) = %v, want %v", tt.input, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCheckAttachments(t *testing.T) {
+	tests := []struct {
+		name, input string
+		refusedHTML bool
+		refusedMD   bool
+	}{
+		{"null", `Hi <bc-attachment sgid="null"></bc-attachment>`, true, true},
+		{"empty", `Hi <bc-attachment sgid=""></bc-attachment>`, true, true},
+		{"blank", `Hi <bc-attachment sgid=" "></bc-attachment>`, true, true},
+		{"no value", `Hi <bc-attachment sgid></bc-attachment>`, true, true},
+		{"unquoted", `Hi <bc-attachment sgid=null></bc-attachment>`, true, true},
+		{"undefined", `Hi <bc-attachment sgid="undefined"></bc-attachment>`, true, true},
+		{"None, self-closing", `Hi <bc-attachment sgid='None'/>`, true, true},
+		{"uppercase tag in an HTML block", `<p>Hi <BC-ATTACHMENT SGID="null"></BC-ATTACHMENT></p>`, true, true},
+		{"second of two", `<bc-attachment sgid="BAh7"></bc-attachment> <bc-attachment sgid="null"></bc-attachment>`, true, true},
+		{"a value", `Hi <bc-attachment sgid="BAh7"></bc-attachment>`, false, false},
+		{"a value holding null", `Hi <bc-attachment sgid="nullBAh7"></bc-attachment>`, false, false},
+		{"no sgid at all", `<bc-attachment content-type="application/vnd.actiontext.horizontal-rule" content="<hr>"></bc-attachment>`, false, false},
+		{"in another attribute", `Hi <bc-attachment sgid="BAh7" caption='sgid="null"'></bc-attachment>`, false, false},
+		{"in a comment", `<!-- <bc-attachment sgid="null"> -->`, false, false},
+		{"in a code span", "Hi `<bc-attachment sgid=\"null\">`", true, false},
+		{"escaped", `Hi \<bc-attachment sgid="null">`, true, false},
+		{"prose", `sgid="null"`, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var unusable *UnusableSGIDError
+			err := CheckAttachments(tt.input)
+			assert.Equal(t, tt.refusedHTML, errors.As(err, &unusable), "as HTML: %v", err)
+			err = CheckAttachmentsInMarkdown(tt.input)
+			assert.Equal(t, tt.refusedMD, errors.As(err, &unusable), "as Markdown: %v", err)
+		})
+	}
+}
+
+func TestResolveMentionsRefusesAnUnusableSGID(t *testing.T) {
+	for _, input := range []string{
+		MarkdownToHTML("Hi [@Jane](mention:null)"),
+		MarkdownToHTML("Hi [@Jane](mention:)"),
+		"<div>Hi [@Jane](mention:null)</div>",
+		"<div>Hi [@Jane](mention:)</div>",
+		"<p>Hi @sgid:null</p>",
+	} {
+		_, err := ResolveMentions(input, nil, nil, nil)
+		var unusable *UnusableSGIDError
+		assert.ErrorAs(t, err, &unusable, input)
+	}
+
+	for _, input := range []string{
+		"<p><code>[@Jane](mention:null)</code></p>",
+		"<p><code>@sgid:null</code></p>",
+	} {
+		result, err := ResolveMentions(input, nil, nil, nil)
+		assert.NoError(t, err)
+		assert.Equal(t, input, result.HTML)
 	}
 }

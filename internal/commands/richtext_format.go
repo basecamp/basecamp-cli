@@ -1,11 +1,13 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
 )
 
@@ -52,19 +54,26 @@ func addRichTextFormatFlag(cmd *cobra.Command) {
 // Otherwise it is read as Markdown, whatever it contains. Either way, a
 // mention or file attachment copied from what the API returned is first
 // reduced to the bare tag Basecamp expects (richtext.CollapseAttachments):
-// sent back expanded, it corrupts the post.
+// sent back expanded, it corrupts the post. An attachment tag whose sgid was
+// never filled in is refused.
 //
 // Content that holds HTML tags was sent as written before Markdown became the
 // only default, so when --format was left unset and the Markdown keeps raw HTML
 // (richtext.HasRichTextHTML), a one-line warning on stderr says how to get that
 // result back. The check only words the warning; it does not choose the format.
-func richTextToHTML(cmd *cobra.Command, content string) string {
+func richTextToHTML(cmd *cobra.Command, content string) (string, error) {
 	flag := cmd.Flags().Lookup("format")
 	if flag == nil {
 		panic(cmd.CommandPath() + " reads rich text but has no --format flag; call addRichTextFormatFlag")
 	}
 	if flag.Value.String() == string(richTextHTML) {
-		return richtext.CollapseAttachments(content)
+		if err := richtext.CheckAttachments(content); err != nil {
+			return "", unusableSGIDUsage(err)
+		}
+		return richtext.CollapseAttachments(content), nil
+	}
+	if err := richtext.CheckAttachmentsInMarkdown(content); err != nil {
+		return "", unusableSGIDUsage(err)
 	}
 	content = richtext.CollapseAttachmentsInMarkdown(content)
 	if !flag.Changed && richtext.HasRichTextHTML(content) {
@@ -72,5 +81,17 @@ func richTextToHTML(cmd *cobra.Command, content string) string {
 			"Supported tags are kept and the Markdown around them is converted. "+
 			"To send HTML without Markdown conversion, pass --format html.")
 	}
-	return richtext.MarkdownToHTMLWithEmbeds(content, embedLinks(cmd))
+	return richtext.MarkdownToHTMLWithEmbeds(content, embedLinks(cmd)), nil
+}
+
+// unusableSGIDUsage turns a richtext.UnusableSGIDError into a usage error that
+// says where a usable value comes from. Any other error is returned as it is.
+func unusableSGIDUsage(err error) error {
+	var unusable *richtext.UnusableSGIDError
+	if !errors.As(err, &unusable) {
+		return err
+	}
+	return output.ErrUsageHint(unusable.Error(),
+		"Mention someone with @First.Last, or [@Name](person:ID) with an id from basecamp people list. "+
+			"Their attachable_sgid is in basecamp people show <id> --json; a file's is in basecamp attach <file> --json")
 }

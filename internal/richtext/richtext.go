@@ -117,19 +117,20 @@ const maxMentionWords = 16
 
 // reMentionAnchor matches Markdown-style mention anchors after HTML conversion.
 // Group 1: scheme (mention or person).
-// Group 2: value (SGID for mention:, person ID for person:).
+// Group 2: value (SGID for mention:, person ID for person:). It can be empty,
+// so that a mention with nothing filled in is refused rather than posted.
 // Group 3: display text (may include leading @).
-var reMentionAnchor = regexp.MustCompile(`<a href="(mention|person):([^"]+)">([^<]*)</a>`)
+var reMentionAnchor = regexp.MustCompile(`<a href="(mention|person):([^"]*)">([^<]*)</a>`)
 
 // reMentionMarkdownLink matches a literal Markdown mention link that was never
 // converted to an <a> anchor — this happens when the link was embedded inside an
 // author-supplied HTML block, which MarkdownToHTML passes through verbatim.
 // Group 1: display text including the leading @.
 // Group 2: scheme (mention or person).
-// Group 3: value (SGID for mention:, person ID for person:).
+// Group 3: value (SGID for mention:, person ID for person:), or empty.
 // SGIDs and person IDs use the same base64-safe character set as inline SGIDs.
 // Excluding '<' from display text prevents a match from spanning HTML elements.
-var reMentionMarkdownLink = regexp.MustCompile(`\[(@[^\]<]+)\]\((mention|person):([\w+=/-]+)\)`)
+var reMentionMarkdownLink = regexp.MustCompile(`\[(@[^\]<]+)\]\((mention|person):([\w+=/-]*)\)`)
 
 // reSGIDMention matches inline @sgid:VALUE syntax.
 // Group 1: prefix character.
@@ -1539,7 +1540,10 @@ func ResolveMentions(html string, lookup MentionLookupFunc, lookupFullName FullN
 	}
 
 	// Pass 3: @sgid:VALUE
-	html = resolveSGIDMentions(html)
+	html, err = resolveSGIDMentions(html)
+	if err != nil {
+		return MentionResult{}, err
+	}
 
 	// Pass 4: fuzzy @Name (skip when no lookup function provided)
 	var unresolved []string
@@ -1612,6 +1616,9 @@ func resolveDeterministicMentions(html string, pattern *regexp.Regexp, groups me
 		var tag string
 		switch scheme {
 		case "mention":
+			if !usableSGID(value) {
+				return "", &UnusableSGIDError{Source: "[" + unescapeHTML(displayText) + "](mention:" + value + ")"}
+			}
 			// Both goldmark output and HTML-block passthrough may contain entities.
 			name := unescapeHTML(strings.TrimPrefix(displayText, "@"))
 			tag = MentionToHTML(value, name)
@@ -1640,10 +1647,10 @@ func submatch(input string, indexes []int, group int) string {
 }
 
 // resolveSGIDMentions processes inline @sgid:VALUE syntax.
-func resolveSGIDMentions(html string) string {
+func resolveSGIDMentions(html string) (string, error) {
 	matches := reSGIDMention.FindAllStringSubmatchIndex(html, -1)
 	if len(matches) == 0 {
-		return html
+		return html, nil
 	}
 
 	exclusions := buildMentionExclusionIndex(html)
@@ -1659,11 +1666,15 @@ func resolveSGIDMentions(html string) string {
 			continue
 		}
 
+		if !usableSGID(sgid) {
+			return "", &UnusableSGIDError{Source: "@sgid:" + sgid}
+		}
+
 		tag := MentionToHTML(sgid, sgid)
 		result = result[:tokenStart] + tag + result[tokenEnd:]
 	}
 
-	return result
+	return result, nil
 }
 
 // mentionCandidate is text after an @ that may be somebody's full name.

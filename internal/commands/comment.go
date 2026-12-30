@@ -1097,7 +1097,10 @@ as backslash-n.`,
 			}
 
 			// Convert Markdown content to HTML for Basecamp's rich text fields
-			html := richTextToHTML(cmd, content)
+			html, err := richTextToHTML(cmd, content)
+			if err != nil {
+				return err
+			}
 
 			// Resolve inline images (![alt](./path) → upload + <bc-attachment>)
 			html, err = resolveLocalImages(cmd, app, html)
@@ -1396,7 +1399,10 @@ func readCommentContent(cmd *cobra.Command, args []string, edit bool) (string, e
 // resolved in scope. notice names the mentions that stayed text.
 func buildCommentHTML(cmd *cobra.Command, app *appctx.App, content string, scope names.ProjectScope, attachFiles []string) (html, notice string, err error) {
 	// Convert Markdown content to HTML for Basecamp's rich text fields
-	html = richTextToHTML(cmd, content)
+	html, err = richTextToHTML(cmd, content)
+	if err != nil {
+		return "", "", err
+	}
 
 	// Resolve inline images (![alt](./path) → upload + <bc-attachment>)
 	html, err = resolveLocalImages(cmd, app, html)

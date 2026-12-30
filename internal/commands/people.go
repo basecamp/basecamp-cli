@@ -309,7 +309,7 @@ func NewPeopleCmd() *cobra.Command {
 		Use:         "people [action]",
 		Short:       "Manage people",
 		Long:        "List, show, and manage people in your Basecamp account.",
-		Annotations: map[string]string{"agent_notes": "--assignee me resolves to the current user's ID automatically\nPerson IDs are needed for --participants, --people, assign --to\nbasecamp people pingable lists people who can be @mentioned\nadd/remove manage team members only; clients go through basecamp people clients"},
+		Annotations: map[string]string{"agent_notes": "--assignee me resolves to the current user's ID automatically\nPerson IDs are needed for --participants, --people, assign --to\nbasecamp people pingable lists people who can be @mentioned; to mention one, write [@Name](person:ID) in the text\nadd/remove manage team members only; clients go through basecamp people clients"},
 	}
 
 	cmd.AddCommand(newPeopleListCmd())
@@ -588,7 +588,10 @@ For an administrator, Basecamp also returns people who aren't on the account:
 the sample people in its example projects, outsiders whose email reached
 Basecamp, chatbots and integrations, and people who have been removed. They
 are left out, and a notice says how many. Use --everyone to include them;
-personable_type says which kind each one is.`,
+personable_type says which kind each one is.
+
+To mention someone listed here, write [@Name](person:ID) with their id. The list
+leaves out attachable_sgid, which is long; "basecamp people show <id>" has it.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if projectID == "" {
 				projectID = appctx.FromContext(cmd.Context()).Flags.Project
