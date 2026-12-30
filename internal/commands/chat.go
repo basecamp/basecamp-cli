@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,8 +34,10 @@ func NewChatCmd() *cobra.Command {
 Use 'basecamp chat list' to see chats in a project.
 Use 'basecamp chat messages' to view recent messages.
 Use 'basecamp chat post "message"' to post a message.
-Use 'basecamp chat reply <id|url> "message"' to reply to one.`,
-		Annotations: map[string]string{"agent_notes": "Projects may have multiple chats — use --room to target a specific one\nContent is sent as plain text by default; use --content-type text/html for rich text. HTML from end to end (opens and closes with a block tag such as <p>) is refused without a --content-type: pass text/html, or text/plain to send it as typed. So is a message with a <bc-attachment> tag outside code: mention people with @First.Last instead\nReply to a line with 'chat reply <id|url>'; a line that is a reply has original_id and original, the line it quotes (original is missing once that line is deleted)\nSave the files posted in a line with 'basecamp attachments download <id|url>'\nChat is project-scoped, no cross-project chat queries\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching (auto-promotes to text/html)\nUse --content-type text/plain to bypass mention resolution"},
+Use 'basecamp chat reply <id|url> "message"' to reply to one.
+Use 'basecamp chat upload <file>...' to post files.
+Use 'basecamp chat command <chatbot> "command"' to send a chatbot a command.`,
+		Annotations: map[string]string{"agent_notes": "Projects may have multiple chats — use --room to target a specific one\nContent is sent as plain text by default; use --content-type text/html for rich text. HTML from end to end (opens and closes with a block tag such as <p>) is refused without a --content-type: pass text/html, or text/plain to send it as typed. So is a message with a <bc-attachment> tag outside code: mention people with @First.Last instead\nReply to a line with 'chat reply <id|url>'; a line that is a reply has original_id and original, the line it quotes (original is missing once that line is deleted)\nSave the files posted in a line with 'basecamp attachments download <id|url>'\nPost several pictures as one message with 'chat upload <file>...' or repeated --attach\nSend a chatbot a command with 'chat command <chatbot> \"<command>\"'; 'chat post \"!bot ...\"' only posts text\nChat is project-scoped, no cross-project chat queries\n@mentions: prefer [@Name](mention:SGID) for zero API calls, or [@Name](person:ID) for one lookup; @Name/@First Last/@First.Last for fuzzy matching (auto-promotes to text/html)\nUse --content-type text/plain to bypass mention resolution"},
 	}
 
 	cmd.PersistentFlags().StringVarP(&project, "project", "p", "", "Project ID or name")
@@ -49,6 +49,7 @@ Use 'basecamp chat reply <id|url> "message"' to reply to one.`,
 		newChatPostCmd(&project, &chatID, &contentType),
 		newChatReplyCmd(&project, &chatID, &contentType),
 		newChatUploadCmd(&project, &chatID),
+		newChatCommandCmd(&project, &chatID),
 		newChatLineShowCmd(&project, &chatID),
 		newChatLineUpdateCmd(&project, &chatID, &contentType),
 		newChatLineDeleteCmd(&project, &chatID),
@@ -375,6 +376,12 @@ with a <bc-attachment> tag outside code.
 @mentions (@Name, @First Last or @First.Last) are resolved automatically and the
 content type is promoted to text/html when mentions are present.
 
+Pictures given with --attach are posted as one message that shows them all, and
+any other file as a message of its own, after the text.
+
+A message like "!deploy beta" is posted as text. To send it to the chatbot, use
+'basecamp chat command'.
+
 Use - as the message argument to read the message from stdin:
   printf 'Build is green' | basecamp chat post - --in my-project`,
 		Args: cobra.MaximumNArgs(1),
@@ -408,7 +415,7 @@ Use - as the message argument to read the message from stdin:
 
 	cmd.Flags().StringVar(&content, "content", "", "Message content; use - to read from stdin")
 	cmd.Flags().StringVar(contentType, "content-type", "", "Content type (text/html for rich text)")
-	cmd.Flags().StringArrayVar(&attachFiles, "attach", nil, "Attach file (repeatable)")
+	cmd.Flags().StringArrayVar(&attachFiles, "attach", nil, "Attach file (repeatable; pictures share one message)")
 
 	allowDash(cmd, "arg:0", "flag:content")
 
@@ -470,44 +477,52 @@ func readPostInput(cmd *cobra.Command, msgArgs []string, argIndex int, content, 
 }
 
 func runChatPost(cmd *cobra.Command, app *appctx.App, chatID, project, content, contentType string, attachFiles []string) error {
-	// Resolve project only when needed (chat ID not provided, or for breadcrumbs)
-	var resolvedProjectID string
-	if chatID == "" {
-		projectID := project
-		if projectID == "" {
-			projectID = app.Flags.Project
-		}
-		if projectID == "" {
-			projectID = app.Config.ProjectID
-		}
-		if projectID == "" {
-			if err := ensureProject(cmd, app); err != nil {
-				return err
-			}
-			projectID = app.Config.ProjectID
-		}
-
-		var err error
-		resolvedProjectID, _, err = app.Names.ResolveProject(cmd.Context(), projectID)
-		if err != nil {
-			return err
-		}
-
-		chatID, err = getChatID(cmd, app, &resolvedProjectID)
-		if err != nil {
-			return err
-		}
-	}
-
-	chatIDInt, err := strconv.ParseInt(chatID, 10, 64)
+	roomID, resolvedProjectID, err := resolveChatRoom(cmd, app, chatID, project)
 	if err != nil {
-		return output.ErrUsage("Invalid chat room ID")
+		return err
 	}
 
 	mentions := func(ctx context.Context, html string) (richtext.MentionResult, error) {
 		return resolveMentions(ctx, app.Names, mentionScope(app, resolvedProjectID, project, app.Flags.Project), html)
 	}
-	return postToChat(cmd, app, chatIDInt, 0, content, contentType, attachFiles, mentions, chatRoomNav(chatID, resolvedProjectID))
+	nav := chatRoomNav(strconv.FormatInt(roomID, 10), resolvedProjectID)
+	return postToChat(cmd, app, roomID, 0, content, contentType, attachFiles, mentions, nav)
+}
+
+// resolveChatRoom finds the chat to write in: --room, or else the project's.
+// The project is resolved only when it is what names the chat, and is "" when
+// --room does.
+func resolveChatRoom(cmd *cobra.Command, app *appctx.App, chatID, project string) (roomID int64, projectID string, err error) {
+	if chatID == "" {
+		if project == "" {
+			project = app.Flags.Project
+		}
+		if project == "" {
+			project = app.Config.ProjectID
+		}
+		if project == "" {
+			if err := ensureProject(cmd, app); err != nil {
+				return 0, "", err
+			}
+			project = app.Config.ProjectID
+		}
+
+		projectID, _, err = app.Names.ResolveProject(cmd.Context(), project)
+		if err != nil {
+			return 0, "", err
+		}
+
+		chatID, err = getChatID(cmd, app, &projectID)
+		if err != nil {
+			return 0, "", err
+		}
+	}
+
+	roomID, err = strconv.ParseInt(chatID, 10, 64)
+	if err != nil {
+		return 0, "", output.ErrUsage("Invalid chat room ID")
+	}
+	return roomID, projectID, nil
 }
 
 // mentionResolver turns the mention syntax in HTML into mention attachments.
@@ -516,6 +531,12 @@ type mentionResolver func(ctx context.Context, html string) (richtext.MentionRes
 // postToChat posts text and attachments to a Campfire. The text is a reply to
 // the line originalID, or to none when it is 0.
 func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt, originalID int64, content, contentType string, attachFiles []string, resolve mentionResolver, nav chatNav) error {
+	fileLines, err := planChatFiles(attachFiles)
+	if err != nil {
+		return err
+	}
+	message := content
+
 	// Resolve @mentions — skip if user explicitly set a non-HTML content type.
 	// When contentType is unset, convert Markdown to HTML first so the mention
 	// resolver operates on HTML input.
@@ -551,9 +572,13 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt, originalID int64
 			"Mention someone with @First.Last, or send HTML with --content-type text/html, or the message exactly as typed with --content-type text/plain")
 	}
 
+	if err := stageChatPictures(cmd.Context(), app, fileLines); err != nil {
+		return err
+	}
+
 	// Post message using SDK
 	var line *basecamp.CampfireLine
-	var uploadIDs []int64
+	var queued bool
 
 	// Post text message if there's content
 	if content != "" {
@@ -561,7 +586,6 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt, originalID int64
 		if contentType != "" || originalID != 0 {
 			opts = &basecamp.CreateLineOptions{ContentType: contentType, OriginalID: originalID}
 		}
-		var err error
 		line, err = app.Account().Campfires().CreateLine(cmd.Context(), chatIDInt, content, opts)
 		if err != nil {
 			err = convertSDKError(err)
@@ -571,46 +595,36 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt, originalID int64
 			}
 			return err
 		}
+		// In a Ping with a chatbot every message is a command to it, which
+		// Basecamp takes without answering with a line.
+		queued = line == nil
 	}
 
-	// Upload attachments using CreateUpload
-	for _, filePath := range attachFiles {
-		normalized := richtext.NormalizeDragPath(filePath)
-		if err := richtext.ValidateFile(normalized); err != nil {
-			return fmt.Errorf("%s: %w", filePath, err)
-		}
-
-		mimeType := richtext.DetectMIME(normalized)
-		filename := filepath.Base(normalized)
-
-		f, err := os.Open(normalized)
-		if err != nil {
-			return fmt.Errorf("%s: %w", filePath, err)
-		}
-
-		uploadLine, err := app.Account().Campfires().CreateUpload(cmd.Context(), chatIDInt, filename, mimeType, f)
-		f.Close()
-		if err != nil {
-			sdkErr := convertSDKError(err)
-			if outErr, ok := sdkErr.(*output.Error); ok {
-				outErr.Message = fmt.Sprintf("%s: %s", filePath, outErr.Message)
-				return outErr
-			}
-			return fmt.Errorf("%s: %w", filePath, sdkErr)
-		}
-		uploadIDs = append(uploadIDs, uploadLine.ID)
+	uploads, leftOffNotice, err := postChatFiles(cmd.Context(), app, chatIDInt, fileLines)
+	if err != nil {
+		return err
+	}
+	uploadIDs := make([]int64, len(uploads))
+	for i, upload := range uploads {
+		uploadIDs[i] = upload.ID
 	}
 
 	// Build summary
 	var summary string
-	if line != nil && len(uploadIDs) > 0 {
-		summary = fmt.Sprintf("Posted message #%d with %d attachment(s)", line.ID, len(uploadIDs))
-	} else if line != nil && originalID != 0 {
+	switch {
+	case queued:
+		summary = "Sent to the chatbot: the message and any answer will appear in the ping"
+		if len(uploads) > 0 {
+			summary += fmt.Sprintf(". Posted %d attachment(s)", len(attachFiles))
+		}
+	case line != nil && len(uploads) > 0:
+		summary = fmt.Sprintf("Posted message #%d with %d attachment(s)", line.ID, len(attachFiles))
+	case line != nil && originalID != 0:
 		summary = fmt.Sprintf("Posted reply #%d to #%d", line.ID, originalID)
-	} else if line != nil {
+	case line != nil:
 		summary = fmt.Sprintf("Posted message #%d", line.ID)
-	} else if len(uploadIDs) > 0 {
-		summary = fmt.Sprintf("Posted %d attachment(s)", len(uploadIDs))
+	default:
+		summary = fmt.Sprintf("Posted %d attachment(s)", len(attachFiles))
 	}
 
 	breadcrumbs := []output.Breadcrumb{
@@ -622,8 +636,13 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt, originalID int64
 		output.WithSummary(summary),
 		output.WithBreadcrumbs(breadcrumbs...),
 	}
-	if mentionNotice != "" {
-		respOpts = append(respOpts, output.WithDiagnostic(mentionNotice))
+	notices := []string{mentionNotice, leftOffNotice}
+	if line != nil && originalID == 0 {
+		notices = append(notices, chatbotCallNotice(message, chatIDInt))
+	}
+	notices = slices.DeleteFunc(notices, func(notice string) bool { return notice == "" })
+	if len(notices) > 0 {
+		respOpts = append(respOpts, output.WithDiagnostic(strings.Join(notices, "\n")))
 	}
 
 	// Text-only: return the Line object directly (preserves JSON contract)
@@ -635,8 +654,11 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt, originalID int64
 		return app.OK(line, respOpts...)
 	}
 
-	// Uploads involved: return composite result
+	// Uploads involved, or a chatbot has the message: return composite result
 	result := map[string]any{}
+	if queued {
+		result["queued"] = true
+	}
 	if line != nil {
 		result["message_id"] = line.ID
 	}
@@ -770,29 +792,30 @@ func resolveChatReplyTarget(ctx context.Context, app *appctx.App, arg, project, 
 
 func newChatUploadCmd(project, chatID *string) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "upload <file>",
-		Short: "Upload a file to chat",
-		Long: `Upload a file directly to a chat room.
+		Use:   "upload <file>...",
+		Short: "Upload files to chat",
+		Long: `Upload files directly to a chat room.
 
-The file is uploaded as a chat line (message with an attachment).`,
-		Example: `  basecamp chat upload ./screenshot.png --in my-project`,
-		Args:    cobra.ExactArgs(1),
+Pictures given together are posted as one message that shows them all. Any
+other file is a message of its own.`,
+		Example: `  basecamp chat upload ./screenshot.png --in my-project
+  basecamp chat upload ./before.png ./after.png --in my-project`,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
 			}
-			return runChatUpload(cmd, app, *chatID, *project, args[0])
+			return runChatUpload(cmd, app, *chatID, *project, args)
 		},
 	}
 	return cmd
 }
 
-func runChatUpload(cmd *cobra.Command, app *appctx.App, chatID, project, filePath string) error {
-	// Normalize drag/paste paths and validate
-	filePath = richtext.NormalizeDragPath(filePath)
-	if err := richtext.ValidateFile(filePath); err != nil {
-		return fmt.Errorf("%s: %w", filePath, err)
+func runChatUpload(cmd *cobra.Command, app *appctx.App, chatID, project string, files []string) error {
+	fileLines, err := planChatFiles(files)
+	if err != nil {
+		return err
 	}
 
 	// Resolve project — required when chat ID not provided, optional for breadcrumbs
@@ -836,45 +859,45 @@ func runChatUpload(cmd *cobra.Command, app *appctx.App, chatID, project, filePat
 		return output.ErrUsage("Invalid chat room ID")
 	}
 
-	return uploadToChat(cmd, app, chatIDInt, filePath, chatRoomNav(chatID, resolvedProjectID))
+	return uploadToChat(cmd, app, chatIDInt, fileLines, chatRoomNav(chatID, resolvedProjectID))
 }
 
-// uploadToChat uploads a validated local file to a Campfire as a chat line.
-func uploadToChat(cmd *cobra.Command, app *appctx.App, chatIDInt int64, filePath string, nav chatNav) error {
-	contentType := richtext.DetectMIME(filePath)
-	filename := filepath.Base(filePath)
-
-	f, err := os.Open(filePath)
+// uploadToChat posts planned local files to a Campfire.
+func uploadToChat(cmd *cobra.Command, app *appctx.App, chatIDInt int64, fileLines []*chatFileLine, nav chatNav) error {
+	if err := stageChatPictures(cmd.Context(), app, fileLines); err != nil {
+		return err
+	}
+	posted, notice, err := postChatFiles(cmd.Context(), app, chatIDInt, fileLines)
 	if err != nil {
-		return fmt.Errorf("%s: %w", filePath, err)
-	}
-	defer f.Close()
-
-	line, err := app.Account().Campfires().CreateUpload(cmd.Context(), chatIDInt, filename, contentType, f)
-	if err != nil {
-		return convertSDKError(err)
+		return err
 	}
 
-	// Build summary — prefer attachment filename from API response over local basename
-	uploadName := filename
-	if len(line.Attachments) > 0 && line.Attachments[0].Filename != "" {
-		uploadName = line.Attachments[0].Filename
+	files := 0
+	for _, line := range fileLines {
+		files += len(line.files)
 	}
-	summary := fmt.Sprintf("Uploaded %s (#%d)", uploadName, line.ID)
-	if len(line.Attachments) > 0 && line.Attachments[0].ByteSize > 0 {
-		summary = fmt.Sprintf("Uploaded %s (%s) (#%d)", uploadName, humanSize(line.Attachments[0].ByteSize), line.ID)
-	}
-
-	return app.OK(line,
-		output.WithSummary(summary),
-		output.WithEntity("chat_line"),
-		output.WithDisplayData(chatLineDisplayData(line)),
+	respOpts := []output.ResponseOption{
+		output.WithSummary(chatUploadSummary(files, posted)),
 		output.WithBreadcrumbs(output.Breadcrumb{
 			Action:      "messages",
 			Cmd:         nav.messages(0),
 			Description: "View messages",
 		}),
-	)
+	}
+	if notice != "" {
+		respOpts = append(respOpts, output.WithDiagnostic(notice))
+	}
+
+	if len(posted) == 1 {
+		return app.OK(posted[0], append(respOpts,
+			output.WithEntity("chat_line"),
+			output.WithDisplayData(chatLineDisplayData(posted[0])))...)
+	}
+	uploadIDs := make([]int64, len(posted))
+	for i, line := range posted {
+		uploadIDs[i] = line.ID
+	}
+	return app.OK(map[string]any{"upload_ids": uploadIDs}, respOpts...)
 }
 
 func newChatLineShowCmd(project, chatID *string) *cobra.Command {

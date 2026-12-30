@@ -295,6 +295,9 @@ for rich text (HTML) messages.
 @mentions (@Name, @First Last or @First.Last) resolve among the people in the ping and the
 content type is promoted to text/html when mentions are present.
 
+Pictures given with --attach are posted as one message that shows them all, and
+any other file as a message of its own, after the text.
+
 Use - as the message argument to read the message from stdin:
   printf 'Build is green' | basecamp pings post Jason -`,
 		Example: `  basecamp pings post 49282878 "Lunch?"
@@ -328,7 +331,7 @@ Use - as the message argument to read the message from stdin:
 
 	cmd.Flags().StringVar(&content, "content", "", "Message content; use - to read from stdin")
 	cmd.Flags().StringVar(contentType, "content-type", "", "Content type (text/html for rich text)")
-	cmd.Flags().StringArrayVar(&attachFiles, "attach", nil, "Attach file (repeatable)")
+	cmd.Flags().StringArrayVar(&attachFiles, "attach", nil, "Attach file (repeatable; pictures share one message)")
 
 	allowDash(cmd, "arg:1", "flag:content")
 
@@ -337,23 +340,25 @@ Use - as the message argument to read the message from stdin:
 
 func newPingsUploadCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "upload <ping> <file>",
-		Short: "Upload a file to a ping",
-		Long: `Upload a file to a ping as a message with an attachment.
+		Use:   "upload <ping> <file>...",
+		Short: "Upload files to a ping",
+		Long: `Upload files to a ping. Pictures given together are posted as one message that
+shows them all, and any other file is a message of its own.
 
 <ping> is a ping ID, a ping URL, or a person. A person names your direct ping
 with them, which is started if you do not have one yet.`,
-		Example: `  basecamp pings upload 49282878 ./screenshot.png`,
-		Args:    cobra.ExactArgs(2),
+		Example: `  basecamp pings upload 49282878 ./screenshot.png
+  basecamp pings upload Jason ./before.png ./after.png`,
+		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 			target, err := parsePingTarget(app, args[0])
 			if err != nil {
 				return err
 			}
-			filePath := richtext.NormalizeDragPath(args[1])
-			if err := richtext.ValidateFile(filePath); err != nil {
-				return fmt.Errorf("%s: %w", filePath, err)
+			fileLines, err := planChatFiles(args[1:])
+			if err != nil {
+				return err
 			}
 			if err := ensureAccount(cmd, app); err != nil {
 				return err
@@ -362,7 +367,7 @@ with them, which is started if you do not have one yet.`,
 			if err != nil {
 				return err
 			}
-			return uploadToChat(cmd, app, campfireID, filePath, pingNav(ping.ID))
+			return uploadToChat(cmd, app, campfireID, fileLines, pingNav(ping.ID))
 		},
 	}
 	return cmd
