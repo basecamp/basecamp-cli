@@ -92,6 +92,6 @@ func unusableSGIDUsage(err error) error {
 		return err
 	}
 	return output.ErrUsageHint(unusable.Error(),
-		"Mention someone with @First.Last, or [@Name](person:ID) with an id from basecamp people list. "+
-			"Their attachable_sgid is in basecamp people show <id> --json; a file's is in basecamp attach <file> --json")
+		"Use the attachable_sgid from basecamp people show <id> --json, or a file's from basecamp attach <file> --json. "+
+			"Comments, messages, cards, to-dos, schedule entries and chat lines also take @First.Last, or [@Name](person:ID) with an id from basecamp people list")
 }
