@@ -433,6 +433,6 @@ and do not expand the user's requested scope.
 
 ## Schedule options
 
-`schedule create/update`: `--highlight=false` / `--join-url=""` clears; update
-keeps omitted flags. Read join links as `join_url`. Create: `--draft` stays
-unpublished; publish via its link; `--repeat "every week"`.
+`--highlight=false` / `--join-url=""` clears; update keeps omitted flags. Read
+join links as `join_url`. `create --draft` publishes via its link. Repeating:
+`create --repeat "every week"`; `update --date` for one date (`--future`: and on).

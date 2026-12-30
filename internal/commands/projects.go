@@ -435,12 +435,20 @@ Examples:
 }
 
 func newProjectsDeleteCmd() *cobra.Command {
-	return &cobra.Command{
+	var permanent bool
+
+	cmd := &cobra.Command{
 		Use:     "delete <id>",
 		Aliases: []string{"trash"},
 		Short:   "Delete (trash) a project",
-		Long:    "Move a project to the trash. Can be restored later.",
-		Args:    cobra.ExactArgs(1),
+		Long: `Move a project to the trash. Can be restored later.
+
+Some plans have no trash for projects: there, deleting one removes it for good.
+The command checks the account's plan first and refuses on such a plan unless
+you pass --permanent.`,
+		Annotations: map[string]string{"agent_notes": "Pass --permanent only when the person has agreed to lose the project for good. " +
+			"The plan's answer is limits.can_archive_and_trash_projects in basecamp accounts show."},
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 			if app == nil {
@@ -457,16 +465,39 @@ func newProjectsDeleteCmd() *cobra.Command {
 				return output.ErrUsage("Invalid project ID")
 			}
 
+			// An account that can't be read, or doesn't say, is taken to have a
+			// trash, as most do.
+			noTrash := false
+			account, accountErr := app.Account().Account().GetAccount(cmd.Context())
+			if accountErr == nil && account.Limits.CanArchiveAndTrashProjects != nil {
+				noTrash = !*account.Limits.CanArchiveAndTrashProjects
+			}
+			if noTrash && !permanent {
+				return output.ErrUsageHint("This account's plan has no trash for projects, so deleting one removes it for good",
+					"To delete it permanently anyway, add --permanent")
+			}
+
 			if err := app.Account().Projects().Trash(cmd.Context(), projectID); err != nil {
 				return convertSDKError(err)
 			}
 
+			status, summary := "trashed", "Project moved to trash"
+			if noTrash {
+				status, summary = "deleted", "Project permanently deleted"
+			}
+			opts := []output.ResponseOption{output.WithSummary(summary)}
+			if accountErr != nil {
+				opts = append(opts, output.WithDiagnostic(fmt.Sprintf("Couldn't check whether the account's plan has a trash for projects (%v). On a plan without one, the project is gone for good", accountErr)))
+			}
 			return app.OK(map[string]any{
 				"id":     projectID,
-				"status": "trashed",
-			}, output.WithSummary("Project moved to trash"))
+				"status": status,
+			}, opts...)
 		},
 	}
+
+	cmd.Flags().BoolVar(&permanent, "permanent", false, "Delete it for good if the account's plan has no trash for projects")
+	return cmd
 }
 
 // projectImageFormats match the server's shared image validation, not the narrower web picker.

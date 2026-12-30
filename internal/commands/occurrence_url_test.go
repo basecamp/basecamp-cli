@@ -125,7 +125,6 @@ func (c occurrenceCase) run(t *testing.T, target string) ([]string, error) {
 
 // Between them, these commands reach the entry through each shared extractor.
 var refusedOccurrenceCases = []occurrenceCase{
-	{"schedule update", NewScheduleCmd, "update %s --summary X"},
 	{"recordings trash", NewRecordingsCmd, "trash %s"},
 	{"recordings archive", NewRecordingsCmd, "archive %s"},
 	{"comments create", NewCommentsCmd, "create %s hello"},
@@ -324,6 +323,7 @@ func TestScheduleShowOccurrenceURLReadsItsComments(t *testing.T) {
 			assert.Equal(t, []string{
 				"basecamp comments create 1001 <text>",
 				"basecamp schedule entries --project 123 --schedule 456",
+				`basecamp schedule update 789 --date 20261022 --summary "..." --project 123`,
 				"basecamp comments list --all 1001",
 			}, env.cmds())
 		})

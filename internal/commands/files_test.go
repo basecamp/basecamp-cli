@@ -616,6 +616,8 @@ func (t *mockFilesCreateTransport) RoundTrip(req *http.Request) (*http.Response,
 	path := req.URL.Path
 
 	switch {
+	case req.Method == http.MethodGet && strings.HasSuffix(path, "/people.json"):
+		return respond(200, `[{"id":111,"name":"Ann"},{"id":222,"name":"Bo"}]`)
 	case req.Method == http.MethodGet && strings.HasSuffix(path, "/projects.json"):
 		return respond(200, `[{"id":123,"name":"Test Project"}]`)
 	case req.Method == http.MethodGet && strings.Contains(path, "/projects/"):
@@ -1867,5 +1869,44 @@ func TestFilesMoveExplainsRefusals(t *testing.T) {
 				assert.Equal(t, tc.message, e.Message)
 			}
 		})
+	}
+}
+
+func TestUploadChoosesWhoIsNotified(t *testing.T) {
+	for name, tt := range map[string]struct {
+		args          []string
+		notify        any
+		subscriptions any
+	}{
+		"nobody by default": {nil, nil, nil},
+		"nobody":            {[]string{"--no-subscribe"}, nil, []any{}},
+		"the usual people":  {[]string{"--notify", "default"}, "default", nil},
+		"everyone":          {[]string{"--notify", "everyone"}, "everyone", nil},
+		"some people":       {[]string{"--subscribe", "111,222"}, nil, []any{float64(111), float64(222)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			transport := &mockFilesCreateTransport{}
+			app, _ := setupMessagesMockApp(t, transport)
+			require.NoError(t, executeMessagesCommand(NewFilesCmd(), app, append([]string{"uploads", "create", writeTempUpload(t)}, tt.args...)...))
+
+			var body map[string]any
+			require.NoError(t, json.Unmarshal(transport.uploadBody, &body))
+			assert.Equal(t, tt.notify, body["notify"])
+			assert.Equal(t, tt.subscriptions, body["subscriptions"])
+		})
+	}
+}
+
+func TestUploadRefusesAnUnclearNotifyBeforeAnyRequest(t *testing.T) {
+	for _, args := range [][]string{
+		{"--notify", "custom"}, {"--notify", ""}, {"--notify", "everyone", "--subscribe", "me"},
+		{"--notify", "everyone", "--no-subscribe"}, {"--subscribe", ""}, {"--subscribe", "me", "--no-subscribe"},
+	} {
+		transport := &mockFilesCreateTransport{}
+		app, _ := setupMessagesMockApp(t, transport)
+		err := executeMessagesCommand(NewFilesCmd(), app, append([]string{"uploads", "create", writeTempUpload(t)}, args...)...)
+		require.Error(t, err, "%v", args)
+		assert.Equal(t, output.CodeUsage, output.AsError(err).Code, "%v", args)
+		assert.Empty(t, transport.postPaths, "%v", args)
 	}
 }

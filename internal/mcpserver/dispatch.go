@@ -134,7 +134,7 @@ func (d dispatcher) request(ctx context.Context, full *catalog.Operation, params
 			full.ID == "ReplaceScheduleEntry" && apiErr.HTTPStatus >= 300 && apiErr.HTTPStatus < 400 {
 			// Basecamp redirects a recurring event's update to one of its
 			// occurrences, and the SDK follows no redirect of a write.
-			return gateway.ErrorResult("%v. Nothing was changed. If the event recurs, that is why: this action can't update a recurring event, so edit it in Basecamp", err), nil
+			return gateway.ErrorResult("%v. Nothing was changed. If the event recurs, that is why: this action can't update a recurring event, so change it by date with replace_schedule_entry_occurrence", err), nil
 		}
 		return gateway.ErrorResult("%v%s", err, missingFieldsHint(full, params, err)), nil
 	}

@@ -321,7 +321,7 @@ func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurren
 		}
 
 		// The occurrence is a recording of its own, with its own comments.
-		// schedule update refuses it, so there is no update breadcrumb.
+		// schedule update takes it by its event's ID and date.
 		occurrenceID := strconv.FormatInt(entry.ID, 10)
 		enrichment := fetchCommentsForRecording(cmd.Context(), app, occurrenceID, cf)
 		data, commentOpts := enrichment.apply(entry, "")
@@ -340,6 +340,11 @@ func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurren
 					Action:      "entries",
 					Cmd:         scheduleEntriesCmd(cmd.Context(), app, entry),
 					Description: "View all entries",
+				},
+				output.Breadcrumb{
+					Action:      "update",
+					Cmd:         fmt.Sprintf("basecamp schedule update %d --date %s --summary \"...\" --project %s", entryIDInt, occurrenceDate, recordProject(entry.Bucket)),
+					Description: "Change this date (--future for every later one too)",
 				},
 			),
 		)
@@ -378,7 +383,7 @@ func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurren
 		Description: "Update entry",
 	}
 	if isRecurring(entry) {
-		// schedule update refuses a recurring event; its occurrences can be read.
+		// A recurring event is read and changed by date.
 		next = output.Breadcrumb{
 			Action:      "occurrence",
 			Cmd:         fmt.Sprintf("basecamp schedule show %s --date <YYYYMMDD>", entryID),
@@ -398,6 +403,13 @@ func runScheduleEntryShow(cmd *cobra.Command, app *appctx.App, entryID, occurren
 			},
 		),
 	)
+	if isRecurring(entry) {
+		opts = append(opts, output.WithBreadcrumbs(output.Breadcrumb{
+			Action:      "update",
+			Cmd:         fmt.Sprintf("basecamp schedule update %s --date <YYYYMMDD> --summary \"...\" --project %s", entryID, recordProject(entry.Bucket)),
+			Description: "Change one date (--future for every later one too)",
+		}))
+	}
 	opts = append(opts, commentOpts...)
 
 	return app.OK(data, opts...)
@@ -451,7 +463,7 @@ Use --repeat to make the event repeat, and --repeat-until to end it:
   basecamp schedule create "Weekly sync" --starts-at 2027-06-04T09:00:00-05:00 --ends-at 2027-06-04T09:30:00-05:00 --repeat "every week" --in my-project
   basecamp schedule create "Payday" --starts-at 2027-06-15 --ends-at 2027-06-15 --all-day --repeat "every month" --repeat-until 2027-12-31 --in my-project
 
---starts-at and --ends-at are the first occurrence, and the pattern has to match its day. A timed event keeps its local time across clock changes in your Basecamp time zone, or in --time-zone. Once created, a repeating event is changed in Basecamp, not with schedule update.`,
+--starts-at and --ends-at are the first occurrence, and the pattern has to match its day. A timed event keeps its local time across clock changes in your Basecamp time zone, or in --time-zone. Change a repeating event with schedule update --date.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			entrySummary := summary
@@ -712,6 +724,7 @@ func newScheduleUpdateCmd(project *string) *cobra.Command {
 	var notify bool
 	var participants string
 	var attachFiles []string
+	var occurrence occurrenceFlags
 
 	cmd := &cobra.Command{
 		Use:   "update <id|url>",
@@ -722,15 +735,29 @@ You can pass either an entry ID or a Basecamp URL:
   basecamp schedule update 789 --summary "new title" --in my-project
   basecamp schedule update https://3.basecamp.com/0000123/buckets/456/schedule_entries/789 --summary "new title"
 
-This command can't update a recurring event: edit it in Basecamp.`,
+For a repeating event, name the date to change with --date, or pass that
+date's URL. Add --future to change every later date too:
+  basecamp schedule update 789 --date 2027-06-11 --starts-at 2027-06-11T10:00:00-05:00 --ends-at 2027-06-11T10:30:00-05:00
+  basecamp schedule update 789 --date 2027-06-11 --future --summary "Team sync"
+  basecamp schedule update 789 --date 2027-06-11 --future --repeat "every other week"
+
+Such a change splits the event: the dates before it stay as they were, and the
+changed dates get a new ID. What you don't name stays as it is.`,
+		Annotations: map[string]string{"agent_notes": "A repeating event needs --date (or an occurrence URL); without --future only that date changes. " +
+			"Output is the event the changed date now belongs to: use its data.id from then on, since the change usually gives it a NEW id. After a one-date change the later dates also go on under a new ID, which schedule entries lists. " +
+			"Never re-run a repeating event's update whose answer was lost: a second run can duplicate the event. Read the schedule first. " +
+			"--future also makes the event's participants its only subscribers."},
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 
 			// Extract ID and project from URL if provided. Purely syntactic,
 			// so it precedes the stdin read like every other target-ID check.
-			entryID, urlProjectID, err := extractWithProject(args[0])
+			entryID, urlProjectID, err := occurrence.target(args[0])
 			if err != nil {
+				return err
+			}
+			if err := occurrence.validate(cmd); err != nil {
 				return err
 			}
 
@@ -828,7 +855,16 @@ This command can't update a recurring event: edit it in Basecamp.`,
 			}
 			// Attachments and a description's local images upload before the
 			// update is sent, so an entry that can't be updated is refused first.
-			if len(attachFiles) > 0 || hasImgTag(html) {
+			var occurrenceRead *basecamp.ScheduleEntry
+			if occurrence.given() {
+				if occurrenceRead, err = occurrence.read(cmd, app, entryIDInt, scopeArgs); err != nil {
+					return err
+				}
+				// Refuse what the times and the repeating rule out before any upload.
+				if _, err := occurrence.request(occurrenceRead, req); err != nil {
+					return err
+				}
+			} else if len(attachFiles) > 0 || hasImgTag(html) {
 				read, readErr := app.Account().Schedules().GetEntry(cmd.Context(), entryIDInt)
 				if readErr != nil {
 					return convertSDKError(readErr)
@@ -894,16 +930,31 @@ This command can't update a recurring event: edit it in Basecamp.`,
 				if attachErr != nil {
 					return attachErr
 				}
-				existing, fetchErr := app.Account().Schedules().GetEntry(cmd.Context(), entryIDInt)
-				if fetchErr != nil {
-					return convertSDKError(fetchErr)
+				if occurrence.given() {
+					if occurrenceRead, err = occurrence.read(cmd, app, entryIDInt, scopeArgs); err != nil {
+						return err
+					}
+					req.Description = basecamp.Ptr(richtext.EmbedAttachments(richtext.CollapseAttachments(occurrenceRead.Description), refs))
+				} else {
+					existing, fetchErr := app.Account().Schedules().GetEntry(cmd.Context(), entryIDInt)
+					if fetchErr != nil {
+						return convertSDKError(fetchErr)
+					}
+					req.Description = basecamp.Ptr(richtext.EmbedAttachments(existing.Description, refs))
 				}
-				req.Description = basecamp.Ptr(richtext.EmbedAttachments(existing.Description, refs))
 				hasChanges = true
 			}
 
-			if !hasChanges {
+			if !hasChanges && !occurrence.changesRepeat() {
 				return noChanges(cmd)
+			}
+
+			if occurrence.given() {
+				change, err := occurrence.request(occurrenceRead, req)
+				if err != nil {
+					return err
+				}
+				return occurrence.apply(cmd, app, entryIDInt, change, scopeArgs, mentionNotice)
 			}
 
 			entry, err := app.Account().Schedules().UpdateEntry(cmd.Context(), entryIDInt, req)
@@ -945,6 +996,7 @@ This command can't update a recurring event: edit it in Basecamp.`,
 	cmd.Flags().StringVar(&participants, "participants", "", "Comma-separated person IDs")
 	cmd.Flags().StringVar(&participants, "people", "", "Person IDs (alias)")
 	cmd.Flags().StringArrayVar(&attachFiles, "attach", nil, "Attach file (repeatable)")
+	occurrence.register(cmd)
 
 	allowDash(cmd, "flag:description", "flag:desc")
 
@@ -1140,12 +1192,12 @@ func scheduleUpdateRefusal(entryID int64, read *basecamp.ScheduleEntry, scopeArg
 		if read.Type == occurrenceType && read.Parent != nil && read.Parent.AppURL != "" {
 			appURL = read.Parent.AppURL // the event's own page rather than one occurrence's
 		}
-		hint := "Edit it in Basecamp"
+		hint := fmt.Sprintf("Add --date <YYYY-MM-DD> to change one date, and --future to change every later one too: basecamp schedule update %d --date <YYYY-MM-DD> --project %s%s", entryID, recordProject(read.Bucket), scopeArgs)
 		if appURL != "" {
-			hint += ": " + appURL
+			hint += ". Or edit it in Basecamp: " + appURL
 		}
 		return output.ErrUsageHint(
-			fmt.Sprintf("Schedule entry #%d is a recurring event, which this command can't update", entryID), hint)
+			fmt.Sprintf("Schedule entry #%d is a repeating event, which is changed by date", entryID), hint)
 	case read.ID != entryID:
 		return output.ErrUsageHint(
 			fmt.Sprintf("Schedule entry #%d has moved and is now #%d", entryID, read.ID),

@@ -1,0 +1,176 @@
+package commands
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/basecamp/basecamp-cli/internal/output"
+)
+
+// weeklyOccurrenceJSON is 4 June 2027, a Friday, of weekly event 789: 09:00 in
+// Chicago, with everything a change has to send back.
+const weeklyOccurrenceJSON = `{"id": 1001, "status": "active", "type": "Schedule::Entry::Occurrence", "summary": "Standup",
+	"starts_at": "2027-06-04T14:00:00Z", "ends_at": "2027-06-04T14:30:00Z", "all_day": false,
+	"description": "<div>Agenda</div>", "join_url": "https://meet.example.com/x", "url": "https://3.basecampapi.com/api", "highlighted": true,
+	"participants": [{"id": 11, "name": "Ann"}, {"id": 12, "name": "Bo"}],
+	"recurrence_schedule": {"frequency": "every_week", "days": [5], "hour": 9, "minute": 0, "start_date": "2027-05-07", "end_date": "2027-12-31"},
+	"bucket": {"id": 123, "name": "Source", "type": "Project"},
+	"parent": {"id": 789, "type": "Schedule::Entry", "title": "Standup"}}`
+
+// lateOccurrenceJSON starts at 20:00 on Friday 4 June in Chicago, which is
+// Saturday in UTC, on the first Friday of every month.
+const lateOccurrenceJSON = `{"id": 1002, "type": "Schedule::Entry::Occurrence", "summary": "Late", "all_day": false,
+	"starts_at": "2027-06-05T01:00:00Z", "ends_at": "2027-06-05T02:00:00Z",
+	"recurrence_schedule": {"frequency": "every_month", "days": [5], "week_instance": 1, "hour": 20, "minute": 0, "start_date": "2027-05-07", "end_date": null},
+	"bucket": {"id": 123, "name": "Source"}, "parent": {"id": 789, "type": "Schedule::Entry"}}`
+
+const allDayOccurrenceJSON = `{"id": 1003, "type": "Schedule::Entry::Occurrence", "summary": "Payday", "all_day": true,
+	"starts_at": "2027-06-04", "ends_at": "2027-06-04",
+	"recurrence_schedule": {"frequency": "custom_month", "days": [4], "month_interval": 2, "hour": 0, "minute": 0, "start_date": "2027-04-04"},
+	"bucket": {"id": 123, "name": "Source"}, "parent": {"id": 789, "type": "Schedule::Entry"}}`
+
+// occurrenceChangeAPI serves one date of event 789 and records what changes it.
+type occurrenceChangeAPI struct {
+	read   string
+	status int
+	answer string
+
+	puts []map[string]any
+}
+
+func (a *occurrenceChangeAPI) RoundTrip(req *http.Request) (*http.Response, error) {
+	status, body := http.StatusNotFound, `{"error": "not found"}`
+	if strings.HasPrefix(req.URL.Path, "/99999/schedule_entries/789/occurrences/2027-06-04") {
+		status, body = http.StatusOK, a.read
+		if req.Method == http.MethodPut {
+			sent := map[string]any{}
+			if err := json.NewDecoder(req.Body).Decode(&sent); err != nil {
+				return nil, err
+			}
+			a.puts = append(a.puts, sent)
+			status, body = a.status, a.answer
+		}
+	}
+	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}},
+		Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+}
+
+func changeOccurrence(t *testing.T, api *occurrenceChangeAPI, args ...string) (string, error) {
+	t.Helper()
+	if api.status == 0 {
+		api.status = http.StatusOK
+	}
+	if api.answer == "" {
+		api.answer = `{"id": 2000, "type": "Schedule::Entry", "summary": "Standup", "recurrence_schedule": {"frequency": "every_week"}, "bucket": {"id": 123, "name": "Source"}, "parent": {"id": 55, "type": "Schedule"}}`
+	}
+	app, out := setupMessagesMockApp(t, api)
+	err := executeMessagesCommand(NewScheduleCmd(), app, append([]string{"update"}, args...)...)
+	return out.String(), err
+}
+
+func TestScheduleUpdateOneDateSendsBackWhatItDoesNotChange(t *testing.T) {
+	for name, args := range map[string][]string{
+		"by flag":         {"789", "--date", "2027-06-04"},
+		"by compact date": {"789", "--occurrence", "20270604"},
+		"by URL":          {"https://3.basecamp.com/0099999/buckets/123/schedule_entries/789/occurrences/20270604"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON}
+			out, err := changeOccurrence(t, api, append(args, "--summary", "Longer standup", "--ends-at", "2027-06-04T10:00:00-05:00")...)
+			require.NoError(t, err)
+			assert.Equal(t, []map[string]any{{
+				"summary": "Longer standup", "starts_at": "2027-06-04T14:00:00Z", "ends_at": "2027-06-04T10:00:00-05:00",
+				"description": "<div>Agenda</div>", "url": "https://meet.example.com/x", "highlighted": true,
+				"participant_ids": []any{float64(11), float64(12)},
+			}}, api.puts)
+			assert.Contains(t, out, "now an event of its own, #2000")
+		})
+	}
+}
+
+func TestScheduleUpdateFutureKeepsOrChangesTheRepeating(t *testing.T) {
+	for name, tt := range map[string]struct {
+		read  string
+		args  []string
+		want  map[string]any
+		until any
+	}{
+		"kept": {weeklyOccurrenceJSON, []string{"--summary", "X"},
+			map[string]any{"frequency": "every_week"}, "2027-12-31"},
+		"moved to another weekday": {weeklyOccurrenceJSON, []string{"--starts-at", "2027-06-07T09:00:00-05:00", "--ends-at", "2027-06-07T09:30:00-05:00"},
+			map[string]any{"frequency": "every_week"}, "2027-12-31"},
+		"new pattern": {weeklyOccurrenceJSON, []string{"--repeat", "every other week"},
+			map[string]any{"frequency": "every_other_week"}, "2027-12-31"},
+		"new end": {weeklyOccurrenceJSON, []string{"--repeat-until", "2027-07-31"},
+			map[string]any{"frequency": "every_week"}, "2027-07-31"},
+		"the event's own day, not UTC's": {lateOccurrenceJSON, []string{"--repeat", "every month on the first Friday"},
+			map[string]any{"frequency": "every_month", "week_instance": float64(1)}, nil},
+		"all day": {allDayOccurrenceJSON, []string{"--summary", "X"},
+			map[string]any{"frequency": "custom_month", "month_interval": float64(2), "days": []any{float64(4)}}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := &occurrenceChangeAPI{read: tt.read}
+			_, err := changeOccurrence(t, api, append([]string{"789", "--date", "2027-06-04", "--future"}, tt.args...)...)
+			require.NoError(t, err)
+			require.Len(t, api.puts, 1)
+			assert.Equal(t, true, api.puts[0]["apply_edits_to_future"])
+			assert.Equal(t, tt.want, api.puts[0]["recurrence_schedule"])
+			assert.Equal(t, tt.until, api.puts[0]["recurs_until"])
+		})
+	}
+}
+
+func TestScheduleUpdateOccurrenceRefusesBeforeItChangesAnything(t *testing.T) {
+	on := []string{"789", "--date", "2027-06-04"}
+	future := []string{"789", "--date", "2027-06-04", "--future"}
+	for name, tt := range map[string]struct {
+		read    string
+		args    []string
+		message string
+	}{
+		"future without a date":     {"", []string{"789", "--future", "--summary", "X"}, "--future needs a date"},
+		"repeat without future":     {"", append(on[:3:3], "--repeat", "every week"), "--repeat needs --future"},
+		"bad date":                  {"", []string{"789", "--date", "whenever", "--summary", "X"}, "Invalid --date"},
+		"notify":                    {"", append(on[:3:3], "--notify", "--summary", "X"), "--notify doesn't apply"},
+		"no such date":              {"", []string{"789", "--date", "2027-06-05", "--summary", "X"}, "No date 2027-06-05 in schedule entry #789"},
+		"doesn't repeat":            {movedEntryJSON, append(on[:3:3], "--summary", "X"), "Schedule entry #789 doesn't repeat"},
+		"start after the end":       {weeklyOccurrenceJSON, append(on[:3:3], "--starts-at", "2027-06-04T15:00:00Z"), "before it starts"},
+		"all-day without its dates": {weeklyOccurrenceJSON, append(on[:3:3], "--all-day"), "--all-day needs --starts-at and --ends-at"},
+		"dates on a timed event":    {weeklyOccurrenceJSON, append(on[:3:3], "--starts-at", "2027-06-04", "--ends-at", "2027-06-04"), "needs times"},
+		"a day it doesn't repeat on": {allDayOccurrenceJSON, append(future[:4:4], "--starts-at", "2027-06-05", "--ends-at", "2027-06-05"),
+			"doesn't repeat on Saturday, 2027-06-05"},
+		"past its last date": {weeklyOccurrenceJSON, append(future[:4:4], "--repeat-until", "2027-06-01"), "after the last date"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := &occurrenceChangeAPI{read: tt.read}
+			_, err := changeOccurrence(t, api, tt.args...)
+			require.Error(t, err)
+			assert.Contains(t, output.AsError(err).Message, tt.message)
+			assert.Empty(t, api.puts)
+		})
+	}
+}
+
+// A change whose answer was lost may be saved, and saving it again can split
+// the event twice.
+func TestScheduleUpdateOccurrenceIsSentOnceAndSaysItMayBeSaved(t *testing.T) {
+	api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON, status: http.StatusServiceUnavailable, answer: `{}`}
+	_, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--summary", "X")
+	require.Error(t, err)
+	assert.Contains(t, output.AsError(err).Hint, "may have been saved")
+	assert.False(t, output.AsError(err).Retryable)
+	assert.Len(t, api.puts, 1)
+}
+
+func TestScheduleUpdateOccurrenceSaysWhenItStoppedRepeating(t *testing.T) {
+	api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON, answer: `{"id": 2000, "type": "Schedule::Entry", "summary": "Standup", "bucket": {"id": 123}}`}
+	out, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--future", "--repeat-until", "2027-06-04")
+	require.NoError(t, err)
+	assert.Contains(t, out, "It no longer repeats")
+}

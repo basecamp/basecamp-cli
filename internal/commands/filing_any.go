@@ -29,7 +29,7 @@ kind of item it is: the command reads it first.
 
 It moves cards and card table columns, messages, to-dos, to-do lists and
 groups, documents, files and folders, schedule entries, check-in questions and
-email forwards, plus whole tools from a project's dock.
+answers, and email forwards, plus whole tools from a project's dock.
 
 --to-project alone needs a project with one place for the item, such as one
 card table for a card. When it has several, name one with the flag for that
@@ -46,7 +46,7 @@ landed, under a new ID.`,
 		Annotations: map[string]string{"agent_notes": "Use it when you have an ID or URL but not the item's type; it behaves as that type's own move does with the same flags. " +
 			"--to-project <project> (ID or name) is usually enough; an ambiguous error lists the places to choose from and the flag that names one. A --to-<place> flag of another kind than the item's is refused before anything moves. " +
 			"Output is the moved item: data.id is its NEW id and data.source_id the old one. Write to the new id; the old id stops taking changes, and moving it again answers not_found. " +
-			"Comments, card steps, check-in answers and replies move only with the item they are on. " +
+			"Comments, card steps and replies move only with the item they are on. " +
 			"A tool's ID or URL (a message board, a card table) moves the whole tool with everything in it. " +
 			"An in_progress error names its filing: do not move it again; basecamp filings show <filing id> gives its new id once it lands."},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -75,7 +75,7 @@ With no destination, the copy goes next to the original:
 
 It copies cards and card table columns, messages, to-dos, to-do lists and
 groups, documents, files and folders, schedule entries, check-in questions and
-email forwards. Whole tools cannot be copied.
+answers, and email forwards. Whole tools cannot be copied.
 
 --to-project alone needs a project with one place for the item, such as one
 card table for a card. When it has several, name one with the flag for that
@@ -89,7 +89,7 @@ the new item.`,
 		Annotations: map[string]string{"agent_notes": "Use it when you have an ID or URL but not the item's type; it behaves as that type's own copy does with the same flags. " +
 			"With no destination the copy goes next to the original. An ambiguous error lists the places to choose from and the flag that names one. A --to-<place> flag of another kind than the item's is refused before anything is copied. " +
 			"Output is the new item; its id is data.id and the original's is data.source_id. " +
-			"Comments, card steps, check-in answers and replies are not copied on their own, and neither are whole tools. " +
+			"Comments, card steps and replies are not copied on their own, and neither are whole tools. " +
 			"Never re-run a copy that reported in_progress or a may-have-started error: each run makes another copy; check an in_progress one with basecamp filings show <filing id>."},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return fileAnything(cmd, basecamp.FilingCopy, args[0], includeComments)
@@ -109,6 +109,7 @@ var anyDestinations = []struct{ flag, place, items string }{
 	{"to-folder", "folder", "a document, file or folder"},
 	{"to-inbox", "Email Forwards", "an email forward"},
 	{"to-list", "to-do list", "a to-do or group"},
+	{"to-question", "check-in question", "a check-in answer"},
 	{"to-questionnaire", "Automatic Check-ins", "a check-in question"},
 	{"to-schedule", "schedule", "a schedule entry"},
 	{"to-todoset", "To-dos", "a to-do list"},
@@ -151,7 +152,7 @@ func anyFilingFor(recording *basecamp.Recording) (anyFiling, bool) {
 			return fileTodolist(cmd, kind, id, "", todolistDestination{toProject: toProject, toTodoset: toTodoset}, includeComments)
 		}}, true
 	}
-	for _, fam := range []filingFamily{messageFamily(), filesFamily(), columnFamily(), scheduleEntryFamily(), questionFamily(), forwardFamily()} {
+	for _, fam := range []filingFamily{messageFamily(), filesFamily(), columnFamily(), scheduleEntryFamily(), questionFamily(), answerFamily(), forwardFamily()} {
 		if slices.Contains(fam.types, typ) {
 			return anyFiling{noun: fam.noun, flag: fam.into.flag[len("--"):], run: func(cmd *cobra.Command, kind basecamp.FilingType, id, toProject, toPlace string, includeComments bool) error {
 				return runFamilyFiling(cmd, fam, kind, []string{id}, toProject, toPlace, includeComments)
@@ -195,8 +196,8 @@ func fileAnyTool(cmd *cobra.Command, kind basecamp.FilingType, id, toProject, _ 
 // own are here so that the refusal can say what the item is.
 func anyFilingURLKinds() []string {
 	kinds := []string{"recordings", "cards", "todos", "todolists",
-		"comments", "steps", "question_answers", "replies", "lines", "doors"}
-	for _, fam := range []filingFamily{messageFamily(), filesFamily(), columnFamily(), scheduleEntryFamily(), questionFamily(), forwardFamily()} {
+		"comments", "steps", "replies", "lines", "doors"}
+	for _, fam := range []filingFamily{messageFamily(), filesFamily(), columnFamily(), scheduleEntryFamily(), questionFamily(), answerFamily(), forwardFamily()} {
 		kinds = append(kinds, fam.urlKinds...)
 	}
 	return append(kinds, toolURLKinds...)

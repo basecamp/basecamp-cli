@@ -180,6 +180,7 @@ ACTIONS (RO = read-only):
 - get_timesheet_report (RO): Get account-wide timesheet report
 - list_schedule_entries (RO, paginated): List entries on a schedule
 - replace_schedule_entry: Replace a schedule entry with a new complete representation
+- replace_schedule_entry_occurrence: Change one date of a recurring schedule entry, or that date and every one after it
 - update_calendar: Update a calendar's display color
 - update_schedule_settings: Update schedule settings
 - update_timesheet_entry: Update a timesheet entry

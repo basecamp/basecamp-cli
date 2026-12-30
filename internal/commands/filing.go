@@ -433,7 +433,7 @@ type copyListing func(place copyPlace, t filingTarget) string
 //     recordings that inherit their status, which an archived, trashed or
 //     drafted copy does not.
 var copyListings = copyTable([]copyRow{
-	{[]string{"Document", "Kanban::Card", "Message", "Schedule::Entry", "Todo", "Todolist", "Upload", "Vault"}, []string{"active", "archived", "trashed"}, false, listRecordings, false},
+	{[]string{"Document", "Kanban::Card", "Message", "Question::Answer", "Schedule::Entry", "Todo", "Todolist", "Upload", "Vault"}, []string{"active", "archived", "trashed"}, false, listRecordings, false},
 	{[]string{"Message", "Document", "Upload"}, []string{"drafted"}, false, listDrafts, true},
 	{[]string{"Schedule::Entry"}, []string{"active", "archived", "trashed"}, true, listCalendarEntries, false},
 	{[]string{"CloudFile"}, []string{"active", "archived"}, false, listTimeline, false},

@@ -14,6 +14,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/dateparse"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
+	"github.com/basecamp/basecamp-cli/internal/urlarg"
 )
 
 var checkinsNow = time.Now
@@ -1220,6 +1221,8 @@ func newCheckinsAnswerCmd(project *string) *cobra.Command {
 		newCheckinsAnswerShowCmd(project),
 		newCheckinsAnswerCreateCmd(project),
 		newCheckinsAnswerUpdateCmd(project),
+		newFilingCmd(answerFamily(), basecamp.FilingMove, checkinsAnswerMoveHelp, false),
+		newFilingCmd(answerFamily(), basecamp.FilingCopy, checkinsAnswerCopyHelp, false),
 	)
 
 	return cmd
@@ -1782,7 +1785,7 @@ waits for Basecamp to finish the move and shows the question where it landed,
 under a new ID.`,
 	notes: "--to-project <project> (ID or name) moves the question and its answers to that project's Automatic Check-ins; --to-questionnaire <id|url> names one directly. " +
 		"Output is the moved question: data.id is its NEW id and data.source_id the old one. Write to the new id; the old id stops taking changes, and reading it follows the move. " +
-		"--questionnaire names the question's own Automatic Check-ins and is refused; moving onto the one it is in is refused. Basecamp refuses moving an answer on its own. " +
+		"--questionnaire names the question's own Automatic Check-ins and is refused; moving onto the one it is in is refused. To move one answer to another question, use basecamp checkins answer move. " +
 		"An in_progress error names its filing: do not move it again; basecamp filings show <filing id> gives its new id once it lands.",
 }
 
@@ -1843,4 +1846,141 @@ func questionFamily() filingFamily {
 			}}
 		},
 	}
+}
+
+var checkinsAnswerMoveHelp = filingHelp{
+	use:   "move <id|url>",
+	short: "Move a check-in answer to another question",
+	long: `Move a check-in answer to another question, in the same project or another, as
+the web's Move… does. It keeps its author, its date and its comments.
+
+  basecamp checkins answer move 789 --to-question 1069479999
+  basecamp checkins answer move 789 --to-project "Marketing" --to-question "What did you work on today?"
+
+--to-project alone needs a project with one check-in question. The command
+waits for Basecamp to finish the move and shows the answer where it landed,
+under a new ID.`,
+	notes: "--to-question <id|url> names the question; with --to-project it can be the question's text. --to-project alone works when that project has one question. " +
+		"Output is the moved answer: data.id is its NEW id and data.source_id the old one. Write to the new id. " +
+		"Moving onto the question it already answers is refused. To change an answer's date instead, use checkins answer update --date. " +
+		"An in_progress error names its filing: do not move it again; basecamp filings show <filing id> gives its new id once it lands.",
+}
+
+var checkinsAnswerCopyHelp = filingHelp{
+	use:   "copy <id|url>",
+	short: "Copy a check-in answer to a question in this or another project",
+	long: `Copy a check-in answer to a question, as the web's Copy… does. The original
+stays where it is, and the copy keeps its author and date.
+
+With no destination, the copy goes under the answer's own question:
+  basecamp checkins answer copy 789
+  basecamp checkins answer copy 789 --to-question 1069479999 --include-comments
+
+Basecamp makes the copy in the background; the command waits for it and shows
+the new answer.`,
+	notes: "Without --to-project/--to-question the copy goes under the answer's own question. " +
+		"Output is the new answer; its id is data.id and the original's is data.source_id. " +
+		"Never re-run a copy that reported in_progress or a may-have-started error: each run makes another copy; check an in_progress one with basecamp filings show <filing id>.",
+}
+
+// answerFamily is how check-in answers move and copy between questions.
+func answerFamily() filingFamily {
+	question := filingContainer{
+		noun:     "question",
+		plural:   "questions",
+		flag:     "--to-question",
+		urlKind:  "questions",
+		urlShape: "…/questions/<id>",
+		get: func(ctx context.Context, app *appctx.App, id int64) (filingTarget, error) {
+			q, err := app.Account().Checkins().GetQuestion(ctx, id)
+			if err != nil {
+				return filingTarget{}, err
+			}
+			return bucketTarget(q.ID, q.Title, q.AppURL, q.Bucket), nil
+		},
+	}
+	return filingFamily{
+		noun:     "check-in answer",
+		group:    "basecamp checkins answer",
+		types:    []string{"Question::Answer"},
+		urlKinds: []string{"question_answers"},
+		urlShape: "…/question_answers/<id>",
+		into:     question,
+		get: func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error) {
+			a, err := app.Account().Checkins().GetAnswer(ctx, id)
+			if err != nil {
+				return nil, filingSource{}, err
+			}
+			return a, filingSource{id: a.ID, typ: a.Type, status: string(a.Status), title: a.Title, bucket: a.Bucket, parent: a.Parent}, nil
+		},
+		resolve: func(cmd *cobra.Command, app *appctx.App, toProject, toQuestion string) (filingTarget, error) {
+			if toProject == "" {
+				return resolveFilingTarget(cmd, app, question, "", toQuestion)
+			}
+			return resolveFilingQuestion(cmd, app, question, toProject, toQuestion)
+		},
+		crumbs: func(id, projectID int64) []output.Breadcrumb {
+			return []output.Breadcrumb{{
+				Action:      "show",
+				Cmd:         fmt.Sprintf("basecamp checkins answer show %d --in %d", id, projectID),
+				Description: "View the answer",
+			}}
+		},
+	}
+}
+
+// resolveFilingQuestion finds the question --to-question names in a project:
+// by ID, URL or text, or the project's only question when it is empty. Only
+// questions in the Automatic Check-ins on the project's dock count.
+func resolveFilingQuestion(cmd *cobra.Command, app *appctx.App, c filingContainer, toProject, toQuestion string) (filingTarget, error) {
+	projectID, projectName, err := app.Names.ResolveProject(cmd.Context(), toProject)
+	if err != nil {
+		return filingTarget{}, err
+	}
+	if isNumericID(toQuestion) || urlarg.IsURL(toQuestion) {
+		target, err := resolveFilingTarget(cmd, app, c, "", toQuestion)
+		if err != nil {
+			return filingTarget{}, err
+		}
+		if !sameNumericID(projectID, strconv.FormatInt(target.projectID, 10)) {
+			return filingTarget{}, output.ErrUsageHint(
+				fmt.Sprintf("Question %d is in project %d, not in --to-project %s", target.id, target.projectID, projectID),
+				"Drop --to-project, since a question ID names its own project")
+		}
+		return target, nil
+	}
+
+	questionnaires, all, err := getDockTools(cmd.Context(), app, projectID, "questionnaire")
+	if err != nil {
+		return filingTarget{}, err
+	}
+	projectName = projectLabel(cmd, app, projectID, projectName)
+	if len(questionnaires) == 0 {
+		return filingTarget{}, noFilingContainerError(questionFamily().into, all, projectID, projectName)
+	}
+	var questions []DockTool
+	for _, questionnaire := range questionnaires {
+		listed, err := app.Account().Checkins().ListQuestions(cmd.Context(), questionnaire.ID, nil)
+		if err != nil {
+			return filingTarget{}, convertSDKError(err)
+		}
+		for _, q := range listed.Questions {
+			if toQuestion == "" || strings.EqualFold(q.Title, toQuestion) {
+				questions = append(questions, DockTool{ID: q.ID, Title: q.Title, AppURL: q.AppURL})
+			}
+		}
+	}
+	switch len(questions) {
+	case 0:
+		message := fmt.Sprintf("Project %s has no check-in question", projectName)
+		if toQuestion != "" {
+			message += fmt.Sprintf(" %q", toQuestion)
+		}
+		return filingTarget{}, &output.Error{Code: output.CodeNotFound, Message: message,
+			Hint: "See its questions with: basecamp checkins questions --in " + projectID}
+	case 1:
+		id, _ := strconv.ParseInt(projectID, 10, 64)
+		return filingTarget{id: questions[0].ID, title: questions[0].Title, appURL: questions[0].AppURL, projectID: id, projectName: projectName}, nil
+	}
+	return filingTarget{}, ambiguousFilingContainerError(c, projectName, questions)
 }

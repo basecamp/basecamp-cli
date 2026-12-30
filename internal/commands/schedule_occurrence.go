@@ -1,0 +1,286 @@
+package commands
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
+
+	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/dateparse"
+	"github.com/basecamp/basecamp-cli/internal/output"
+	"github.com/basecamp/basecamp-cli/internal/richtext"
+	"github.com/basecamp/basecamp-cli/internal/urlarg"
+)
+
+// occurrenceFlags are the options that change one date of a repeating event,
+// or that date and every later one.
+type occurrenceFlags struct {
+	date   string
+	future bool
+	repeat string
+	until  string
+
+	// Set by validate. on is zero when the update is not of an occurrence.
+	on        time.Time
+	rule      *repeatRule
+	untilDate time.Time
+}
+
+func (f *occurrenceFlags) register(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&f.date, "date", "", "For a repeating event: the date to change (YYYY-MM-DD)")
+	cmd.Flags().StringVar(&f.date, "occurrence", "", "The date to change (alias for --date)")
+	cmd.Flags().BoolVar(&f.future, "future", false, "With --date: change every later date too")
+	cmd.Flags().StringVar(&f.repeat, "repeat", "", "With --future: how often it repeats from --date on, e.g. \"every other week\" (default: as now)")
+	cmd.Flags().StringVar(&f.until, "repeat-until", "", "With --future: last date it can repeat on (default: as now)")
+}
+
+// target reads the event and, from an occurrence's URL, the date to change.
+func (f *occurrenceFlags) target(arg string) (entryID, projectID string, err error) {
+	if urlarg.IsURL(arg) {
+		if parsed := urlarg.Parse(arg); parsed != nil && parsed.OccurrenceDate != "" {
+			if f.date == "" {
+				f.date = parsed.OccurrenceDate
+			}
+			return parsed.RecordingID, parsed.ProjectID, nil
+		}
+	}
+	return extractWithProject(arg)
+}
+
+// validate checks what the flags alone decide, before anything is read or sent.
+func (f *occurrenceFlags) validate(cmd *cobra.Command) error {
+	if f.date == "" {
+		for _, flag := range []string{"date", "occurrence", "future", "repeat", "repeat-until"} {
+			if cmd.Flags().Changed(flag) {
+				return output.ErrUsageHint(fmt.Sprintf("--%s needs a date of the repeating event", flag), "Name it with --date, e.g. --date 2026-06-01")
+			}
+		}
+		return nil
+	}
+
+	var err error
+	if f.on, err = time.Parse("20060102", f.date); err != nil {
+		if f.on, err = time.Parse(time.DateOnly, dateparse.Parse(f.date)); err != nil {
+			return output.ErrUsage(fmt.Sprintf("Invalid --date: %q is not a date (2026-06-01)", f.date))
+		}
+	}
+	if cmd.Flags().Changed("notify") {
+		return output.ErrUsage("--notify doesn't apply to a repeating event: Basecamp notifies nobody about a change to its dates")
+	}
+	for _, flag := range []string{"repeat", "repeat-until"} {
+		if cmd.Flags().Changed(flag) && !f.future {
+			return output.ErrUsageHint(fmt.Sprintf("--%s needs --future", flag), "One date alone doesn't repeat. Add --future to change it and every later one")
+		}
+	}
+	if cmd.Flags().Changed("repeat") {
+		rule, err := parseRepeat(f.repeat)
+		if err != nil {
+			return err
+		}
+		f.rule = &rule
+	}
+	if cmd.Flags().Changed("repeat-until") {
+		if f.untilDate, err = time.Parse(time.DateOnly, dateparse.Parse(f.until)); err != nil {
+			return output.ErrUsage(fmt.Sprintf("Invalid --repeat-until: %q is not a date (2026-12-31)", f.until))
+		}
+	}
+	return nil
+}
+
+// given reports whether the update is of an occurrence.
+func (f *occurrenceFlags) given() bool { return !f.on.IsZero() }
+
+// changesRepeat reports whether the flags alone change something.
+func (f *occurrenceFlags) changesRepeat() bool { return f.rule != nil || !f.untilDate.IsZero() }
+
+// read reads the occurrence, which every change starts from.
+func (f *occurrenceFlags) read(cmd *cobra.Command, app *appctx.App, entryID int64, scopeArgs string) (*basecamp.ScheduleEntry, error) {
+	occurrence, err := app.Account().Schedules().GetEntryOccurrence(cmd.Context(), entryID, f.on.Format(time.DateOnly))
+	if err != nil {
+		if basecamp.AsError(err).Code == basecamp.CodeNotFound {
+			return nil, &output.Error{
+				Code:    output.CodeNotFound,
+				Message: fmt.Sprintf("No date %s in schedule entry #%d", f.on.Format(time.DateOnly), entryID),
+				Hint:    fmt.Sprintf("See when it repeats with: basecamp schedule show %d%s", entryID, scopeArgs),
+			}
+		}
+		return nil, convertSDKError(err)
+	}
+	if !isRecurring(occurrence) || occurrence.RecurrenceSchedule == nil {
+		return nil, output.ErrUsageHint(
+			fmt.Sprintf("Schedule entry #%d doesn't repeat", entryID),
+			fmt.Sprintf("Update it without a date: basecamp schedule update %d --project %s%s", occurrence.ID, recordProject(occurrence.Bucket), scopeArgs))
+	}
+	return occurrence, nil
+}
+
+// request is the whole occurrence as it should be: Basecamp clears what the
+// request leaves out, so each field the update doesn't set is sent as read.
+func (f *occurrenceFlags) request(read *basecamp.ScheduleEntry, update *basecamp.UpdateScheduleEntryRequest) (*basecamp.ReplaceScheduleEntryOccurrenceRequest, error) {
+	req := &basecamp.ReplaceScheduleEntryOccurrenceRequest{
+		Summary:            read.Summary,
+		Description:        richtext.CollapseAttachments(read.Description),
+		StartsAt:           occurrenceTime(read.StartsAt.Time, read.AllDay),
+		EndsAt:             occurrenceTime(read.EndsAt.Time, read.AllDay),
+		AllDay:             read.AllDay,
+		URL:                read.JoinURL,
+		Highlighted:        read.Highlighted,
+		ApplyEditsToFuture: f.future,
+	}
+	for _, person := range read.Participants {
+		req.ParticipantIDs = append(req.ParticipantIDs, person.ID)
+	}
+	setIf(&req.Summary, update.Summary)
+	setIf(&req.Description, update.Description)
+	setIf(&req.StartsAt, update.StartsAt)
+	setIf(&req.EndsAt, update.EndsAt)
+	setIf(&req.AllDay, update.AllDay)
+	setIf(&req.URL, update.URL)
+	setIf(&req.Highlighted, update.Highlighted)
+	setIf(&req.ParticipantIDs, update.ParticipantIDs)
+
+	if req.AllDay != read.AllDay && (update.StartsAt == nil || update.EndsAt == nil) {
+		return nil, output.ErrUsage("Changing --all-day needs --starts-at and --ends-at too")
+	}
+	if !req.AllDay && (isBareDate(req.StartsAt) || isBareDate(req.EndsAt)) {
+		return nil, output.ErrUsageHint("A timed event needs times for its start and end", "Add --all-day, or pass times such as 2026-06-01T09:00:00-05:00")
+	}
+	starts, ends := parseOccurrenceTime(req.StartsAt), parseOccurrenceTime(req.EndsAt)
+	if ends.Before(starts) {
+		return nil, output.ErrUsageHint(fmt.Sprintf("It would end (%s) before it starts (%s)", req.EndsAt, req.StartsAt), "Pass both --starts-at and --ends-at")
+	}
+	if !f.future {
+		return req, nil
+	}
+	return req, f.repeatFrom(f.startDate(read, req, starts), read.RecurrenceSchedule, req)
+}
+
+// startDate is the calendar date the changed occurrence starts on, in the
+// event's own time zone. Basecamp doesn't name that zone, but it gives the
+// local time the event repeats at, which tells how far it is from UTC.
+func (f *occurrenceFlags) startDate(read *basecamp.ScheduleEntry, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, starts time.Time) time.Time {
+	if !req.AllDay && !read.AllDay {
+		repeat := read.RecurrenceSchedule
+		local := f.on.Add(time.Duration(repeat.Hour)*time.Hour + time.Duration(repeat.Minute)*time.Minute)
+		starts = starts.UTC().Add(local.Sub(read.StartsAt.Time))
+	}
+	return time.Date(starts.Year(), starts.Month(), starts.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// repeatFrom sets how the event repeats from start on: as it does now, unless
+// the flags say otherwise.
+func (f *occurrenceFlags) repeatFrom(start time.Time, now *basecamp.RecurrenceSchedule, req *basecamp.ReplaceScheduleEntryOccurrenceRequest) error {
+	pattern := basecamp.TodoRepetitionPattern{
+		Frequency: now.Frequency, Days: now.Days,
+		WeekInstance: now.WeekInstance, WeekInterval: now.WeekInterval, MonthInterval: now.MonthInterval,
+	}
+	switch {
+	case f.rule != nil:
+		var err error
+		if pattern, err = f.rule.startingOn(start); err != nil {
+			return err
+		}
+	case !repeatsOn(pattern, start, start):
+		return output.ErrUsageHint(
+			fmt.Sprintf("The event doesn't repeat on %s, the day it would move to", start.Format("Monday, 2006-01-02")),
+			"Say how it repeats from there on, e.g. --repeat \"every week\"")
+	}
+
+	until := now.EndDate
+	if !f.untilDate.IsZero() {
+		until = f.untilDate.Format(time.DateOnly)
+	}
+	if until != "" && until < start.Format(time.DateOnly) {
+		return output.ErrUsageHint(
+			fmt.Sprintf("The event would start on %s, after the last date it can repeat on (%s)", start.Format(time.DateOnly), until),
+			"Give a later --repeat-until")
+	}
+	if untilDate, err := time.Parse(time.DateOnly, until); err == nil && f.rule != nil {
+		if err := checkRepeatUntil(pattern, start, untilDate); err != nil {
+			return err
+		}
+	}
+
+	recurrence := basecamp.ScheduleEntryRecurrence(pattern)
+	req.RecurrenceSchedule, req.RecursUntil = &recurrence, until
+	return nil
+}
+
+// apply sends the change and reports what became of the event.
+func (f *occurrenceFlags) apply(cmd *cobra.Command, app *appctx.App, entryID int64, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, scopeArgs, diagnostic string) error {
+	date := f.on.Format(time.DateOnly)
+	entry, err := app.Account().Schedules().ReplaceEntryOccurrence(cmd.Context(), entryID, date, req)
+	if err != nil {
+		failure := output.AsError(convertSDKError(err))
+		if sdkErr := basecamp.AsError(err); sdkErr.Code == basecamp.CodeNetwork || sdkErr.HTTPStatus >= 500 {
+			failure.Hint = fmt.Sprintf("The change may have been saved, and saving it twice can duplicate the event. Before trying again, see what is on the schedule: basecamp schedule show %d --date %s%s", entryID, f.on.Format("20060102"), scopeArgs)
+			failure.Retryable = false
+		}
+		return failure
+	}
+
+	project := recordProject(entry.Bucket)
+	summary := fmt.Sprintf("Changed %s of repeating schedule entry #%d", date, entryID)
+	notice := fmt.Sprintf("That date is now an event of its own, #%d. The dates before it stay as they were, and those after it go on repeating under a new ID.", entry.ID)
+	if entry.ID == entryID {
+		notice = fmt.Sprintf("#%d is now only the first date. The later dates go on repeating under a new ID.", entry.ID)
+	}
+	if f.future {
+		summary = fmt.Sprintf("Changed repeating schedule entry #%d from %s on", entryID, date)
+		notice = ""
+		if entry.ID != entryID {
+			notice = fmt.Sprintf("Those dates are now schedule entry #%d. The dates before %s stay as they were in #%d.", entry.ID, date, entryID)
+		}
+		if entry.RecurrenceSchedule == nil {
+			notice += " It no longer repeats: no later date is left."
+		}
+	}
+
+	opts := []output.ResponseOption{
+		output.WithSummary(summary),
+		output.WithBreadcrumbs(
+			output.Breadcrumb{
+				Action:      "show",
+				Cmd:         fmt.Sprintf("basecamp schedule show %d --project %s%s", entry.ID, project, scopeArgs),
+				Description: "View the changed event",
+			},
+			output.Breadcrumb{
+				Action:      "entries",
+				Cmd:         scheduleEntriesCmd(cmd.Context(), app, entry) + scopeArgs,
+				Description: "View all entries",
+			},
+		),
+	}
+	if diagnostic != "" {
+		opts = append(opts, output.WithDiagnostic(strings.TrimSpace(notice+" "+diagnostic)))
+	} else if notice != "" {
+		opts = append(opts, output.WithNotice(strings.TrimSpace(notice)))
+	}
+	return app.OK(entry, opts...)
+}
+
+func setIf[T any](field, value *T) {
+	if value != nil {
+		*field = *value
+	}
+}
+
+func occurrenceTime(t time.Time, allDay bool) string {
+	if allDay {
+		return t.Format(time.DateOnly)
+	}
+	return t.Format(time.RFC3339Nano)
+}
+
+// parseOccurrenceTime reads a time validateScheduleTimestamp accepted.
+func parseOccurrenceTime(value string) time.Time {
+	if t, err := time.Parse(time.RFC3339, value); err == nil {
+		return t
+	}
+	t, _ := time.Parse(time.DateOnly, value)
+	return t
+}

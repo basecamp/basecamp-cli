@@ -93,8 +93,10 @@ ARG basecamp chat update 00 <id|url>
 ARG basecamp chat update 01 [content]
 ARG basecamp chat upload 00 <file>
 ARG basecamp checkin answer 00 <id|url>
+ARG basecamp checkin answer copy 00 <id|url>
 ARG basecamp checkin answer create 00 <question-id>
 ARG basecamp checkin answer create 01 <content>
+ARG basecamp checkin answer move 00 <id|url>
 ARG basecamp checkin answer show 00 <id|url>
 ARG basecamp checkin answer update 00 <id|url>
 ARG basecamp checkin answer update 01 [content]
@@ -111,8 +113,10 @@ ARG basecamp checkin question show 00 <id|url>
 ARG basecamp checkin question update 00 <id|url>
 ARG basecamp checkin question update 01 [title]
 ARG basecamp checkins answer 00 <id|url>
+ARG basecamp checkins answer copy 00 <id|url>
 ARG basecamp checkins answer create 00 <question-id>
 ARG basecamp checkins answer create 01 <content>
+ARG basecamp checkins answer move 00 <id|url>
 ARG basecamp checkins answer show 00 <id|url>
 ARG basecamp checkins answer update 00 <id|url>
 ARG basecamp checkins answer update 01 [content]
@@ -773,7 +777,9 @@ CMD basecamp chat update
 CMD basecamp chat upload
 CMD basecamp checkin
 CMD basecamp checkin answer
+CMD basecamp checkin answer copy
 CMD basecamp checkin answer create
+CMD basecamp checkin answer move
 CMD basecamp checkin answer show
 CMD basecamp checkin answer update
 CMD basecamp checkin answers
@@ -791,7 +797,9 @@ CMD basecamp checkin questions
 CMD basecamp checkin reminders
 CMD basecamp checkins
 CMD basecamp checkins answer
+CMD basecamp checkins answer copy
 CMD basecamp checkins answer create
+CMD basecamp checkins answer move
 CMD basecamp checkins answer show
 CMD basecamp checkins answer update
 CMD basecamp checkins answers
@@ -4543,6 +4551,31 @@ FLAG basecamp checkin answer --stats type=bool
 FLAG basecamp checkin answer --styled type=bool
 FLAG basecamp checkin answer --todolist type=string
 FLAG basecamp checkin answer --verbose type=count
+FLAG basecamp checkin answer copy --account type=string
+FLAG basecamp checkin answer copy --agent type=bool
+FLAG basecamp checkin answer copy --cache-dir type=string
+FLAG basecamp checkin answer copy --count type=bool
+FLAG basecamp checkin answer copy --help type=bool
+FLAG basecamp checkin answer copy --hints type=bool
+FLAG basecamp checkin answer copy --ids-only type=bool
+FLAG basecamp checkin answer copy --in type=string
+FLAG basecamp checkin answer copy --include-comments type=bool
+FLAG basecamp checkin answer copy --jq type=string
+FLAG basecamp checkin answer copy --json type=bool
+FLAG basecamp checkin answer copy --markdown type=bool
+FLAG basecamp checkin answer copy --md type=bool
+FLAG basecamp checkin answer copy --no-hints type=bool
+FLAG basecamp checkin answer copy --no-stats type=bool
+FLAG basecamp checkin answer copy --profile type=string
+FLAG basecamp checkin answer copy --project type=string
+FLAG basecamp checkin answer copy --questionnaire type=string
+FLAG basecamp checkin answer copy --quiet type=bool
+FLAG basecamp checkin answer copy --stats type=bool
+FLAG basecamp checkin answer copy --styled type=bool
+FLAG basecamp checkin answer copy --to-project type=string
+FLAG basecamp checkin answer copy --to-question type=string
+FLAG basecamp checkin answer copy --todolist type=string
+FLAG basecamp checkin answer copy --verbose type=count
 FLAG basecamp checkin answer create --account type=string
 FLAG basecamp checkin answer create --agent type=bool
 FLAG basecamp checkin answer create --attach type=stringArray
@@ -4568,6 +4601,30 @@ FLAG basecamp checkin answer create --stats type=bool
 FLAG basecamp checkin answer create --styled type=bool
 FLAG basecamp checkin answer create --todolist type=string
 FLAG basecamp checkin answer create --verbose type=count
+FLAG basecamp checkin answer move --account type=string
+FLAG basecamp checkin answer move --agent type=bool
+FLAG basecamp checkin answer move --cache-dir type=string
+FLAG basecamp checkin answer move --count type=bool
+FLAG basecamp checkin answer move --help type=bool
+FLAG basecamp checkin answer move --hints type=bool
+FLAG basecamp checkin answer move --ids-only type=bool
+FLAG basecamp checkin answer move --in type=string
+FLAG basecamp checkin answer move --jq type=string
+FLAG basecamp checkin answer move --json type=bool
+FLAG basecamp checkin answer move --markdown type=bool
+FLAG basecamp checkin answer move --md type=bool
+FLAG basecamp checkin answer move --no-hints type=bool
+FLAG basecamp checkin answer move --no-stats type=bool
+FLAG basecamp checkin answer move --profile type=string
+FLAG basecamp checkin answer move --project type=string
+FLAG basecamp checkin answer move --questionnaire type=string
+FLAG basecamp checkin answer move --quiet type=bool
+FLAG basecamp checkin answer move --stats type=bool
+FLAG basecamp checkin answer move --styled type=bool
+FLAG basecamp checkin answer move --to-project type=string
+FLAG basecamp checkin answer move --to-question type=string
+FLAG basecamp checkin answer move --todolist type=string
+FLAG basecamp checkin answer move --verbose type=count
 FLAG basecamp checkin answer show --account type=string
 FLAG basecamp checkin answer show --agent type=bool
 FLAG basecamp checkin answer show --all-comments type=bool
@@ -4986,6 +5043,31 @@ FLAG basecamp checkins answer --stats type=bool
 FLAG basecamp checkins answer --styled type=bool
 FLAG basecamp checkins answer --todolist type=string
 FLAG basecamp checkins answer --verbose type=count
+FLAG basecamp checkins answer copy --account type=string
+FLAG basecamp checkins answer copy --agent type=bool
+FLAG basecamp checkins answer copy --cache-dir type=string
+FLAG basecamp checkins answer copy --count type=bool
+FLAG basecamp checkins answer copy --help type=bool
+FLAG basecamp checkins answer copy --hints type=bool
+FLAG basecamp checkins answer copy --ids-only type=bool
+FLAG basecamp checkins answer copy --in type=string
+FLAG basecamp checkins answer copy --include-comments type=bool
+FLAG basecamp checkins answer copy --jq type=string
+FLAG basecamp checkins answer copy --json type=bool
+FLAG basecamp checkins answer copy --markdown type=bool
+FLAG basecamp checkins answer copy --md type=bool
+FLAG basecamp checkins answer copy --no-hints type=bool
+FLAG basecamp checkins answer copy --no-stats type=bool
+FLAG basecamp checkins answer copy --profile type=string
+FLAG basecamp checkins answer copy --project type=string
+FLAG basecamp checkins answer copy --questionnaire type=string
+FLAG basecamp checkins answer copy --quiet type=bool
+FLAG basecamp checkins answer copy --stats type=bool
+FLAG basecamp checkins answer copy --styled type=bool
+FLAG basecamp checkins answer copy --to-project type=string
+FLAG basecamp checkins answer copy --to-question type=string
+FLAG basecamp checkins answer copy --todolist type=string
+FLAG basecamp checkins answer copy --verbose type=count
 FLAG basecamp checkins answer create --account type=string
 FLAG basecamp checkins answer create --agent type=bool
 FLAG basecamp checkins answer create --attach type=stringArray
@@ -5011,6 +5093,30 @@ FLAG basecamp checkins answer create --stats type=bool
 FLAG basecamp checkins answer create --styled type=bool
 FLAG basecamp checkins answer create --todolist type=string
 FLAG basecamp checkins answer create --verbose type=count
+FLAG basecamp checkins answer move --account type=string
+FLAG basecamp checkins answer move --agent type=bool
+FLAG basecamp checkins answer move --cache-dir type=string
+FLAG basecamp checkins answer move --count type=bool
+FLAG basecamp checkins answer move --help type=bool
+FLAG basecamp checkins answer move --hints type=bool
+FLAG basecamp checkins answer move --ids-only type=bool
+FLAG basecamp checkins answer move --in type=string
+FLAG basecamp checkins answer move --jq type=string
+FLAG basecamp checkins answer move --json type=bool
+FLAG basecamp checkins answer move --markdown type=bool
+FLAG basecamp checkins answer move --md type=bool
+FLAG basecamp checkins answer move --no-hints type=bool
+FLAG basecamp checkins answer move --no-stats type=bool
+FLAG basecamp checkins answer move --profile type=string
+FLAG basecamp checkins answer move --project type=string
+FLAG basecamp checkins answer move --questionnaire type=string
+FLAG basecamp checkins answer move --quiet type=bool
+FLAG basecamp checkins answer move --stats type=bool
+FLAG basecamp checkins answer move --styled type=bool
+FLAG basecamp checkins answer move --to-project type=string
+FLAG basecamp checkins answer move --to-question type=string
+FLAG basecamp checkins answer move --todolist type=string
+FLAG basecamp checkins answer move --verbose type=count
 FLAG basecamp checkins answer show --account type=string
 FLAG basecamp checkins answer show --agent type=bool
 FLAG basecamp checkins answer show --all-comments type=bool
@@ -5996,6 +6102,7 @@ FLAG basecamp copy --to-folder type=string
 FLAG basecamp copy --to-inbox type=string
 FLAG basecamp copy --to-list type=string
 FLAG basecamp copy --to-project type=string
+FLAG basecamp copy --to-question type=string
 FLAG basecamp copy --to-questionnaire type=string
 FLAG basecamp copy --to-schedule type=string
 FLAG basecamp copy --to-todoset type=string
@@ -6912,11 +7019,14 @@ FLAG basecamp docs upload create --markdown type=bool
 FLAG basecamp docs upload create --md type=bool
 FLAG basecamp docs upload create --no-hints type=bool
 FLAG basecamp docs upload create --no-stats type=bool
+FLAG basecamp docs upload create --no-subscribe type=bool
+FLAG basecamp docs upload create --notify type=string
 FLAG basecamp docs upload create --profile type=string
 FLAG basecamp docs upload create --project type=string
 FLAG basecamp docs upload create --quiet type=bool
 FLAG basecamp docs upload create --stats type=bool
 FLAG basecamp docs upload create --styled type=bool
+FLAG basecamp docs upload create --subscribe type=string
 FLAG basecamp docs upload create --todolist type=string
 FLAG basecamp docs upload create --vault type=string
 FLAG basecamp docs upload create --verbose type=count
@@ -6990,11 +7100,14 @@ FLAG basecamp docs uploads create --markdown type=bool
 FLAG basecamp docs uploads create --md type=bool
 FLAG basecamp docs uploads create --no-hints type=bool
 FLAG basecamp docs uploads create --no-stats type=bool
+FLAG basecamp docs uploads create --no-subscribe type=bool
+FLAG basecamp docs uploads create --notify type=string
 FLAG basecamp docs uploads create --profile type=string
 FLAG basecamp docs uploads create --project type=string
 FLAG basecamp docs uploads create --quiet type=bool
 FLAG basecamp docs uploads create --stats type=bool
 FLAG basecamp docs uploads create --styled type=bool
+FLAG basecamp docs uploads create --subscribe type=string
 FLAG basecamp docs uploads create --todolist type=string
 FLAG basecamp docs uploads create --vault type=string
 FLAG basecamp docs uploads create --verbose type=count
@@ -8133,11 +8246,14 @@ FLAG basecamp documents upload create --markdown type=bool
 FLAG basecamp documents upload create --md type=bool
 FLAG basecamp documents upload create --no-hints type=bool
 FLAG basecamp documents upload create --no-stats type=bool
+FLAG basecamp documents upload create --no-subscribe type=bool
+FLAG basecamp documents upload create --notify type=string
 FLAG basecamp documents upload create --profile type=string
 FLAG basecamp documents upload create --project type=string
 FLAG basecamp documents upload create --quiet type=bool
 FLAG basecamp documents upload create --stats type=bool
 FLAG basecamp documents upload create --styled type=bool
+FLAG basecamp documents upload create --subscribe type=string
 FLAG basecamp documents upload create --todolist type=string
 FLAG basecamp documents upload create --vault type=string
 FLAG basecamp documents upload create --verbose type=count
@@ -8211,11 +8327,14 @@ FLAG basecamp documents uploads create --markdown type=bool
 FLAG basecamp documents uploads create --md type=bool
 FLAG basecamp documents uploads create --no-hints type=bool
 FLAG basecamp documents uploads create --no-stats type=bool
+FLAG basecamp documents uploads create --no-subscribe type=bool
+FLAG basecamp documents uploads create --notify type=string
 FLAG basecamp documents uploads create --profile type=string
 FLAG basecamp documents uploads create --project type=string
 FLAG basecamp documents uploads create --quiet type=bool
 FLAG basecamp documents uploads create --stats type=bool
 FLAG basecamp documents uploads create --styled type=bool
+FLAG basecamp documents uploads create --subscribe type=string
 FLAG basecamp documents uploads create --todolist type=string
 FLAG basecamp documents uploads create --vault type=string
 FLAG basecamp documents uploads create --verbose type=count
@@ -9794,11 +9913,14 @@ FLAG basecamp file upload create --markdown type=bool
 FLAG basecamp file upload create --md type=bool
 FLAG basecamp file upload create --no-hints type=bool
 FLAG basecamp file upload create --no-stats type=bool
+FLAG basecamp file upload create --no-subscribe type=bool
+FLAG basecamp file upload create --notify type=string
 FLAG basecamp file upload create --profile type=string
 FLAG basecamp file upload create --project type=string
 FLAG basecamp file upload create --quiet type=bool
 FLAG basecamp file upload create --stats type=bool
 FLAG basecamp file upload create --styled type=bool
+FLAG basecamp file upload create --subscribe type=string
 FLAG basecamp file upload create --todolist type=string
 FLAG basecamp file upload create --vault type=string
 FLAG basecamp file upload create --verbose type=count
@@ -9872,11 +9994,14 @@ FLAG basecamp file uploads create --markdown type=bool
 FLAG basecamp file uploads create --md type=bool
 FLAG basecamp file uploads create --no-hints type=bool
 FLAG basecamp file uploads create --no-stats type=bool
+FLAG basecamp file uploads create --no-subscribe type=bool
+FLAG basecamp file uploads create --notify type=string
 FLAG basecamp file uploads create --profile type=string
 FLAG basecamp file uploads create --project type=string
 FLAG basecamp file uploads create --quiet type=bool
 FLAG basecamp file uploads create --stats type=bool
 FLAG basecamp file uploads create --styled type=bool
+FLAG basecamp file uploads create --subscribe type=string
 FLAG basecamp file uploads create --todolist type=string
 FLAG basecamp file uploads create --vault type=string
 FLAG basecamp file uploads create --verbose type=count
@@ -10994,11 +11119,14 @@ FLAG basecamp files upload create --markdown type=bool
 FLAG basecamp files upload create --md type=bool
 FLAG basecamp files upload create --no-hints type=bool
 FLAG basecamp files upload create --no-stats type=bool
+FLAG basecamp files upload create --no-subscribe type=bool
+FLAG basecamp files upload create --notify type=string
 FLAG basecamp files upload create --profile type=string
 FLAG basecamp files upload create --project type=string
 FLAG basecamp files upload create --quiet type=bool
 FLAG basecamp files upload create --stats type=bool
 FLAG basecamp files upload create --styled type=bool
+FLAG basecamp files upload create --subscribe type=string
 FLAG basecamp files upload create --todolist type=string
 FLAG basecamp files upload create --vault type=string
 FLAG basecamp files upload create --verbose type=count
@@ -11072,11 +11200,14 @@ FLAG basecamp files uploads create --markdown type=bool
 FLAG basecamp files uploads create --md type=bool
 FLAG basecamp files uploads create --no-hints type=bool
 FLAG basecamp files uploads create --no-stats type=bool
+FLAG basecamp files uploads create --no-subscribe type=bool
+FLAG basecamp files uploads create --notify type=string
 FLAG basecamp files uploads create --profile type=string
 FLAG basecamp files uploads create --project type=string
 FLAG basecamp files uploads create --quiet type=bool
 FLAG basecamp files uploads create --stats type=bool
 FLAG basecamp files uploads create --styled type=bool
+FLAG basecamp files uploads create --subscribe type=string
 FLAG basecamp files uploads create --todolist type=string
 FLAG basecamp files uploads create --vault type=string
 FLAG basecamp files uploads create --verbose type=count
@@ -12236,11 +12367,14 @@ FLAG basecamp folders upload create --markdown type=bool
 FLAG basecamp folders upload create --md type=bool
 FLAG basecamp folders upload create --no-hints type=bool
 FLAG basecamp folders upload create --no-stats type=bool
+FLAG basecamp folders upload create --no-subscribe type=bool
+FLAG basecamp folders upload create --notify type=string
 FLAG basecamp folders upload create --profile type=string
 FLAG basecamp folders upload create --project type=string
 FLAG basecamp folders upload create --quiet type=bool
 FLAG basecamp folders upload create --stats type=bool
 FLAG basecamp folders upload create --styled type=bool
+FLAG basecamp folders upload create --subscribe type=string
 FLAG basecamp folders upload create --todolist type=string
 FLAG basecamp folders upload create --vault type=string
 FLAG basecamp folders upload create --verbose type=count
@@ -12314,11 +12448,14 @@ FLAG basecamp folders uploads create --markdown type=bool
 FLAG basecamp folders uploads create --md type=bool
 FLAG basecamp folders uploads create --no-hints type=bool
 FLAG basecamp folders uploads create --no-stats type=bool
+FLAG basecamp folders uploads create --no-subscribe type=bool
+FLAG basecamp folders uploads create --notify type=string
 FLAG basecamp folders uploads create --profile type=string
 FLAG basecamp folders uploads create --project type=string
 FLAG basecamp folders uploads create --quiet type=bool
 FLAG basecamp folders uploads create --stats type=bool
 FLAG basecamp folders uploads create --styled type=bool
+FLAG basecamp folders uploads create --subscribe type=string
 FLAG basecamp folders uploads create --todolist type=string
 FLAG basecamp folders uploads create --vault type=string
 FLAG basecamp folders uploads create --verbose type=count
@@ -13907,6 +14044,7 @@ FLAG basecamp move --to-folder type=string
 FLAG basecamp move --to-inbox type=string
 FLAG basecamp move --to-list type=string
 FLAG basecamp move --to-project type=string
+FLAG basecamp move --to-question type=string
 FLAG basecamp move --to-questionnaire type=string
 FLAG basecamp move --to-schedule type=string
 FLAG basecamp move --to-todoset type=string
@@ -15346,6 +15484,7 @@ FLAG basecamp project delete --markdown type=bool
 FLAG basecamp project delete --md type=bool
 FLAG basecamp project delete --no-hints type=bool
 FLAG basecamp project delete --no-stats type=bool
+FLAG basecamp project delete --permanent type=bool
 FLAG basecamp project delete --profile type=string
 FLAG basecamp project delete --project type=string
 FLAG basecamp project delete --quiet type=bool
@@ -15568,6 +15707,7 @@ FLAG basecamp project trash --markdown type=bool
 FLAG basecamp project trash --md type=bool
 FLAG basecamp project trash --no-hints type=bool
 FLAG basecamp project trash --no-stats type=bool
+FLAG basecamp project trash --permanent type=bool
 FLAG basecamp project trash --profile type=string
 FLAG basecamp project trash --project type=string
 FLAG basecamp project trash --quiet type=bool
@@ -15761,6 +15901,7 @@ FLAG basecamp projects delete --markdown type=bool
 FLAG basecamp projects delete --md type=bool
 FLAG basecamp projects delete --no-hints type=bool
 FLAG basecamp projects delete --no-stats type=bool
+FLAG basecamp projects delete --permanent type=bool
 FLAG basecamp projects delete --profile type=string
 FLAG basecamp projects delete --project type=string
 FLAG basecamp projects delete --quiet type=bool
@@ -15983,6 +16124,7 @@ FLAG basecamp projects trash --markdown type=bool
 FLAG basecamp projects trash --md type=bool
 FLAG basecamp projects trash --no-hints type=bool
 FLAG basecamp projects trash --no-stats type=bool
+FLAG basecamp projects trash --permanent type=bool
 FLAG basecamp projects trash --profile type=string
 FLAG basecamp projects trash --project type=string
 FLAG basecamp projects trash --quiet type=bool
@@ -16683,11 +16825,13 @@ FLAG basecamp schedule update --all-day type=bool
 FLAG basecamp schedule update --attach type=stringArray
 FLAG basecamp schedule update --cache-dir type=string
 FLAG basecamp schedule update --count type=bool
+FLAG basecamp schedule update --date type=string
 FLAG basecamp schedule update --desc type=string
 FLAG basecamp schedule update --description type=string
 FLAG basecamp schedule update --end type=string
 FLAG basecamp schedule update --ends-at type=string
 FLAG basecamp schedule update --format type=string
+FLAG basecamp schedule update --future type=bool
 FLAG basecamp schedule update --help type=bool
 FLAG basecamp schedule update --highlight type=bool
 FLAG basecamp schedule update --hints type=bool
@@ -16701,11 +16845,14 @@ FLAG basecamp schedule update --md type=bool
 FLAG basecamp schedule update --no-hints type=bool
 FLAG basecamp schedule update --no-stats type=bool
 FLAG basecamp schedule update --notify type=bool
+FLAG basecamp schedule update --occurrence type=string
 FLAG basecamp schedule update --participants type=string
 FLAG basecamp schedule update --people type=string
 FLAG basecamp schedule update --profile type=string
 FLAG basecamp schedule update --project type=string
 FLAG basecamp schedule update --quiet type=bool
+FLAG basecamp schedule update --repeat type=string
+FLAG basecamp schedule update --repeat-until type=string
 FLAG basecamp schedule update --schedule type=string
 FLAG basecamp schedule update --start type=string
 FLAG basecamp schedule update --starts-at type=string
@@ -20311,11 +20458,14 @@ FLAG basecamp upload --markdown type=bool
 FLAG basecamp upload --md type=bool
 FLAG basecamp upload --no-hints type=bool
 FLAG basecamp upload --no-stats type=bool
+FLAG basecamp upload --no-subscribe type=bool
+FLAG basecamp upload --notify type=string
 FLAG basecamp upload --profile type=string
 FLAG basecamp upload --project type=string
 FLAG basecamp upload --quiet type=bool
 FLAG basecamp upload --stats type=bool
 FLAG basecamp upload --styled type=bool
+FLAG basecamp upload --subscribe type=string
 FLAG basecamp upload --todolist type=string
 FLAG basecamp upload --vault type=string
 FLAG basecamp upload --verbose type=count
@@ -20386,11 +20536,14 @@ FLAG basecamp uploads create --markdown type=bool
 FLAG basecamp uploads create --md type=bool
 FLAG basecamp uploads create --no-hints type=bool
 FLAG basecamp uploads create --no-stats type=bool
+FLAG basecamp uploads create --no-subscribe type=bool
+FLAG basecamp uploads create --notify type=string
 FLAG basecamp uploads create --profile type=string
 FLAG basecamp uploads create --project type=string
 FLAG basecamp uploads create --quiet type=bool
 FLAG basecamp uploads create --stats type=bool
 FLAG basecamp uploads create --styled type=bool
+FLAG basecamp uploads create --subscribe type=string
 FLAG basecamp uploads create --todolist type=string
 FLAG basecamp uploads create --vault type=string
 FLAG basecamp uploads create --verbose type=count
@@ -21429,11 +21582,14 @@ FLAG basecamp vault upload create --markdown type=bool
 FLAG basecamp vault upload create --md type=bool
 FLAG basecamp vault upload create --no-hints type=bool
 FLAG basecamp vault upload create --no-stats type=bool
+FLAG basecamp vault upload create --no-subscribe type=bool
+FLAG basecamp vault upload create --notify type=string
 FLAG basecamp vault upload create --profile type=string
 FLAG basecamp vault upload create --project type=string
 FLAG basecamp vault upload create --quiet type=bool
 FLAG basecamp vault upload create --stats type=bool
 FLAG basecamp vault upload create --styled type=bool
+FLAG basecamp vault upload create --subscribe type=string
 FLAG basecamp vault upload create --todolist type=string
 FLAG basecamp vault upload create --vault type=string
 FLAG basecamp vault upload create --verbose type=count
@@ -21507,11 +21663,14 @@ FLAG basecamp vault uploads create --markdown type=bool
 FLAG basecamp vault uploads create --md type=bool
 FLAG basecamp vault uploads create --no-hints type=bool
 FLAG basecamp vault uploads create --no-stats type=bool
+FLAG basecamp vault uploads create --no-subscribe type=bool
+FLAG basecamp vault uploads create --notify type=string
 FLAG basecamp vault uploads create --profile type=string
 FLAG basecamp vault uploads create --project type=string
 FLAG basecamp vault uploads create --quiet type=bool
 FLAG basecamp vault uploads create --stats type=bool
 FLAG basecamp vault uploads create --styled type=bool
+FLAG basecamp vault uploads create --subscribe type=string
 FLAG basecamp vault uploads create --todolist type=string
 FLAG basecamp vault uploads create --vault type=string
 FLAG basecamp vault uploads create --verbose type=count
@@ -22629,11 +22788,14 @@ FLAG basecamp vaults upload create --markdown type=bool
 FLAG basecamp vaults upload create --md type=bool
 FLAG basecamp vaults upload create --no-hints type=bool
 FLAG basecamp vaults upload create --no-stats type=bool
+FLAG basecamp vaults upload create --no-subscribe type=bool
+FLAG basecamp vaults upload create --notify type=string
 FLAG basecamp vaults upload create --profile type=string
 FLAG basecamp vaults upload create --project type=string
 FLAG basecamp vaults upload create --quiet type=bool
 FLAG basecamp vaults upload create --stats type=bool
 FLAG basecamp vaults upload create --styled type=bool
+FLAG basecamp vaults upload create --subscribe type=string
 FLAG basecamp vaults upload create --todolist type=string
 FLAG basecamp vaults upload create --vault type=string
 FLAG basecamp vaults upload create --verbose type=count
@@ -22707,11 +22869,14 @@ FLAG basecamp vaults uploads create --markdown type=bool
 FLAG basecamp vaults uploads create --md type=bool
 FLAG basecamp vaults uploads create --no-hints type=bool
 FLAG basecamp vaults uploads create --no-stats type=bool
+FLAG basecamp vaults uploads create --no-subscribe type=bool
+FLAG basecamp vaults uploads create --notify type=string
 FLAG basecamp vaults uploads create --profile type=string
 FLAG basecamp vaults uploads create --project type=string
 FLAG basecamp vaults uploads create --quiet type=bool
 FLAG basecamp vaults uploads create --stats type=bool
 FLAG basecamp vaults uploads create --styled type=bool
+FLAG basecamp vaults uploads create --subscribe type=string
 FLAG basecamp vaults uploads create --todolist type=string
 FLAG basecamp vaults uploads create --vault type=string
 FLAG basecamp vaults uploads create --verbose type=count
@@ -23333,7 +23498,9 @@ SUB basecamp chat update
 SUB basecamp chat upload
 SUB basecamp checkin
 SUB basecamp checkin answer
+SUB basecamp checkin answer copy
 SUB basecamp checkin answer create
+SUB basecamp checkin answer move
 SUB basecamp checkin answer show
 SUB basecamp checkin answer update
 SUB basecamp checkin answers
@@ -23351,7 +23518,9 @@ SUB basecamp checkin questions
 SUB basecamp checkin reminders
 SUB basecamp checkins
 SUB basecamp checkins answer
+SUB basecamp checkins answer copy
 SUB basecamp checkins answer create
+SUB basecamp checkins answer move
 SUB basecamp checkins answer show
 SUB basecamp checkins answer update
 SUB basecamp checkins answers

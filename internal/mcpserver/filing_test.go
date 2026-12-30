@@ -25,11 +25,12 @@ import (
 )
 
 const (
-	fakeSourceID  = 101
-	fakeNewID     = 202
-	fakeProjectID = 77
-	fakeFilingID  = 9
-	fakeListID    = 600
+	fakeSourceID   = 101
+	fakeNewID      = 202
+	fakeProjectID  = 77
+	fakeFilingID   = 9
+	fakeListID     = 600
+	fakeQuestionID = 778
 )
 
 // fakeBasecamp stands in for Basecamp behind move and copy: one recording of
@@ -97,6 +98,8 @@ func (f *fakeBasecamp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.json(w, http.StatusOK, f.lists)
+	case strings.HasSuffix(path, "/questions.json"):
+		f.json(w, http.StatusOK, []map[string]any{{"id": fakeQuestionID, "type": "Question", "title": "Only question"}})
 	case r.Method == http.MethodGet && trailingID.MatchString(path):
 		id, _ := strconv.Atoi(trailingID.FindStringSubmatch(path)[1])
 		if id != fakeSourceID && id != fakeNewID {
@@ -292,6 +295,9 @@ func TestFilingServesEveryTypeTheSDKFiles(t *testing.T) {
 					want := dockID(r.container)
 					if r.container == basecamp.FilingIntoTodolist {
 						want = fakeListID
+					}
+					if r.container == basecamp.FilingIntoQuestion {
+						want = fakeQuestionID
 					}
 					assert.Equal(t, want, fake.started["filing_destination_id"], "filed into the project's %s", r.container)
 					assert.Equal(t, 1, fake.starts, "started once")
