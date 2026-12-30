@@ -54,8 +54,8 @@ func addRichTextFormatFlag(cmd *cobra.Command) {
 // Otherwise it is read as Markdown, whatever it contains. Either way, a
 // mention or file attachment copied from what the API returned is first
 // reduced to the bare tag Basecamp expects (richtext.CollapseAttachments):
-// sent back expanded, it corrupts the post. An attachment tag whose sgid was
-// never filled in is refused.
+// sent back expanded, it corrupts the post. An attachment tag or a
+// mention whose sgid was never filled in is refused.
 //
 // Content that holds HTML tags was sent as written before Markdown became the
 // only default, so when --format was left unset and the Markdown keeps raw HTML
@@ -70,9 +70,16 @@ func richTextToHTML(cmd *cobra.Command, content string) (string, error) {
 		if err := richtext.CheckAttachments(content); err != nil {
 			return "", unusableSGIDUsage(err)
 		}
+		if err := richtext.CheckMentions(content); err != nil {
+			return "", unusableSGIDUsage(err)
+		}
 		return richtext.CollapseAttachments(content), nil
 	}
 	if err := richtext.CheckAttachmentsInMarkdown(content); err != nil {
+		return "", unusableSGIDUsage(err)
+	}
+	// Before any embed is made, and before the caller uploads local images.
+	if err := richtext.CheckMentions(richtext.MarkdownToHTML(content)); err != nil {
 		return "", unusableSGIDUsage(err)
 	}
 	content = richtext.CollapseAttachmentsInMarkdown(content)

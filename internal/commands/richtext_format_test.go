@@ -348,6 +348,22 @@ func TestAnUnusableSGIDIsRefusedBeforeAnythingIsSent(t *testing.T) {
 	}
 }
 
+// A refused mention must not leave the image beside it uploaded.
+func TestAnUnusableMentionIsRefusedBeforeALocalImageIsUploaded(t *testing.T) {
+	image := filepath.Join(t.TempDir(), "shot.png")
+	require.NoError(t, os.WriteFile(image, []byte("png"), 0o600))
+
+	for _, content := range []string{
+		"![shot](" + image + ")\n\nHi [@Jane](mention:null)",
+		"![shot](" + image + ")\n\nHi @sgid:null",
+	} {
+		transport := &mockCommentWriteTransport{}
+		_, err := runCommentWithStderr(t, transport, "", "create", "789", content)
+		requireUnusableSGID(t, err)
+		assert.Empty(t, transport.capturedBodies, content)
+	}
+}
+
 func TestUploadsCreateRefusesAnUnusableSGIDBeforeStagingTheFile(t *testing.T) {
 	transport := &mockFilesCreateTransport{}
 	app, _ := setupMessagesMockApp(t, transport)

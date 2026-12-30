@@ -1526,9 +1526,12 @@ func MentionToHTML(sgid, name string) string {
 // person:ID syntax with a nil lookupByID returns an error. lookupFullName may be
 // nil, in which case a name ends at its first space.
 func ResolveMentions(html string, lookup MentionLookupFunc, lookupFullName FullNameLookupFunc, lookupByID PersonByIDFunc) (MentionResult, error) {
+	if err := CheckMentions(html); err != nil {
+		return MentionResult{}, err
+	}
+
 	// Pass 1: Markdown mention anchors
-	var err error
-	html, err = resolveMentionAnchors(html, lookupByID)
+	html, err := resolveMentionAnchors(html, lookupByID)
 	if err != nil {
 		return MentionResult{}, err
 	}
@@ -1540,10 +1543,7 @@ func ResolveMentions(html string, lookup MentionLookupFunc, lookupFullName FullN
 	}
 
 	// Pass 3: @sgid:VALUE
-	html, err = resolveSGIDMentions(html)
-	if err != nil {
-		return MentionResult{}, err
-	}
+	html = resolveSGIDMentions(html)
 
 	// Pass 4: fuzzy @Name (skip when no lookup function provided)
 	var unresolved []string
@@ -1555,6 +1555,39 @@ func ResolveMentions(html string, lookup MentionLookupFunc, lookupFullName FullN
 	}
 
 	return MentionResult{HTML: html, Unresolved: unresolved}, nil
+}
+
+// CheckMentions returns an UnusableSGIDError for a mention in HTML that is
+// written with an sgid ([@Name](mention:SGID) or @sgid:VALUE) that names
+// nothing. It looks nobody up, so a caller can check before it uploads files.
+func CheckMentions(html string) error {
+	if !strings.Contains(html, "mention:") && !strings.Contains(html, "@sgid:") {
+		return nil
+	}
+	exclusions := buildMentionExclusionIndex(html)
+	check := func(pattern *regexp.Regexp, token, scheme, value int, source func(m []int) string) error {
+		for _, m := range pattern.FindAllStringSubmatchIndex(html, -1) {
+			if scheme != 0 && submatch(html, m, scheme) != "mention" {
+				continue
+			}
+			if exclusions.contains(m[token*2]) || usableSGID(submatch(html, m, value)) {
+				continue
+			}
+			return &UnusableSGIDError{Source: source(m)}
+		}
+		return nil
+	}
+	if err := check(reMentionAnchor, 0, 1, 2, func(m []int) string {
+		return "[" + unescapeHTML(submatch(html, m, 3)) + "](mention:" + submatch(html, m, 2) + ")"
+	}); err != nil {
+		return err
+	}
+	if err := check(reMentionMarkdownLink, 0, 2, 3, func(m []int) string {
+		return unescapeHTML(submatch(html, m, 0))
+	}); err != nil {
+		return err
+	}
+	return check(reSGIDMention, 2, 0, 3, func(m []int) string { return submatch(html, m, 2) })
 }
 
 // resolveMentionAnchors processes <a href="mention:SGID">@Name</a> and
@@ -1616,9 +1649,6 @@ func resolveDeterministicMentions(html string, pattern *regexp.Regexp, groups me
 		var tag string
 		switch scheme {
 		case "mention":
-			if !usableSGID(value) {
-				return "", &UnusableSGIDError{Source: "[" + unescapeHTML(displayText) + "](mention:" + value + ")"}
-			}
 			// Both goldmark output and HTML-block passthrough may contain entities.
 			name := unescapeHTML(strings.TrimPrefix(displayText, "@"))
 			tag = MentionToHTML(value, name)
@@ -1647,10 +1677,10 @@ func submatch(input string, indexes []int, group int) string {
 }
 
 // resolveSGIDMentions processes inline @sgid:VALUE syntax.
-func resolveSGIDMentions(html string) (string, error) {
+func resolveSGIDMentions(html string) string {
 	matches := reSGIDMention.FindAllStringSubmatchIndex(html, -1)
 	if len(matches) == 0 {
-		return html, nil
+		return html
 	}
 
 	exclusions := buildMentionExclusionIndex(html)
@@ -1666,15 +1696,11 @@ func resolveSGIDMentions(html string) (string, error) {
 			continue
 		}
 
-		if !usableSGID(sgid) {
-			return "", &UnusableSGIDError{Source: "@sgid:" + sgid}
-		}
-
 		tag := MentionToHTML(sgid, sgid)
 		result = result[:tokenStart] + tag + result[tokenEnd:]
 	}
 
-	return result, nil
+	return result
 }
 
 // mentionCandidate is text after an @ that may be somebody's full name.
