@@ -6,12 +6,14 @@ Coverage of Basecamp 3 API endpoints. Source: [bc3-api/sections](https://github.
 
 | Status | Sections | Endpoints |
 |--------|----------|-----------|
-| ✅ Implemented | 60 | 241 |
+| ✅ Implemented | 61 | 243 |
 | ⚠️ Blocked | 0 | 0 |
 | ⏭️ Out of scope | 4 | 12 |
-| **Total tracked** | **64** | **253** |
+| **Total tracked** | **65** | **255** |
 
-**241 of 241 tracked in-scope endpoints.** Listing, reading, creating, updating and
+**243 of 243 tracked in-scope endpoints.** Listing a folder's cloud files and Google
+documents (`GET /vaults/:id/cloud_files.json`, `GET /vaults/:id/google_documents.json`,
+added by [bc3#15309](https://github.com/basecamp/bc3/pull/15309)) lands in `files list`. Listing, reading, creating, updating and
 deleting a project's external links (`GET`/`POST /buckets/:id/dock/doors.json`,
 `GET`/`PUT`/`DELETE /dock/doors/:id`, added by
 [bc3#14314](https://github.com/basecamp/bc3/pull/14314) and modelled by the
@@ -250,7 +252,7 @@ cannot faithfully cover at least one endpoint for a reason outside the CLI. A
 | message_types | 5 | `messagetypes` | ✅ | BC4 | - | list, show, create, update, delete. Bucket-scoped (`/buckets/{id}/categories…`); commands are project-scoped via `--in`/`--project` |
 | campfires | 14 | `chat` | ✅ | BC4 | - | list, messages, post, reply (`original_id`), line show/update/delete. @mentions in content |
 | pings | 4 | `pings` | ✅ | BC5 | - | list (`GET /circles.json`: active pings with at least one line, newest first, unpaginated), recipients (`GET /autocompletables/circles/people.json`: the people, groups and, with `include_circle_entries`/`include_unnamed_circles`, Pings the composer offers), show (`GET /circles/:id.json`, archived included), start (`POST /circles.json`, which opens or reuses: an active direct ping is always reused, a group with the same people unless `--new-group`). A ping is a Circle bucket with one Campfire, so `messages`, `post` and `upload` run through the Campfire lines endpoints on the ping's `campfire_id`, with @mentions resolved among the ping's people. `<ping>` is an id, a ping URL, or a person (a direct ping: read from the list, or started when writing). `show` and `chat line` take ping URLs (`/circles/:id`, `/circles/:id@:line`). 403 `Pings have been disabled` and 422 (an agent starting a ping with nobody who can ping) surface as errors. Requires basecamp/bc3#13943 |
-| comments | 8 | `comment`, `comments` | ✅ | BC4 | - | list, show, thread, create, update. @mentions in content. `show` surfaces `reply_target` + paste-ready `mention` from its single Get (no new calls). `thread` composes Get + parent recording (via type endpoint) + List into a deterministic reply-ready context (no new endpoints) |
+| comments | 8 | `comment`, `comments` | ✅ | BC4 | - | list, show, thread, create, reply, update. `reply` sends `original_id`, and `excerpt` with `--quote`. @mentions in content. `show` surfaces `reply_target` + paste-ready `mention` from its single Get (no new calls). `thread` composes Get + parent recording (via type endpoint) + List into a deterministic reply-ready context (no new endpoints) |
 | boosts | 7 | `boost`, `react` | ✅ | BC4 | - | list (recording + event), show, create (recording + event), update (`PUT /boosts/{id}`, the creator only; same 16-character cap as create), delete. No account-wide listing — BC5 withdrew `/boosts.json` (basecamp/bc3#12464); temporary, returns via basecamp/bc3#12463 |
 | notifications | 3 | `notifications` | ✅ | BC4 | - | list, every unread (`GET /my/unreads.json`, not in the API docs so not counted; behind `list --unread`; no title or reading ID past the newest 100), mark as read (by ID or readable sgid), mark as unread (`POST /my/unreads/:readable_sgid.json`, one per notification, resolved from the listed page like read) (BC5: `bubble_ups`/`scheduled_bubble_ups` sections; `memories` is BC4-only) |
 | bubble_ups | 3 | `bubble-up`, `notifications bubbleups` | ✅ | BC5 | - | `bubble-up add`/`remove` create and delete a per-recording bubble-up (`POST`/`DELETE /recordings/{id}/bubble_up.json`); `add --at` schedules. Dedicated list is `notifications bubbleups` (`GET /my/readings/bubble_ups.json`, paginated) plus the `limit_bubble_ups` variant behind `notifications list --limit-bubble-ups`. Per-recording GET is an unrenderable API gap, so there is no `check`. |
@@ -277,6 +279,7 @@ cannot faithfully cover at least one endpoint for a reason outside the CLI. A
 | vaults | 8 | `files`, `vaults` | ✅ | BC4 | - | list, show, create |
 | vaults (move) | 1 | `files move` | ✅ | BC5 | - | `POST /recordings/:id/filing.json`: moves a document, upload or folder into another folder in the same project, in place (same id and comments). `--to` takes a folder ID or URL; `--position` is 1-indexed. Flat route, so no `--in`. Moves and copies into another project go through recordings (moves, copies) with `--to-project`/`--to-folder` |
 | documents | 8 | `files`, `docs` | ✅ | BC4 | - | list, show, create, update (show and update also as `files documents show`/`update`). Create supports `--subscribe`/`--no-subscribe`, `--visible-to-clients` (root vault only) |
+| cloud_files, google_documents | 2 | `files` | ✅ | BC5 | - | `files list` includes a folder's cloud files and Google documents. |
 | attachments | 1 | `uploads`, `attachments` | ✅ | BC4 | - | Upload via `attach`; list embedded attachments via `attachments list` (parses `<bc-attachment>` from content) |
 | embeds | 2 | `embeds` | ✅ | BC5 | - | create, show, preview (`POST /unfurl_link.json`, not in the API docs so not counted; a page's title, description and picture). Rich-text commands also embed a URL that stands alone on its line in Markdown content, through the same create |
 | **Schedule** |

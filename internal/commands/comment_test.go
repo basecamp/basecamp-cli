@@ -255,11 +255,11 @@ func TestCommentsShowEnrichesReplyAtoms(t *testing.T) {
 	assert.Len(t, transport.getRequests(), 1)
 
 	// The reply breadcrumb is the human-output affordance: update first, reply
-	// last, targeting the parent recording.
+	// last, answering this comment.
 	require.Len(t, env.Breadcrumbs, 2)
 	assert.Equal(t, "update", env.Breadcrumbs[0].Action)
 	assert.Equal(t, "reply", env.Breadcrumbs[1].Action)
-	assert.Equal(t, "basecamp comments create 123 <text>", env.Breadcrumbs[1].Cmd)
+	assert.Equal(t, "basecamp comments reply 456 <text>", env.Breadcrumbs[1].Cmd)
 }
 
 func TestCommentsShowNilParentOmitsReplyTarget(t *testing.T) {

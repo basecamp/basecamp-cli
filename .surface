@@ -132,6 +132,8 @@ ARG basecamp comments archive 00 <id|url>
 ARG basecamp comments create 00 <id|url>
 ARG basecamp comments create 01 <content>
 ARG basecamp comments list 00 [id|url]
+ARG basecamp comments reply 00 <comment-id|comment-url>
+ARG basecamp comments reply 01 <content>
 ARG basecamp comments restore 00 <id|url>
 ARG basecamp comments show 00 <id|url>
 ARG basecamp comments thread 00 <comment-id|comment-url>
@@ -813,6 +815,7 @@ CMD basecamp comments
 CMD basecamp comments archive
 CMD basecamp comments create
 CMD basecamp comments list
+CMD basecamp comments reply
 CMD basecamp comments restore
 CMD basecamp comments show
 CMD basecamp comments thread
@@ -5516,6 +5519,31 @@ FLAG basecamp comments list --stats type=bool
 FLAG basecamp comments list --styled type=bool
 FLAG basecamp comments list --todolist type=string
 FLAG basecamp comments list --verbose type=count
+FLAG basecamp comments reply --account type=string
+FLAG basecamp comments reply --agent type=bool
+FLAG basecamp comments reply --attach type=stringArray
+FLAG basecamp comments reply --cache-dir type=string
+FLAG basecamp comments reply --count type=bool
+FLAG basecamp comments reply --edit type=bool
+FLAG basecamp comments reply --format type=string
+FLAG basecamp comments reply --help type=bool
+FLAG basecamp comments reply --hints type=bool
+FLAG basecamp comments reply --ids-only type=bool
+FLAG basecamp comments reply --in type=string
+FLAG basecamp comments reply --jq type=string
+FLAG basecamp comments reply --json type=bool
+FLAG basecamp comments reply --markdown type=bool
+FLAG basecamp comments reply --md type=bool
+FLAG basecamp comments reply --no-hints type=bool
+FLAG basecamp comments reply --no-stats type=bool
+FLAG basecamp comments reply --profile type=string
+FLAG basecamp comments reply --project type=string
+FLAG basecamp comments reply --quiet type=bool
+FLAG basecamp comments reply --quote type=string
+FLAG basecamp comments reply --stats type=bool
+FLAG basecamp comments reply --styled type=bool
+FLAG basecamp comments reply --todolist type=string
+FLAG basecamp comments reply --verbose type=count
 FLAG basecamp comments restore --account type=string
 FLAG basecamp comments restore --agent type=bool
 FLAG basecamp comments restore --cache-dir type=string
@@ -23391,6 +23419,7 @@ SUB basecamp comments
 SUB basecamp comments archive
 SUB basecamp comments create
 SUB basecamp comments list
+SUB basecamp comments reply
 SUB basecamp comments restore
 SUB basecamp comments show
 SUB basecamp comments thread
