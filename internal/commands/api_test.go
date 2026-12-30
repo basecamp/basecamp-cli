@@ -158,3 +158,37 @@ func TestConvertSDKErrorPreservesRequestID(t *testing.T) {
 	require.True(t, errors.As(err, &gotSDK), "expected wrapped *basecamp.Error, got %T", err)
 	assert.Equal(t, "req-cli-123", gotSDK.RequestID)
 }
+
+func TestPostsHTMLAsPlainChat(t *testing.T) {
+	html := map[string]any{"content": "<strong>Hi</strong> there"}
+	for _, tc := range []struct {
+		name string
+		path string
+		body any
+		want bool
+	}{
+		{"HTML", "chats/1/lines.json", html, true},
+		{"in its bucket, from a full URL", "/buckets/2/chats/1/lines.json?a=b", html, true},
+		{"content type given", "chats/1/lines.json", map[string]any{"content": "<p>Hi</p>", "content_type": "text/html"}, false},
+		{"plain text asked for", "chats/1/lines.json", map[string]any{"content": "<p>Hi</p>", "content_type": "text/plain"}, false},
+		{"plain words", "chats/1/lines.json", map[string]any{"content": "2 < 3 and 4 > 1"}, false},
+		{"a tag in code", "chats/1/lines.json", map[string]any{"content": "use `<strong>` here"}, false},
+		{"a chatbot's line", "integrations/abc/buckets/2/chats/1/lines.json", html, false},
+		{"another endpoint", "recordings/1/comments.json", html, false},
+		{"not an object", "chats/1/lines.json", []any{"<p>Hi</p>"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, postsHTMLAsPlainChat(tc.path, tc.body))
+		})
+	}
+}
+
+func TestAPIPostWarnsAboutHTMLInAPlainChatLine(t *testing.T) {
+	app, _ := setupRecordingTestApp(t, stubRoute{
+		method: "POST", path: "/99999/chats/1/lines.json", status: 201, body: `{"id":7,"type":"Chat::Lines::Text"}`,
+	})
+	buf := captureTemplateOutput(app)
+
+	require.NoError(t, executeRecordingCommand(NewAPICmd(), app, "post", "chats/1/lines.json", "-d", `{"content":"<p>Hi</p>"}`))
+	assert.Contains(t, buf.String(), "was posted as plain text, so its tags show")
+}
