@@ -3,6 +3,9 @@
 
 title = "Basecamp CLI gitleaks config"
 
+[extend]
+useDefault = true
+
 # Allowlist specific false positives
 [allowlist]
   description = "Known safe patterns"

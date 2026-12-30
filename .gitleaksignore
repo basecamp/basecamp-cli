@@ -1,0 +1,7 @@
+50ac43ec58e32928a1f274774dd81418d8cc5aa3:Makefile:generic-api-key:327
+6a45dd2e90f6303a561e915ff9fec081e0ba7cdb:lib/auth.sh:generic-api-key:471
+6a45dd2e90f6303a561e915ff9fec081e0ba7cdb:test/auth.bats:generic-api-key:230
+6a45dd2e90f6303a561e915ff9fec081e0ba7cdb:test/auth.bats:generic-api-key:244
+135653d073d114c56fd3f8f16831512f2b432c88:lib/auth.sh:generic-api-key:471
+135653d073d114c56fd3f8f16831512f2b432c88:test/auth.bats:generic-api-key:230
+135653d073d114c56fd3f8f16831512f2b432c88:test/auth.bats:generic-api-key:244
