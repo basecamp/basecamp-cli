@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,6 +199,80 @@ func TestTemplatesCopyRejectsDisabledTodoset(t *testing.T) {
 	require.True(t, errors.As(err, &outputErr))
 	assert.Contains(t, outputErr.Message, "--todoset 9 is disabled for project 123")
 	require.Len(t, transport.recorded(), 2, "copy request must not be sent")
+}
+
+// templateCopyNoTodosRoutes is a project whose To-dos tool is hidden, and what
+// adding one and then copying into it answer.
+func templateCopyNoTodosRoutes(toolStatus int, toolBody string, copyStatus int, copyBody string) []stubRoute {
+	return []stubRoute{
+		projectsRoute(),
+		{method: http.MethodGet, path: "/99999/projects/123.json", status: http.StatusOK,
+			body: `{"id":123,"name":"Test Project","dock":[{"name":"todoset","id":9,"title":"To-dos","enabled":false},{"name":"vault","id":8,"title":"Docs","enabled":true}]}`},
+		{method: http.MethodPost, path: "/99999/buckets/123/dock/tools.json", status: toolStatus, body: toolBody},
+		{method: http.MethodPost, path: "/99999/template_library/copies.json", status: copyStatus, body: copyBody},
+	}
+}
+
+const templateCopyAddedToolJSON = `{"id":9,"title":"To-dos","name":"todoset","type":"Todoset"}`
+
+func TestTemplatesCopyAddsAMissingTodosTool(t *testing.T) {
+	app, transport := setupRecordingTestApp(t, templateCopyNoTodosRoutes(
+		http.StatusCreated, templateCopyAddedToolJSON, http.StatusCreated, templateCopyPendingJSON)...)
+	buf := captureTemplateOutput(app)
+
+	require.NoError(t, executeRecordingCommand(NewTemplatesCmd(), app, "copy", "3", "--in", "123"))
+
+	var posts []string
+	for _, r := range transport.recorded() {
+		if r.Method == http.MethodPost {
+			posts = append(posts, r.Path+" "+strings.TrimSpace(r.Body))
+		}
+	}
+	assert.Equal(t, []string{
+		`/99999/buckets/123/dock/tools.json {"tool_type":"Todoset"}`,
+		`/99999/template_library/copies.json {"destination_parent_id":9,"template_recording_id":3}`,
+	}, posts)
+	assert.Contains(t, buf.String(), `(#9) was added`)
+}
+
+func TestTemplatesCopySaysTheAddedTodosToolStaysWhenTheCopyFails(t *testing.T) {
+	app, _ := setupRecordingTestApp(t, templateCopyNoTodosRoutes(
+		http.StatusCreated, templateCopyAddedToolJSON, http.StatusUnprocessableEntity,
+		`{"error":"Adding people requires confirmation","people":[{"id":4,"name":"Victor","avatar_url":"https://example.test/avatar.png"}]}`)...)
+
+	err := executeRecordingCommand(NewTemplatesCmd(), app, "copy", "3", "--in", "123")
+
+	var outputErr *output.Error
+	require.True(t, errors.As(err, &outputErr), "got %T: %v", err, err)
+	assert.Contains(t, outputErr.Message, "Victor (#4)")
+	assert.Contains(t, outputErr.Message, "was added and is still there")
+	assert.Contains(t, outputErr.Hint, "--todoset 9")
+}
+
+func TestTemplatesCopyCannotAddATodosTool(t *testing.T) {
+	app, transport := setupRecordingTestApp(t, templateCopyNoTodosRoutes(
+		http.StatusForbidden, `{"error":"Nope"}`, http.StatusCreated, templateCopyPendingJSON)...)
+
+	err := executeRecordingCommand(NewTemplatesCmd(), app, "copy", "3", "--in", "123")
+
+	var outputErr *output.Error
+	require.True(t, errors.As(err, &outputErr), "got %T: %v", err, err)
+	assert.Equal(t, output.CodeForbidden, outputErr.Code)
+	assert.Contains(t, outputErr.Message, "Project 123 has no To-dos tool turned on")
+	for _, r := range transport.recorded() {
+		assert.NotEqual(t, "/99999/template_library/copies.json", r.Path)
+	}
+}
+
+func TestTemplatesCopyAddsNothingToAProjectThatIsNotThere(t *testing.T) {
+	app, transport := setupRecordingTestApp(t, projectsRoute(), stubRoute{
+		method: http.MethodGet, path: "/99999/projects/123.json", status: http.StatusNotFound, body: `{}`,
+	})
+
+	require.Error(t, executeRecordingCommand(NewTemplatesCmd(), app, "copy", "3", "--in", "123"))
+	for _, r := range transport.recorded() {
+		assert.Equal(t, http.MethodGet, r.Method)
+	}
 }
 
 func TestTemplatesCopyExplainsPeopleConfirmation(t *testing.T) {
