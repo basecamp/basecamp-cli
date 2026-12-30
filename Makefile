@@ -412,7 +412,7 @@ check-eval-harness: build
 
 # Run all checks (local CI gate)
 .PHONY: check
-check: fmt-check vet lint lint-actions test test-e2e test-sync-skills check-naming check-surface check-skill-drift test-skill-drift check-bare-groups check-lint-lockstep check-smoke-coverage check-eval-patterns check-eval-harness check-race-shards provenance-check tidy-check
+check: fmt-check vet lint lint-actions test test-e2e test-sync-skills check-naming check-surface check-skill-drift test-skill-drift check-bare-groups check-lint-lockstep check-smoke-coverage check-eval-patterns check-eval-harness check-race-shards provenance-check tidy-check secrets
 
 # Lint GitHub Actions workflows (requires actionlint + zizmor)
 .PHONY: lint-actions
@@ -545,8 +545,7 @@ vuln:
 # Run secret scanner
 .PHONY: secrets
 secrets:
-	@command -v gitleaks >/dev/null || (echo "Install gitleaks: brew install gitleaks" && exit 1)
-	gitleaks detect --source . --verbose
+	gitleaks git --no-banner --redact --verbose --log-opts='--diff-merges=first-parent HEAD'
 
 # Run fuzz tests (30s each by default)
 .PHONY: fuzz
