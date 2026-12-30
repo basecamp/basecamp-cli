@@ -297,6 +297,17 @@
         ]
       }
     },
+    "CreateLinkPreview": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          503
+        ]
+      }
+    },
     "CreateMessage": {
       "retry": {
         "max": 2,
@@ -1714,6 +1725,18 @@
         ]
       }
     },
+    "GetMyUnreads": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "GetMyUpcomingSchedule": {
       "readonly": true,
       "retry": {
@@ -2221,6 +2244,18 @@
         ]
       }
     },
+    "ListBacklinks": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "ListCampfireLines": {
       "readonly": true,
       "pagination": {
@@ -2334,6 +2369,22 @@
       }
     },
     "ListClientReplies": {
+      "readonly": true,
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 50
+      },
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListCloudFiles": {
       "readonly": true,
       "pagination": {
         "style": "link",
@@ -2486,6 +2537,22 @@
       }
     },
     "ListGauges": {
+      "readonly": true,
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 50
+      },
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "ListGoogleDocuments": {
       "readonly": true,
       "pagination": {
         "style": "link",
@@ -4148,6 +4215,9 @@
       "$.tagline",
       "$.location",
       "$.avatar_url"
+    ],
+    "PersonBoss": [
+      "$.name"
     ],
     "PersonCompany": [
       "$.name"

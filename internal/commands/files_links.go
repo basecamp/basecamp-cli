@@ -63,17 +63,17 @@ func linkFolder(cmd *cobra.Command, app *appctx.App, project, vaultID string) (s
 	if err != nil {
 		return "", 0, 0, err
 	}
-	bucketID, err := strconv.ParseInt(resolvedProjectID, 10, 64)
-	if err != nil {
-		return "", 0, 0, output.ErrUsage("Invalid project ID")
-	}
-
 	resolvedVaultID := vaultID
 	if resolvedVaultID == "" {
-		resolvedVaultID, err = getVaultID(cmd, app, resolvedProjectID)
+		resolvedVaultID, err = getVaultID(cmd, app, &resolvedProjectID)
 		if err != nil {
 			return "", 0, 0, err
 		}
+	}
+	// Read after the folder: looking it up may replace a saved project that is gone.
+	bucketID, err := strconv.ParseInt(resolvedProjectID, 10, 64)
+	if err != nil {
+		return "", 0, 0, output.ErrUsage("Invalid project ID")
 	}
 	vaultIDNum, err := strconv.ParseInt(resolvedVaultID, 10, 64)
 	if err != nil {
@@ -173,7 +173,8 @@ Box, Figma, OneDrive, ...) kept in a project's Docs & Files.
   basecamp files cloud-files create --url https://www.dropbox.com/s/abc/plan.pdf --in MyProject
   basecamp files cloud-files update 12345 --title "Plan (final)"
 
-files show reads one, by the ID create prints or its Basecamp URL.`,
+files list shows the ones in a folder, and files show reads one, by its ID or
+Basecamp URL.`,
 		Annotations: map[string]string{
 			"agent_notes": "create needs --url and --in <project>; --service is inferred from the URL's host, other when unknown.\n" +
 				"--subscribe/--no-subscribe on create choose who is subscribed and notified; omitted, Basecamp's default applies.\n" +
@@ -344,7 +345,7 @@ until it is restored.
 			// the follow-ups name the account this run used.
 			scope := newFollowUpScope(app)
 			cloudFileID, err := linkIDArg(app, args[0], "cloud_files", "cloud file",
-				"Pass the cloud file's ID, or its URL (…/buckets/<project>/cloud_files/<id>); create prints the ID")
+				"Pass the cloud file's ID, or its URL (…/buckets/<project>/cloud_files/<id>); files list prints the ID")
 			if err != nil {
 				return err
 			}
@@ -436,7 +437,8 @@ func newGoogleDocsCmd(project, vaultID *string) *cobra.Command {
   basecamp files google-docs create --url https://docs.google.com/document/d/abc/edit --in MyProject
   basecamp files google-docs update 12345 --title "Spec (final)"
 
-files show reads one, by the ID create prints or its Basecamp URL.`,
+files list shows the ones in a folder, and files show reads one, by its ID or
+Basecamp URL.`,
 		Annotations: map[string]string{
 			"agent_notes": "create needs --url and --in <project>; --type (doc, sheet, slide, other) is inferred from a docs.google.com URL.\n" +
 				"create publishes unless --draft; --subscribe/--no-subscribe choose who is subscribed and notified.\n" +
@@ -638,7 +640,7 @@ subscribers alone.
 			// the follow-ups name the account this run used.
 			scope := newFollowUpScope(app)
 			docID, err := linkIDArg(app, args[0], "google_documents", "Google document",
-				"Pass the Google document's ID, or its URL (…/buckets/<project>/google_documents/<id>); create prints the ID")
+				"Pass the Google document's ID, or its URL (…/buckets/<project>/google_documents/<id>); files list prints the ID")
 			if err != nil {
 				return err
 			}

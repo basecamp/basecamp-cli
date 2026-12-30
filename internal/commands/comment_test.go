@@ -62,7 +62,7 @@ func TestCommentsUpdateReadsDashContentFromStdin(t *testing.T) {
 	cmd := newCommentsUpdateCmd()
 	cmd.SetIn(strings.NewReader("Updated from stdin\n"))
 
-	err := executeCommand(cmd, app, "1234", "-")
+	err := executeCommand(cmd, app, "1234", "-", "--overwrite")
 	require.NoError(t, err)
 	require.Len(t, transport.capturedBodies, 1)
 
@@ -79,7 +79,7 @@ func TestCommentsUpdateRejectsEmptyDashContent(t *testing.T) {
 	cmd := newCommentsUpdateCmd()
 	cmd.SetIn(strings.NewReader("  \n"))
 
-	err := executeCommand(cmd, app, "1234", "-")
+	err := executeCommand(cmd, app, "1234", "-", "--overwrite")
 	require.Error(t, err)
 	var outErr *output.Error
 	require.True(t, errors.As(err, &outErr), "expected *output.Error, got %T: %v", err, err)
@@ -255,11 +255,11 @@ func TestCommentsShowEnrichesReplyAtoms(t *testing.T) {
 	assert.Len(t, transport.getRequests(), 1)
 
 	// The reply breadcrumb is the human-output affordance: update first, reply
-	// last, targeting the parent recording.
+	// last, answering this comment.
 	require.Len(t, env.Breadcrumbs, 2)
 	assert.Equal(t, "update", env.Breadcrumbs[0].Action)
 	assert.Equal(t, "reply", env.Breadcrumbs[1].Action)
-	assert.Equal(t, "basecamp comments create 123 <text>", env.Breadcrumbs[1].Cmd)
+	assert.Equal(t, "basecamp comments reply 456 <text>", env.Breadcrumbs[1].Cmd)
 }
 
 func TestCommentsShowNilParentOmitsReplyTarget(t *testing.T) {

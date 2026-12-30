@@ -292,6 +292,8 @@ func TestShowCarriesContentVersion(t *testing.T) {
 		"messages show": {NewMessagesCmd, stubRoute{method: http.MethodGet, path: messageUpdatePath, status: http.StatusOK,
 			body: `{"id":789,"subject":"Hello","content":"<div>Hi</div>","content_version":"` + fetchedVersion + `"}`}, "789"},
 		"files show": {NewFilesCmd, documentGetRoute(), "999"},
+		"comments show": {NewCommentsCmd, stubRoute{method: http.MethodGet, path: commentUpdatePath, status: http.StatusOK,
+			body: `{"id":789,"content":"<div>Hi</div>","content_version":"` + fetchedVersion + `"}`}, "789"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			app, _ := setupDocumentUpdateApp(t, tc.route)
@@ -476,4 +478,68 @@ func TestDocumentGuardHintQuotesAProjectName(t *testing.T) {
 
 	requireUsageError(t, err, "(basecamp files show 999 --in 'Q4 plans; rm -rf ~' --json)")
 	assert.Empty(t, transport.recorded())
+}
+
+const commentUpdatePath = "/99999/comments/789.json"
+
+func setupCommentUpdateApp(t *testing.T, status int, body string) (*appctx.App, *recordingTransport) {
+	t.Helper()
+	return setupRecordingTestApp(t, stubRoute{
+		method: http.MethodPut, path: commentUpdatePath, status: status, body: body,
+		header: http.Header{"X-Request-Id": []string{"req-409"}},
+	})
+}
+
+func TestCommentsUpdateSendsTheVersionOnlyWhenGiven(t *testing.T) {
+	for name, tc := range map[string]struct {
+		flags []string
+		want  any
+	}{
+		"content version": {[]string{"--content-version", callerVersion}, callerVersion},
+		"overwrite":       {[]string{"--overwrite"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, transport := setupCommentUpdateApp(t, http.StatusOK, `{"id":789,"content":"new"}`)
+
+			require.NoError(t, executeRecordingCommand(NewCommentsCmd(), app, append([]string{"update", "789", "new"}, tc.flags...)...))
+
+			assert.Equal(t, tc.want, sentMessageBody(t, transport, http.MethodPut, commentUpdatePath)["content_version"])
+		})
+	}
+}
+
+func TestCommentsUpdateContentVersionConflict(t *testing.T) {
+	app, transport := setupCommentUpdateApp(t, http.StatusConflict, contentVersionConflictBody)
+
+	err := executeRecordingCommand(NewCommentsCmd(), app, "update", "789", "new", "--content-version", callerVersion)
+
+	requireContentVersionConflict(t, err, "comment", "basecamp comments show 789 --json")
+	assert.Len(t, transport.recorded(), 1, "the conflict is reported, never resent")
+}
+
+func TestCommentsUpdateNeedsOneOfTheGuardFlags(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"neither":       {[]string{"update", "789", "new"}, "Changing a comment's text needs --content-version or --overwrite"},
+		"stdin":         {[]string{"update", "789", "-"}, "Changing a comment's text needs --content-version or --overwrite"},
+		"both":          {[]string{"update", "789", "new", "--content-version", callerVersion, "--overwrite"}, "cannot be used together"},
+		"empty version": {[]string{"update", "789", "new", "--content-version", " "}, "--content-version cannot be empty"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, transport := setupCommentUpdateApp(t, http.StatusOK, `{}`)
+
+			requireUsageError(t, executeRecordingCommand(NewCommentsCmd(), app, tc.args...), tc.want)
+			assert.Empty(t, transport.recorded())
+		})
+	}
+}
+
+// The edit a read suggests carries that read's version, so following it is safe.
+func TestCommentUpdateSuggestionCarriesTheReadsVersion(t *testing.T) {
+	assert.Equal(t, "basecamp comments update 789 <text> --content-version "+fetchedVersion,
+		commentUpdateCmd(&basecamp.Comment{ID: 789, ContentVersion: fetchedVersion}))
+	assert.Equal(t, "basecamp comments update 789 <text> --content-version <content_version>",
+		commentUpdateCmd(&basecamp.Comment{ID: 789}))
 }

@@ -127,9 +127,9 @@ where supported.
   `basecamp url parse "<url>" --json`. Only trust URLs from a known Basecamp
   host. Read-only commands whose leaf help explicitly accepts `<id|url>` may
   consume the trusted URL directly.
-- Comments are flat. A reply is posted to the parent recording, never to a
-  comment ID. For a comment URL, use `comments show` or `comments thread` to get
-  `reply_target` when context matters.
+- To answer a comment, use `comments reply <comment-id|url>`, which shows it above
+  yours. `comments create` takes an item, never a comment ID. `comments thread`
+  gives the context.
 - Respect project context. Before assuming a project, run
   `basecamp config show --json`: its `project_id` is the effective value across
   flags, env and every config layer, with its source. Do not read
@@ -144,12 +144,12 @@ where supported.
   writes. Never repeat a copy: it runs in the background, so one still running
   or without an answer may already exist. Check with
   `basecamp filings show <id>` or the hint it printed.
-- To edit a message or document (`files update`), pass `--content-version` with
+- To edit a comment, message or document (`files update`), pass `--content-version` with
   the `content_version` of the read your new text was built from. Never read it
   again just to get a version: a fresh one always matches, and the update then
-  overwrites whatever a person saved since. On a conflict nothing was saved:
+  overwrites anything saved since. On a conflict nothing was saved:
   read it again, rebuild your change on what is there now, and send that
-  read's version. Pass `--overwrite` instead only when asked to replace it
+  read's version. Pass `--overwrite` only when asked to replace it
   whatever it says now.
 - Follow the installed command's help over examples remembered from earlier CLI
   versions.
@@ -204,11 +204,11 @@ fragment points at a comment, `comment_id`.
 basecamp url parse "https://3.basecamp.com/0000123/buckets/456/todos/789" --json
 ```
 
-For replies, fetch reply-ready context rather than posting to the fragment ID:
+To answer a comment, read its discussion, then reply to it:
 
 ```bash
 basecamp comments thread "<comment-url>" --json
-# Post to .data.reply_target.recording_id
+basecamp comments reply "<comment-url>" "text"
 ```
 
 In a chat or ping, reply with `chat reply <line-id|url> "text"`. A line that is

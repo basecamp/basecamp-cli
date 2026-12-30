@@ -155,7 +155,7 @@ func filingOperation(kind basecamp.FilingType) *catalog.Operation {
 		"recording_type": map[string]any{
 			"type":        "string",
 			"enum":        filingTypes(),
-			"description": "The recording's type as Basecamp spells it (its JSON \"type\"). A to-do list group is a Todolist and a folder is a Vault.",
+			"description": "Optional: the recording's type as Basecamp spells it (its JSON \"type\"), which is looked up when left out. When given, a recording of another type is refused. A to-do list group is a Todolist and a folder is a Vault.",
 		},
 		"project_id":   idSchema("The project to " + lower + " it into. Its one enabled tool of the recording's kind is the destination: its card table, message board, Docs & Files, schedule, Automatic Check-ins or Email Forwards, or for a to-do or to-do list group its one to-do list. A project with none, or several, is refused with what to pass instead. Pass project_id or container_id, not both."),
 		"container_id": idSchema("The container to " + lower + " it into, of the recording's kind: a card table, message board, Docs & Files tool, schedule, Automatic Check-ins, Email Forwards or To-dos tool from a project's dock, or a to-do list for a to-do or to-do list group. A folder is not a container; pass its Docs & Files here and the folder as folder_id."),
@@ -165,7 +165,7 @@ func filingOperation(kind basecamp.FilingType) *catalog.Operation {
 		"Composed in basecamp-sdk (RecordingsService." + verb + "AndWait): it reads the recording, resolves the destination, starts the " + lower + " once, waits up to a minute for Basecamp to finish it, and reads back the new recording. Not backed by any single Basecamp endpoint, so this action carries no method and no path.\n\n" +
 		"Returns the new recording, as its type's own get action returns it, with source_id naming the recording it came from. A " + lower + " always gives the recording a new id. A card lands in the card table's Triage, or Done if it is completed.\n\n" +
 		"Comments, card steps, check-in answers and other recordings that go with their parent are not filed on their own, and neither is a whole tool (a project's Docs & Files or card table itself).\n\n" +
-		"A failure says how far it got in error.type, and error.retry_safe says whether calling this action again is safe (a malformed call is refused as plain text instead). recording_unreadable and destination_unreadable are a read before the filing that failed, carrying the read's own error. recording_moved is an id that now redirects to recording_id, because the recording was moved: nothing was filed, which is how a retried move is refused once the first one landed. destination_missing, destination_disabled and destination_ambiguous filed nothing and name what to pass instead (destination_disabled carries the tool_id that basecamp_automation enable_tool turns on; destination_ambiguous lists candidates for container_id). filing_refused filed nothing. filing_unsettled was still running when the wait ended: do not " + lower + " again; check it with get_filing and the filing_id it carries. filing_failed was started and reported failed by Basecamp. filed_unread was filed under recording_id but could not be read back."
+		"A failure says how far it got in error.type, and error.retry_safe says whether calling this action again is safe (a malformed call is refused as plain text instead). recording_unreadable and destination_unreadable are a read before the filing that failed, carrying the read's own error. recording_moved is an id that now redirects to recording_id, because the recording was moved: nothing was filed, which is how a retried move is refused once the first one landed. Without recording_type, a moved recording's old id is recording_unreadable (not found) instead, and nothing is filed either. not_filable is a recording that is not filed on its own. destination_missing, destination_disabled and destination_ambiguous filed nothing and name what to pass instead (destination_disabled carries the tool_id that basecamp_automation enable_tool turns on; destination_ambiguous lists candidates for container_id). filing_refused filed nothing. filing_unsettled was still running when the wait ended: do not " + lower + " again; check it with get_filing and the filing_id it carries. filing_failed was started and reported failed by Basecamp. filed_unread was filed under recording_id but could not be read back."
 	if kind == basecamp.FilingCopy {
 		properties["include_comments"] = map[string]any{
 			"type":        "boolean",
@@ -185,7 +185,7 @@ func filingOperation(kind basecamp.FilingType) *catalog.Operation {
 		Body: map[string]any{
 			"type":                 "object",
 			"additionalProperties": false,
-			"required":             []any{"recording_id", "recording_type"},
+			"required":             []any{"recording_id"},
 			"properties":           properties,
 		},
 	}
@@ -224,7 +224,8 @@ func takeOperation(cat *catalog.Catalog, id string) (*catalog.Operation, error) 
 	return nil, fmt.Errorf("the model serves no %q operation for the filing actions to take over", id)
 }
 
-// filingRequest is one move or copy as the caller named it.
+// filingRequest is one move or copy as the caller named it. recordingType is
+// "" when the caller left it out.
 type filingRequest struct {
 	kind            basecamp.FilingType
 	recordingID     int64
@@ -264,7 +265,7 @@ func parseFilingRequest(kind basecamp.FilingType, op *catalog.Operation, params 
 	if req.recordingType, err = optionalString(params, "recording_type"); err != nil {
 		return req, err
 	}
-	if _, ok := filingReads[req.recordingType]; !ok {
+	if _, ok := filingReads[req.recordingType]; !ok && req.recordingType != "" {
 		return req, fmt.Errorf("parameter %q must be one of the types Basecamp moves and copies on its own (describe the action for the list), got %q", "recording_type", req.recordingType)
 	}
 	for name, field := range map[string]*int64{"project_id": &req.projectID, "container_id": &req.containerID, "folder_id": &req.folderID} {
@@ -290,6 +291,12 @@ func parseFilingRequest(kind basecamp.FilingType, op *catalog.Operation, params 
 // fileRecording reads the recording, resolves where it goes, files it once
 // and waits, then reads back what Basecamp made.
 func fileRecording(ctx context.Context, api API, req filingRequest) (json.RawMessage, error) {
+	if req.recordingType == "" {
+		var err error
+		if req.recordingType, err = lookUpType(ctx, api, req.recordingID); err != nil {
+			return nil, err
+		}
+	}
 	src, err := filingReads[req.recordingType](ctx, api, req.recordingID)
 	if err != nil {
 		return nil, unreadable("recording_unreadable", fmt.Sprintf("Could not read %s %d", req.recordingType, req.recordingID), err)
@@ -364,6 +371,30 @@ func fileRecording(ctx context.Context, api API, req filingRequest) (json.RawMes
 		}
 	}
 	return withSourceID(filed.record, src.id)
+}
+
+// lookUpType reads a recording whose type the caller left out and returns that
+// type, one filingReads serves. The generic read does not follow a moved
+// recording's old id to its new one as the typed reads do, so an old id is not
+// found here.
+func lookUpType(ctx context.Context, api API, id int64) (string, error) {
+	recording, err := api.Recordings().Get(ctx, id)
+	if err != nil {
+		failure := unreadable("recording_unreadable", fmt.Sprintf("Could not read recording %d", id), err)
+		if apiErr, ok := errors.AsType[*basecamp.Error](err); ok && apiErr.Code == basecamp.CodeNotFound {
+			failure.Message += ". It may have been deleted, or moved, which gives a recording a new id; pass its recording_type to be told the new id"
+		}
+		return "", failure
+	}
+	typ := string(recording.Type)
+	if _, ok := filingReads[typ]; ok {
+		return typ, nil
+	}
+	message := fmt.Sprintf("%s %d is not moved or copied on its own", typ, id)
+	if parent := recording.Parent; parent != nil {
+		message += fmt.Sprintf("; its parent is %s %d", parent.Type, parent.ID)
+	}
+	return "", &filingError{Type: "not_filable", Message: message, RetrySafe: true}
 }
 
 // destinationInProject finds the one container of the kind in a project: its

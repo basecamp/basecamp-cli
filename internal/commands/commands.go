@@ -34,7 +34,7 @@ func CommandCategories() []CommandCategory {
 		{
 			Name: "Core Commands",
 			Commands: []CommandInfo{
-				{Name: "projects", Category: "core", Description: "Manage projects", Actions: []string{"list", "show", "create", "update", "delete", "star", "unstar", "home", "directory", "wallpaper", "logo"}},
+				{Name: "projects", Category: "core", Description: "Manage projects", Actions: []string{"list", "recent", "show", "create", "update", "delete", "star", "unstar", "home", "directory", "wallpaper", "logo"}},
 				{Name: "todos", Category: "core", Description: "Manage to-dos", Actions: []string{"list", "show", "create", "update", "complete", "uncomplete", "position", "copy", "trash", "archive", "restore"}},
 				{Name: "subtasks", Category: "core", Description: "Manage subtasks on to-dos and cards", Actions: []string{"list", "show", "create", "update", "complete", "uncomplete", "move", "delete"}},
 				{Name: "todolists", Category: "core", Description: "Manage to-do lists", Actions: []string{"list", "show", "create", "update", "position", "copy", "trash", "archive", "restore"}},
@@ -110,7 +110,7 @@ func CommandCategories() []CommandCategory {
 				{Name: "subscriptions", Category: "communication", Description: "Manage notification subscriptions", Actions: []string{"show", "subscribe", "unsubscribe", "add", "remove"}},
 				{Name: "attachments", Category: "communication", Description: "List and download attachments", Actions: []string{"list", "download"}},
 				{Name: "embeds", Category: "communication", Description: "Embed videos, charts and other links in rich text", Actions: []string{"create", "show"}},
-				{Name: "comments", Category: "communication", Description: "Manage comments", Actions: []string{"create", "list", "show", "thread", "update", "trash", "archive", "restore"}},
+				{Name: "comments", Category: "communication", Description: "Manage comments", Actions: []string{"create", "reply", "list", "show", "thread", "update", "trash", "archive", "restore"}},
 				{Name: "boost", Category: "communication", Description: "Manage boosts (reactions)", Actions: []string{"list", "show", "create", "update", "delete"}},
 				{Name: "notifications", Category: "communication", Description: "View and manage notifications", Actions: []string{"list", "read", "unread", "bubbleups"}},
 				{Name: "inbox", Category: "communication", Description: "Poll addressed items from the account event feed (agents only)"},

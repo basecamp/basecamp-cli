@@ -575,19 +575,25 @@ func outOfOfficeSummary(ooo *basecamp.OutOfOffice) string {
 func newPeopleListCmd() *cobra.Command {
 	var projectID string
 	var limit, page int
-	var all bool
+	var all, everyone bool
 	var sortField string
 	var reverse bool
 
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List people",
-		Long:  "List all people in your Basecamp account, or in a specific project.",
+		Long: `List the people in your Basecamp account, or in a specific project.
+
+For an administrator, Basecamp also returns people who aren't on the account:
+the sample people in its example projects, outsiders whose email reached
+Basecamp, chatbots and integrations, and people who have been removed. They
+are left out, and a notice says how many. Use --everyone to include them;
+personable_type says which kind each one is.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if projectID == "" {
 				projectID = appctx.FromContext(cmd.Context()).Flags.Project
 			}
-			return runPeopleList(cmd, projectID, limit, page, all, sortField, reverse)
+			return runPeopleList(cmd, projectID, limit, page, all, everyone, sortField, reverse)
 		},
 	}
 
@@ -595,6 +601,7 @@ func newPeopleListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&projectID, "in", "", "List people in a specific project (alias for --project)")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "Maximum number of people to fetch (0 = all)")
 	cmd.Flags().BoolVar(&all, "all", false, "Fetch all people (no limit)")
+	cmd.Flags().BoolVar(&everyone, "everyone", false, "Include sample people, outsiders, integrations, and removed people")
 	cmd.Flags().IntVar(&page, "page", 0, "Fetch a single page (use --all for everything)")
 	cmd.Flags().StringVar(&sortField, "sort", "", "Sort by field (name)")
 	cmd.Flags().BoolVar(&reverse, "reverse", false, "Reverse sort order")
@@ -606,7 +613,7 @@ func newPeopleListCmd() *cobra.Command {
 	return cmd
 }
 
-func runPeopleList(cmd *cobra.Command, projectID string, limit, page int, all bool, sortField string, reverse bool) error {
+func runPeopleList(cmd *cobra.Command, projectID string, limit, page int, all, everyone bool, sortField string, reverse bool) error {
 	app := appctx.FromContext(cmd.Context())
 
 	// Validate flag combinations
@@ -633,7 +640,9 @@ func runPeopleList(cmd *cobra.Command, projectID string, limit, page int, all bo
 	opts := &basecamp.PeopleListOptions{}
 	if all {
 		opts.Limit = 0 // SDK treats 0 as "fetch all"
-	} else if limit > 0 {
+	} else if limit > 0 && everyone {
+		// Without --everyone the limit counts only the people listed, so it is
+		// applied after the others are left out.
 		opts.Limit = limit
 	}
 	if page > 0 {
@@ -669,6 +678,16 @@ func runPeopleList(cmd *cobra.Command, projectID string, limit, page int, all bo
 		updatePeopleCache(people, app.Config.CacheDir)
 	}
 
+	hidden := 0
+	if !everyone {
+		fetched := len(people)
+		people = slices.DeleteFunc(people, notOnAccount)
+		hidden = fetched - len(people)
+		if limit > 0 && len(people) > limit {
+			people = people[:limit]
+		}
+	}
+
 	// Sort raw people before slimming (sort functions need full SDK type)
 	if sortField != "" {
 		sortPeople(people, sortField, reverse)
@@ -683,24 +702,26 @@ func runPeopleList(cmd *cobra.Command, projectID string, limit, page int, all bo
 
 	// Slim output
 	type personListItem struct {
-		ID           int64  `json:"id"`
-		Name         string `json:"name"`
-		EmailAddress string `json:"email_address"`
-		Title        string `json:"title"`
-		Employee     bool   `json:"employee"`
-		Admin        bool   `json:"admin"`
-		Client       bool   `json:"client"`
+		ID             int64  `json:"id"`
+		Name           string `json:"name"`
+		PersonableType string `json:"personable_type,omitempty"`
+		EmailAddress   string `json:"email_address"`
+		Title          string `json:"title"`
+		Employee       bool   `json:"employee"`
+		Admin          bool   `json:"admin"`
+		Client         bool   `json:"client"`
 	}
 	items := make([]personListItem, len(people))
 	for i, p := range people {
 		items[i] = personListItem{
-			ID:           p.ID,
-			Name:         p.Name,
-			EmailAddress: p.EmailAddress,
-			Title:        p.Title,
-			Employee:     p.Employee,
-			Admin:        p.Admin,
-			Client:       basecamp.Deref(p.Client),
+			ID:             p.ID,
+			Name:           p.Name,
+			PersonableType: p.PersonableType,
+			EmailAddress:   p.EmailAddress,
+			Title:          p.Title,
+			Employee:       p.Employee,
+			Admin:          p.Admin,
+			Client:         basecamp.Deref(p.Client),
 		}
 	}
 
@@ -714,12 +735,31 @@ func runPeopleList(cmd *cobra.Command, projectID string, limit, page int, all bo
 		output.WithBreadcrumbs(breadcrumbs...),
 	}
 
-	// Add truncation notice if results may be limited
+	var notices []string
 	if notice := output.TruncationNotice(len(items), 0, all, limit); notice != "" {
-		respOpts = append(respOpts, output.WithNotice(notice))
+		notices = append(notices, notice)
+	}
+	if hidden > 0 {
+		notices = append(notices, fmt.Sprintf("Left out %d who aren't on the account: sample people, outsiders, integrations, or removed people (use --everyone to include them)", hidden))
+	}
+	if len(notices) > 0 {
+		respOpts = append(respOpts, output.WithNotice(strings.Join(notices, "; ")))
 	}
 
 	return app.OK(items, respOpts...)
+}
+
+// notOnAccount reports whether Basecamp's own People page would leave this
+// person out of its count. The known types are named rather than the ones to
+// keep, because Basecamp may add types at any time and asks that an unknown
+// one be treated like any other person.
+func notOnAccount(p basecamp.Person) bool {
+	switch p.PersonableType {
+	case "DummyUser", "Outsider", "Integration", "Tombstone":
+		return true
+	default:
+		return false
+	}
 }
 
 // updatePeopleCache updates the completion cache with fresh people data.

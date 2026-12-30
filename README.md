@@ -469,6 +469,20 @@ becomes `basecamp-cli:basecamp`. The CLI itself is still `basecamp`.
 
 **Other agents:** Point your agent at [`skills/basecamp/SKILL.md`](skills/basecamp/SKILL.md) for Basecamp workflow coverage.
 
+To remove the Basecamp-managed shared skill and coding-agent plugins without
+removing Basecamp authentication, configuration, or data, run:
+
+```bash
+basecamp setup agents --remove
+```
+
+The command leaves user-authored skill directories and additional files alone.
+It also keeps the `37signals` marketplace registration in Claude, which may serve
+other plugins; remove it yourself with `claude plugin marketplace remove 37signals`.
+Plugins are removed with the agent's own command, so `claude` or `codex` must
+still be installed if it has the Basecamp plugin. Running the install script or
+`basecamp setup` again puts the integrations back.
+
 **Agent discovery:** Every command supports `--help --agent` for structured JSON output (flags, gotchas, subcommands). Use `basecamp commands --json` for the full catalog.
 
 See [install.md](install.md) for step-by-step setup instructions.
@@ -491,7 +505,12 @@ Sixteen domain tools (`basecamp_projects`, `basecamp_todos`, `basecamp_cards`,
 `basecamp_clientside`, `basecamp_forwards`, `basecamp_account`,
 `basecamp_recordings`) cover the Basecamp API, scoped to the configured
 account. Each tool takes `{"action": "...", "params": {...}}` and serves
-per-action schemas through its `describe` action.
+per-action schemas through its `describe` action. Every field of an action goes
+directly in `params`, body fields included.
+
+An action that takes `page` answers `{"next_page": 2, "total_count": 42, "results": [...]}`
+on every page. Pass `next_page` back as `page`; it is `null` on the last page.
+`total_count` is left out when Basecamp doesn't count the list.
 
 Composite helpers ride on that surface, shared with basecamp-mcp-server
 through basecamp-sdk so both servers answer the same way.
@@ -505,7 +524,7 @@ is an ordinary endpoint with a synthetic parameter: `mentions`, a list of
 person ids expanded client-side into the attachment markup Basecamp reads as
 a mention. `basecamp_recordings move` and `copy` file a recording into
 another container, in its project or another one, as the web's Move… and
-Copy… dialogs do: they wait for Basecamp to finish and return the new
+Copy… dialogs do, given its id and no type: they wait for Basecamp to finish and return the new
 recording, and a failure says whether trying again is safe.
 
 Rich text, such as a message's content or a to-do's description, is read as

@@ -93,7 +93,7 @@ func TestCommentsUpdateFormatHTMLSendsContentExactly(t *testing.T) {
 	transport := &mockCommentWriteTransport{}
 	input := "<h2>Plan</h2><p>**kept**</p>"
 
-	_, err := runCommentWithStderr(t, transport, "", "update", "1234", input, "--format", "html")
+	_, err := runCommentWithStderr(t, transport, "", "update", "1234", input, "--format", "html", "--overwrite")
 	require.NoError(t, err)
 	assert.Equal(t, input, sentContent(t, transport))
 }
@@ -289,7 +289,7 @@ func TestCommentsUpdateCollapsesAMentionCopiedFromTheAPI(t *testing.T) {
 	for _, format := range []string{"html", "markdown"} {
 		t.Run(format, func(t *testing.T) {
 			transport := &mockCommentWriteTransport{}
-			_, err := runCommentWithStderr(t, transport, expandedMention+"\n", "update", "1234", "-", "--format", format)
+			_, err := runCommentWithStderr(t, transport, expandedMention+"\n", "update", "1234", "-", "--format", format, "--overwrite")
 			require.NoError(t, err)
 			assert.Equal(t, want, sentContent(t, transport))
 		})

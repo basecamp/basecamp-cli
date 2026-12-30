@@ -34,8 +34,8 @@ Each project has exactly one message board in its dock.`,
 }
 
 // getMessageboardID gets the message board ID from the project dock, handling multi-dock projects.
-func getMessageboardID(cmd *cobra.Command, app *appctx.App, projectID, boardID string) (string, error) {
-	return getDockToolID(cmd.Context(), app, projectID, "message_board", boardID, "message board", "board")
+func getMessageboardID(cmd *cobra.Command, app *appctx.App, projectID *string, boardID string) (string, error) {
+	return getProjectToolID(cmd, app, projectID, "message_board", boardID, "message board", "board")
 }
 
 func newMessageboardShowCmd(project, boardID *string) *cobra.Command {
@@ -82,7 +82,7 @@ func runMessageboardShow(cmd *cobra.Command, project, boardIDStr string) error {
 	}
 
 	// Get message board ID
-	resolvedBoardIDStr, err := getMessageboardID(cmd, app, resolvedProjectID, boardIDStr)
+	resolvedBoardIDStr, err := getMessageboardID(cmd, app, &resolvedProjectID, boardIDStr)
 	if err != nil {
 		return err
 	}

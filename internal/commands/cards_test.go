@@ -1207,7 +1207,8 @@ func TestGetCardTableIDRejectsPartialNumericExplicitID(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetContext(context.Background())
 
-	_, err := getCardTableID(cmd, app, "123", "555abc")
+	projectID := "123"
+	_, err := getCardTableID(cmd, app, &projectID, "555abc")
 	require.Error(t, err)
 
 	var e *output.Error

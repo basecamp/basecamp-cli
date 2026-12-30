@@ -132,6 +132,8 @@ ARG basecamp comments archive 00 <id|url>
 ARG basecamp comments create 00 <id|url>
 ARG basecamp comments create 01 <content>
 ARG basecamp comments list 00 [id|url]
+ARG basecamp comments reply 00 <comment-id|comment-url>
+ARG basecamp comments reply 01 <content>
 ARG basecamp comments restore 00 <id|url>
 ARG basecamp comments show 00 <id|url>
 ARG basecamp comments thread 00 <comment-id|comment-url>
@@ -839,6 +841,7 @@ CMD basecamp comments
 CMD basecamp comments archive
 CMD basecamp comments create
 CMD basecamp comments list
+CMD basecamp comments reply
 CMD basecamp comments restore
 CMD basecamp comments show
 CMD basecamp comments thread
@@ -1273,6 +1276,7 @@ CMD basecamp project list
 CMD basecamp project logo
 CMD basecamp project logo remove
 CMD basecamp project logo set
+CMD basecamp project recent
 CMD basecamp project show
 CMD basecamp project star
 CMD basecamp project trash
@@ -1291,6 +1295,7 @@ CMD basecamp projects list
 CMD basecamp projects logo
 CMD basecamp projects logo remove
 CMD basecamp projects logo set
+CMD basecamp projects recent
 CMD basecamp projects show
 CMD basecamp projects star
 CMD basecamp projects trash
@@ -5580,6 +5585,31 @@ FLAG basecamp comments list --stats type=bool
 FLAG basecamp comments list --styled type=bool
 FLAG basecamp comments list --todolist type=string
 FLAG basecamp comments list --verbose type=count
+FLAG basecamp comments reply --account type=string
+FLAG basecamp comments reply --agent type=bool
+FLAG basecamp comments reply --attach type=stringArray
+FLAG basecamp comments reply --cache-dir type=string
+FLAG basecamp comments reply --count type=bool
+FLAG basecamp comments reply --edit type=bool
+FLAG basecamp comments reply --format type=string
+FLAG basecamp comments reply --help type=bool
+FLAG basecamp comments reply --hints type=bool
+FLAG basecamp comments reply --ids-only type=bool
+FLAG basecamp comments reply --in type=string
+FLAG basecamp comments reply --jq type=string
+FLAG basecamp comments reply --json type=bool
+FLAG basecamp comments reply --markdown type=bool
+FLAG basecamp comments reply --md type=bool
+FLAG basecamp comments reply --no-hints type=bool
+FLAG basecamp comments reply --no-stats type=bool
+FLAG basecamp comments reply --profile type=string
+FLAG basecamp comments reply --project type=string
+FLAG basecamp comments reply --quiet type=bool
+FLAG basecamp comments reply --quote type=string
+FLAG basecamp comments reply --stats type=bool
+FLAG basecamp comments reply --styled type=bool
+FLAG basecamp comments reply --todolist type=string
+FLAG basecamp comments reply --verbose type=count
 FLAG basecamp comments restore --account type=string
 FLAG basecamp comments restore --agent type=bool
 FLAG basecamp comments restore --cache-dir type=string
@@ -5669,6 +5699,7 @@ FLAG basecamp comments trash --verbose type=count
 FLAG basecamp comments update --account type=string
 FLAG basecamp comments update --agent type=bool
 FLAG basecamp comments update --cache-dir type=string
+FLAG basecamp comments update --content-version type=string
 FLAG basecamp comments update --count type=bool
 FLAG basecamp comments update --format type=string
 FLAG basecamp comments update --help type=bool
@@ -5681,6 +5712,7 @@ FLAG basecamp comments update --markdown type=bool
 FLAG basecamp comments update --md type=bool
 FLAG basecamp comments update --no-hints type=bool
 FLAG basecamp comments update --no-stats type=bool
+FLAG basecamp comments update --overwrite type=bool
 FLAG basecamp comments update --profile type=string
 FLAG basecamp comments update --project type=string
 FLAG basecamp comments update --quiet type=bool
@@ -15241,6 +15273,7 @@ FLAG basecamp notifications list --quiet type=bool
 FLAG basecamp notifications list --stats type=bool
 FLAG basecamp notifications list --styled type=bool
 FLAG basecamp notifications list --todolist type=string
+FLAG basecamp notifications list --unread type=bool
 FLAG basecamp notifications list --verbose type=count
 FLAG basecamp notifications read --account type=string
 FLAG basecamp notifications read --agent type=bool
@@ -15482,6 +15515,7 @@ FLAG basecamp people list --agent type=bool
 FLAG basecamp people list --all type=bool
 FLAG basecamp people list --cache-dir type=string
 FLAG basecamp people list --count type=bool
+FLAG basecamp people list --everyone type=bool
 FLAG basecamp people list --help type=bool
 FLAG basecamp people list --hints type=bool
 FLAG basecamp people list --ids-only type=bool
@@ -16371,6 +16405,27 @@ FLAG basecamp project logo set --stats type=bool
 FLAG basecamp project logo set --styled type=bool
 FLAG basecamp project logo set --todolist type=string
 FLAG basecamp project logo set --verbose type=count
+FLAG basecamp project recent --account type=string
+FLAG basecamp project recent --agent type=bool
+FLAG basecamp project recent --cache-dir type=string
+FLAG basecamp project recent --count type=bool
+FLAG basecamp project recent --help type=bool
+FLAG basecamp project recent --hints type=bool
+FLAG basecamp project recent --ids-only type=bool
+FLAG basecamp project recent --in type=string
+FLAG basecamp project recent --jq type=string
+FLAG basecamp project recent --json type=bool
+FLAG basecamp project recent --markdown type=bool
+FLAG basecamp project recent --md type=bool
+FLAG basecamp project recent --no-hints type=bool
+FLAG basecamp project recent --no-stats type=bool
+FLAG basecamp project recent --profile type=string
+FLAG basecamp project recent --project type=string
+FLAG basecamp project recent --quiet type=bool
+FLAG basecamp project recent --stats type=bool
+FLAG basecamp project recent --styled type=bool
+FLAG basecamp project recent --todolist type=string
+FLAG basecamp project recent --verbose type=count
 FLAG basecamp project show --account type=string
 FLAG basecamp project show --agent type=bool
 FLAG basecamp project show --all type=bool
@@ -16765,6 +16820,27 @@ FLAG basecamp projects logo set --stats type=bool
 FLAG basecamp projects logo set --styled type=bool
 FLAG basecamp projects logo set --todolist type=string
 FLAG basecamp projects logo set --verbose type=count
+FLAG basecamp projects recent --account type=string
+FLAG basecamp projects recent --agent type=bool
+FLAG basecamp projects recent --cache-dir type=string
+FLAG basecamp projects recent --count type=bool
+FLAG basecamp projects recent --help type=bool
+FLAG basecamp projects recent --hints type=bool
+FLAG basecamp projects recent --ids-only type=bool
+FLAG basecamp projects recent --in type=string
+FLAG basecamp projects recent --jq type=string
+FLAG basecamp projects recent --json type=bool
+FLAG basecamp projects recent --markdown type=bool
+FLAG basecamp projects recent --md type=bool
+FLAG basecamp projects recent --no-hints type=bool
+FLAG basecamp projects recent --no-stats type=bool
+FLAG basecamp projects recent --profile type=string
+FLAG basecamp projects recent --project type=string
+FLAG basecamp projects recent --quiet type=bool
+FLAG basecamp projects recent --stats type=bool
+FLAG basecamp projects recent --styled type=bool
+FLAG basecamp projects recent --todolist type=string
+FLAG basecamp projects recent --verbose type=count
 FLAG basecamp projects show --account type=string
 FLAG basecamp projects show --agent type=bool
 FLAG basecamp projects show --all type=bool
@@ -17665,6 +17741,7 @@ FLAG basecamp setup agents --no-stats type=bool
 FLAG basecamp setup agents --profile type=string
 FLAG basecamp setup agents --project type=string
 FLAG basecamp setup agents --quiet type=bool
+FLAG basecamp setup agents --remove type=bool
 FLAG basecamp setup agents --stats type=bool
 FLAG basecamp setup agents --styled type=bool
 FLAG basecamp setup agents --todolist type=string
@@ -24549,6 +24626,7 @@ SUB basecamp comments
 SUB basecamp comments archive
 SUB basecamp comments create
 SUB basecamp comments list
+SUB basecamp comments reply
 SUB basecamp comments restore
 SUB basecamp comments show
 SUB basecamp comments thread
@@ -24983,6 +25061,7 @@ SUB basecamp project list
 SUB basecamp project logo
 SUB basecamp project logo remove
 SUB basecamp project logo set
+SUB basecamp project recent
 SUB basecamp project show
 SUB basecamp project star
 SUB basecamp project trash
@@ -25001,6 +25080,7 @@ SUB basecamp projects list
 SUB basecamp projects logo
 SUB basecamp projects logo remove
 SUB basecamp projects logo set
+SUB basecamp projects recent
 SUB basecamp projects show
 SUB basecamp projects star
 SUB basecamp projects trash

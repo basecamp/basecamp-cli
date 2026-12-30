@@ -49,8 +49,9 @@ claude|codex|grok|agents`). Claude Code and Codex each get a native plugin from 
 replaces it by key, and the SessionStart hook (routed through `agent-hook pre-commit-snapshot`
 so older CLIs stay silent) tells alias installs once to switch. That is safe only while
 `basecamp` in the marketplace means this plugin: drop the `isStalePluginKey` /
-`CodexLegacyPluginKey` handling before the marketplace points `basecamp` at the hosted
-connector. Grok Build has no plugin: it reads the shared `~/.agents/skills/basecamp` skill
+`CodexLegacyPluginKey` handling, and `setup agents --remove`'s (`basecampClaudePluginKey`),
+before the marketplace points `basecamp` at the hosted connector, or setup and removal would
+uninstall it. Grok Build has no plugin: it reads the shared `~/.agents/skills/basecamp` skill
 directly, so it is a row of `harness.SkillAgent` (name, id, home env var, home directory,
 binary) in `skill_agent.go`, and everything in `internal/commands` that touches a shared-skill
 agent — the setup handler, the `BASECAMP_SETUP_AGENT` values, doctor's remediation — loops over
@@ -59,10 +60,43 @@ picker's `(Global)` row, the prose lists in the installers and the docs are the 
 by hand. `setup <id>` never fabricates an agent's home directory: a skill-only agent that is not
 detected is reported missing, not created.
 
+## The session queue
+
+`basecamp connect -P <profile> --session-queue` keeps each trusted request for a session to
+take when it is ready, instead of printing its `"type":"request"` line: stdout says only
+`{"type":"queued",...}`, and the ledger is the queue. The record waits as `session_pending`,
+through any number of restarts, until the session acks it; no plain or runner start touches it,
+and nothing expires it, but every such start logs how many wait (`Ledger.SessionWaiting`). `basecamp connect next [--wait] [--except <ids>]` prints the requests
+the running connector would hand over now, each byte for byte the line plain `connect` prints;
+`pending [<id>]` says what is withheld and why; `ack <id>` closes one. Taking a line is a read
+and writes nothing, so a lost line is taken again and two readers get the same one. next and
+pending go over a socket in the state directory (`session-queue/`), because only the running
+connector can say what it would admit now (the hold, a hold's review, served projects and
+`--project`, Pings heard, and where the request's own people stood for its bucket and trigger
+when it was admitted: `admission.Policy.Fingerprint`); ack writes the ledger directly, as discard does. It is opt-in
+per start (never kept in runner.json), and refused with `--shadow` or an orchestrator. The
+code is `internal/connector/session_queue.go`, `ledger_session.go` and
+`internal/commands/connect_session_queue.go`; keep the exit codes in `next`'s help stable.
+
+The basecamp-connect skill runs on it when `basecamp connect --help` lists `--session-queue`:
+a background `next --wait` is the session's waiter, it acks each request once a subagent has
+it, and after a compaction it settles what `pending` lists. The plugin can be newer than the
+CLI, so on a CLI without the flag the skill keeps the Monitor flow it had before (or
+`--orchestrator` without a persistent Monitor), in its own *With an older CLI* section, and
+restarts in whichever mode it started in. The rules a compacted session needs for its mode
+(ack and `pending` with the queue; neither, and skip replayed ids, with a monitor) sit inside
+the per-request budget (`skill_layout_test.go`). The compaction hook (`agent_hook_connector.go`)
+gives the queue's instructions only to a session whose own background connector task, by that
+task's output, logged `connector: running … session_queue=true`, has not ended, and answers on
+the queue's socket now: never from a command line, which a refused start (another session's
+lock) or a later plain start would fool. Every other session reads the old notice word for word,
+and a test holds it to origin/main's.
+
 ## The connector doing the work itself
 
-`basecamp connect -P <profile>` prints each trusted request for the session that started it,
-which is how the basecamp-connect skill runs in Claude Code. With `--orchestrator <agent>` the
+`basecamp connect -P <profile>` prints each trusted request for the session that started it
+(or, with `--session-queue`, keeps it for that session), which is how the basecamp-connect skill
+runs in Claude Code. With `--orchestrator <agent>` the
 connector does that session's job itself, on any coding agent that can take a prompt without a
 terminal, run shell commands and continue an earlier session. `internal/connector/runner` is
 all of it:
@@ -90,7 +124,7 @@ all of it:
 - **State** is `runner/state.json` in the connector's state directory: the orchestrator's
   inbox and session, and every worker. The handoff gives the runner each request before it
   closes the record (`HandoffOptions.Deliver`), so a crash repeats a request rather than
-  losing it if the connector starts again within `HandoffGrace` (a minute), and a worker a
+  losing it if the connector starts again within its catch-up (`--catch-up`, 4 hours), and a worker a
   stop interrupted is continued in its own session at the next start. A start ends what a
   crash left running first, and does not start beside a process it cannot confirm ended; a
   turn's process is recorded before its agent is told anything, and a session is not given

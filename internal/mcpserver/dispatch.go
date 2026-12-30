@@ -136,7 +136,7 @@ func (d dispatcher) request(ctx context.Context, full *catalog.Operation, params
 			// occurrences, and the SDK follows no redirect of a write.
 			return gateway.ErrorResult("%v. Nothing was changed. If the event recurs, that is why: this action can't update a recurring event, so edit it in Basecamp", err), nil
 		}
-		return gateway.ErrorResult("%v", err), nil
+		return gateway.ErrorResult("%v%s", err, missingFieldsHint(full, params, err)), nil
 	}
 	if data := bytes.TrimSpace(resp.Data); len(data) == 0 || bytes.Equal(data, []byte("null")) {
 		// Completions, repositions, and deletes answer 204 with no body
@@ -148,23 +148,38 @@ func (d dispatcher) request(ctx context.Context, full *catalog.Operation, params
 		}
 		return gateway.JSONResult(result)
 	}
-	if next := nextPage(resp.Headers); next > 0 {
-		// Paginated listings surface the Link rel="next" page to pass back
-		// as the action's page parameter.
-		wrapped, err := json.Marshal(map[string]any{"next_page": next, "results": resp.Data})
-		if err == nil {
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(wrapped)}}}, nil
+	next, linked := nextPage(resp.Headers)
+	if declaresPage(full) || linked {
+		answer := page{NextPage: next, TotalCount: totalCount(resp.Headers), Results: resp.Data}
+		if full.ID == "GetMyNotifications" {
+			// Basecamp counts only the read ones, beside unreads and bubble-ups
+			// that every page carries.
+			answer.TotalCount = nil
 		}
+		listing, err := json.Marshal(answer)
+		if err != nil {
+			return nil, fmt.Errorf("encode result: %w", err)
+		}
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(listing)}}}, nil
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(resp.Data)}}}, nil
 }
 
-// nextPage extracts the page number from a geared_pagination Link
-// rel="next" header, 0 when there is none. Basecamp pages by number: when a
-// listing has more, the result is wrapped as {"next_page": N, "results": ...}
-// and the caller passes N back as the action's page parameter — a number, to
-// match the page parameter's integer schema.
-func nextPage(headers http.Header) int {
+// page is the answer to every action that takes a page parameter, whichever
+// page it is, so a caller can tell a complete listing from a partial one.
+type page struct {
+	// NextPage goes back as the action's page parameter. It is null on the last
+	// page, and a number otherwise, to match that parameter's integer schema.
+	NextPage any `json:"next_page"`
+	// TotalCount counts the whole listing. Basecamp doesn't count every one.
+	TotalCount *int            `json:"total_count,omitempty"`
+	Results    json.RawMessage `json:"results"`
+}
+
+// nextPage reads the page from a geared_pagination Link rel="next" header, and
+// whether there is such a link. A page that isn't a number is returned as it
+// is: null would call a partial listing complete.
+func nextPage(headers http.Header) (next any, linked bool) {
 	for _, link := range headers.Values("Link") {
 		for part := range strings.SplitSeq(link, ",") {
 			if !strings.Contains(part, `rel="next"`) {
@@ -175,16 +190,63 @@ func nextPage(headers http.Header) int {
 			if start < 0 || end <= start+1 {
 				continue
 			}
-			u, err := url.Parse(part[start+1 : end])
+			target := part[start+1 : end]
+			u, err := url.Parse(target)
 			if err != nil {
-				continue
+				return target, true
 			}
-			if page, err := strconv.Atoi(u.Query().Get("page")); err == nil && page > 0 {
-				return page
+			value := u.Query().Get("page")
+			if number, err := strconv.Atoi(value); err == nil && number > 0 {
+				return number, true
 			}
+			if value == "" {
+				return target, true
+			}
+			return value, true
 		}
 	}
-	return 0
+	return nil, false
+}
+
+// totalCount reads X-Total-Count, nil when Basecamp didn't count the listing.
+func totalCount(headers http.Header) *int {
+	count, err := strconv.Atoi(headers.Get("X-Total-Count"))
+	if err != nil || count < 0 {
+		return nil
+	}
+	return &count
+}
+
+// missingFieldsHint names the required body fields a refused call left out.
+// Basecamp's own answer can hide that: a card moved without a column_id is a
+// bare "not found". They are named only after a refusal, because Basecamp
+// accepts some updates without fields the model requires.
+func missingFieldsHint(op *catalog.Operation, params map[string]any, err error) string {
+	apiErr, ok := errors.AsType[*basecamp.Error](err)
+	if !ok {
+		return ""
+	}
+	switch apiErr.HTTPStatus {
+	case http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity:
+	default:
+		return ""
+	}
+
+	required, _ := op.Body["required"].([]any)
+	var missing []string
+	for _, field := range required {
+		name, ok := field.(string)
+		if !ok {
+			continue
+		}
+		if _, sent := params[name]; !sent {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(". The call left out %s, which %s requires (describe the action for its schema)", strings.Join(missing, ", "), op.Action)
 }
 
 func (d dispatcher) call(ctx context.Context, method, path string, body any) (*basecamp.Response, error) {

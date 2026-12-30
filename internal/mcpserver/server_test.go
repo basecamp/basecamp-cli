@@ -123,12 +123,7 @@ func TestServerDispatchesThroughSDKClient(t *testing.T) {
 		"params": map[string]any{"status": "archived"},
 	})
 	require.False(t, isError, "list_projects failed: %s", text)
-	var projects []struct {
-		Name string `json:"name"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(text), &projects))
-	require.Len(t, projects, 1)
-	assert.Equal(t, "Making a Podcast", projects[0].Name)
+	assert.JSONEq(t, `{"next_page":null,"results":[{"id":1,"name":"Making a Podcast"}]}`, text)
 }
 
 func TestServerWrapsBodyAndCreates(t *testing.T) {
@@ -235,7 +230,137 @@ func TestServerAcceptsSynthesizedPageParam(t *testing.T) {
 		"params": map[string]any{"bucketId": "1", "page": wrapped.NextPage},
 	})
 	require.False(t, isError, "passing next_page back must dispatch, got: %s", text)
-	assert.JSONEq(t, `[{"id":2}]`, text)
+	assert.JSONEq(t, `{"next_page":null,"results":[{"id":2}]}`, text)
+}
+
+// Every page of a listing has the same shape, and only the last one, or one
+// past it, has a null next_page.
+func TestServerMarksTheLastPage(t *testing.T) {
+	upstream := newUpstream(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Total-Count", "2")
+		switch r.URL.Query().Get("page") {
+		case "":
+			w.Header().Set("Link", `<http://`+r.Host+`/999/projects.json?page=2>; rel="next"`)
+			_, _ = w.Write([]byte(`[{"id":1}]`))
+		case "2":
+			_, _ = w.Write([]byte(`[{"id":2}]`))
+		default:
+			_, _ = w.Write([]byte(`[]`))
+		}
+	}))
+
+	srv, err := New(newTestAPI(upstream), Config{})
+	require.NoError(t, err)
+	session := mcptest.Connect(t, srv.BuildMCPServer(slog.New(slog.DiscardHandler)))
+
+	for _, tc := range []struct {
+		params map[string]any
+		want   string
+	}{
+		{map[string]any{}, `{"next_page":2,"total_count":2,"results":[{"id":1}]}`},
+		{map[string]any{"page": 2}, `{"next_page":null,"total_count":2,"results":[{"id":2}]}`},
+		{map[string]any{"page": 3}, `{"next_page":null,"total_count":2,"results":[]}`},
+	} {
+		text, isError := mcptest.CallText(t, session, "basecamp_projects", map[string]any{
+			"action": "list_projects",
+			"params": tc.params,
+		})
+		require.False(t, isError, "list_projects failed: %s", text)
+		assert.JSONEq(t, tc.want, text)
+	}
+}
+
+// The model doesn't mark these paginated, because their pages are objects, but
+// they take a page and Basecamp links to the next one all the same.
+func TestServerMarksTheLastPageOfGroupedListings(t *testing.T) {
+	upstream := newUpstream(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Total-Count", "2")
+		if r.URL.Query().Get("page") != "2" {
+			w.Header().Set("Link", `<http://`+r.Host+r.URL.Path+`?page=2>; rel="next"`)
+		}
+		_, _ = w.Write([]byte(`{"reads":[]}`))
+	}))
+
+	srv, err := New(newTestAPI(upstream), Config{})
+	require.NoError(t, err)
+	session := mcptest.Connect(t, srv.BuildMCPServer(slog.New(slog.DiscardHandler)))
+
+	for _, tc := range []struct {
+		tool, action string
+		params       map[string]any
+		first, last  string
+	}{
+		{
+			"basecamp_people", "get_subscription", map[string]any{"recordingId": 1},
+			`{"next_page":2,"total_count":2,"results":{"reads":[]}}`,
+			`{"next_page":null,"total_count":2,"results":{"reads":[]}}`,
+		},
+		{
+			"basecamp_reports", "get_overdue_todos", map[string]any{},
+			`{"next_page":2,"total_count":2,"results":{"reads":[]}}`,
+			`{"next_page":null,"total_count":2,"results":{"reads":[]}}`,
+		},
+		{
+			// Its total counts only the read notifications, so it is left out.
+			"basecamp_account", "get_my_notifications", map[string]any{},
+			`{"next_page":2,"results":{"reads":[]}}`,
+			`{"next_page":null,"results":{"reads":[]}}`,
+		},
+	} {
+		text, isError := mcptest.CallText(t, session, tc.tool, map[string]any{"action": tc.action, "params": tc.params})
+		require.False(t, isError, text)
+		assert.JSONEq(t, tc.first, text)
+		tc.params["page"] = 2
+		text, isError = mcptest.CallText(t, session, tc.tool, map[string]any{"action": tc.action, "params": tc.params})
+		require.False(t, isError, text)
+		assert.JSONEq(t, tc.last, text)
+	}
+}
+
+// Fields beside params used to be dropped, so this move reached Basecamp
+// without a column and came back as "not found" (issue 908).
+func TestServerRefusesFieldsBesideParams(t *testing.T) {
+	upstream := newUpstream(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected HTTP request: %s %s", r.Method, r.URL.Path)
+	}))
+
+	srv, err := New(newTestAPI(upstream), Config{})
+	require.NoError(t, err)
+	session := mcptest.Connect(t, srv.BuildMCPServer(slog.New(slog.DiscardHandler)))
+
+	text, isError := mcptest.CallText(t, session, "basecamp_cards", map[string]any{
+		"action": "move_card",
+		"params": map[string]any{"cardId": 1},
+		"body":   map[string]any{"column_id": 2},
+	})
+	assert.True(t, isError, "a call with fields beside params must be refused, got: %s", text)
+	assert.Contains(t, text, `unknown argument "body" beside params`)
+	assert.Contains(t, text, "directly in params")
+}
+
+// The fields a refused call left out are named, and only those.
+func TestServerNamesTheFieldsARefusedCallLeftOut(t *testing.T) {
+	status := http.StatusNotFound
+	upstream := newUpstream(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+	}))
+
+	srv, err := New(newTestAPI(upstream), Config{})
+	require.NoError(t, err)
+	session := mcptest.Connect(t, srv.BuildMCPServer(slog.New(slog.DiscardHandler)))
+	move := func(params map[string]any) string {
+		text, isError := mcptest.CallText(t, session, "basecamp_cards", map[string]any{"action": "move_card", "params": params})
+		require.True(t, isError, text)
+		return text
+	}
+
+	assert.Contains(t, move(map[string]any{"cardId": 1}), "The call left out column_id, which move_card requires")
+	assert.NotContains(t, move(map[string]any{"cardId": 1, "column_id": 2}), "left out")
+
+	status = http.StatusForbidden
+	assert.NotContains(t, move(map[string]any{"cardId": 1}), "left out")
 }
 
 func TestServerSurfacesAPIErrorsInBand(t *testing.T) {

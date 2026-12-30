@@ -61,14 +61,33 @@ setup_file() {
     || fail "reply_target.recording_id ($reply_target) != recording.id ($recording_id)"
 }
 
+@test "comments reply answers a comment and quotes it" {
+  local id_file="$BATS_FILE_TMPDIR/comment_id"
+  [[ -f "$id_file" ]] || mark_unverifiable "No comment created in prior test"
+  local comment_id
+  comment_id=$(<"$id_file")
+
+  run_smoke basecamp comments reply "$comment_id" "Smoke reply $(date +%s)" \
+    --quote "Smoke comment" -p "$QA_PROJECT" --json
+  assert_success
+  assert_json_value '.data.original_id' "$comment_id"
+  assert_json_value '.data.excerpt' 'Smoke comment'
+}
+
 @test "comments update updates a comment" {
   local id_file="$BATS_FILE_TMPDIR/comment_id"
   [[ -f "$id_file" ]] || mark_unverifiable "No comment created in prior test"
   local comment_id
   comment_id=$(<"$id_file")
 
+  run_smoke basecamp comments show "$comment_id" -p "$QA_PROJECT" --json
+  assert_success
+  assert_json_not_null '.data.content_version'
+  local version
+  version=$(echo "$output" | jq -r '.data.content_version')
+
   run_smoke basecamp comments update "$comment_id" \
-    "Updated smoke comment $(date +%s)" -p "$QA_PROJECT" --json
+    "Updated smoke comment $(date +%s)" --content-version "$version" -p "$QA_PROJECT" --json
   assert_success
   assert_json_value '.ok' 'true'
 }

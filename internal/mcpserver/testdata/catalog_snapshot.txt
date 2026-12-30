@@ -41,7 +41,7 @@ ACTIONS (RO = read-only):
 - get_hill_chart (RO): Get the hill chart for a todoset
 - get_hill_chart_version (RO): Get one progress update from a todoset's hill chart
 - get_subtask (RO): Get a subtask by ID
-- get_todo (RO): Get a single todo by id
+- get_todo (RO): Get a single todo by id, even one in the trash: its `status` is then `trashed`
 - get_todolist_or_group (RO): Get a single todolist or todolist group by id The endpoint is polymorphic, but it answers with one shape: BC3 has no group model, so both variants come back as a flat Todolist (see the Todolist shape)
 - get_todoset (RO): Get a todoset (container for todolists in a project)
 - list_hill_chart_versions (RO, paginated): List the progress updates on a todoset's hill chart, newest first
@@ -102,7 +102,7 @@ Gateway tool: call with {"action": "...", "params": {...}}.
 Call {"action": "describe", "params": {"action": "NAME"}} for an action's full parameter schema.
 
 ACTIONS (RO = read-only):
-- create_comment: Create a new comment on a recording. Accepts a synthetic mentions parameter, expanded client-side.
+- create_comment: Create a new comment on a recording, optionally as a reply to another one. Accepts a synthetic mentions parameter, expanded client-side.
 - create_message: Create a new message on a message board
 - create_message_type: Create a new message type in a project
 - delete_message_type (destructive): Delete a message type
@@ -196,6 +196,7 @@ ACTIONS (RO = read-only):
 - create_embed: Create an embed for a URL, or return the one Basecamp already has for it
 - create_folder: Create a folder for the authenticated user and file the given projects into it
 - create_google_document: Create a new Google document in a vault
+- create_link_preview: Get a web page's title, description and picture, or nothing if it has none
 - create_upload: Create a new upload in a vault
 - create_upload_version: Replace an upload's file with a new version
 - create_vault: Create a new vault (subfolder) in a vault
@@ -207,8 +208,10 @@ ACTIONS (RO = read-only):
 - get_google_document (RO): Get a single Google document by id
 - get_upload (RO): Get a single upload by id
 - get_vault (RO): Get a single vault by id
+- list_cloud_files (RO, paginated): List cloud files in a vault
 - list_documents (RO, paginated): List documents in a vault
 - list_folders (RO): List the authenticated user's folders in home-screen order
+- list_google_documents (RO, paginated): List Google documents in a vault
 - list_upload_versions (RO, paginated): List versions of an upload
 - list_uploads (RO, paginated): List uploads in a vault
 - list_vaults (RO, paginated): List vaults (subfolders) in a vault
@@ -293,6 +296,7 @@ ACTIONS (RO = read-only):
 - get_tool (RO): Get a dock tool by id
 - get_webhook (RO): Get a single webhook by id
 - list_answers (RO, paginated): List all answers for a question
+- list_backlinks (RO): List the recordings that link to a recording, newest first, up to 20
 - list_doors (RO): List the active external links in a project They come in the order they appear in the project's External links section
 - list_events (RO, paginated): List all events for a recording
 - list_lineup_markers (RO): List all lineup markers for the account
@@ -424,6 +428,7 @@ ACTIONS (RO = read-only):
 - get_my_note (RO): Get the authenticated user's note — a per-person notebook singleton at /my/notes.json
 - get_my_notification_settings (RO): Get the current user's notification settings: whether notifications are on, and how they are shown
 - get_my_notifications (RO): Get the current user's notifications (the "Hey!" menu in Basecamp 4)
+- get_my_unreads (RO): Get what is unread for the current user, one short entry each: enough to badge or clear items an app already shows, where GetMyNotifications carries everything a notifications menu shows
 - list_gauge_needles (RO, paginated): List gauge needles for a project, ordered newest first
 - list_gauges (RO, paginated): List gauges across all projects the authenticated user has access to
 - list_my_bookmarks (RO, paginated): List the current user's bookmarks, most recently bookmarked first (paginated)
