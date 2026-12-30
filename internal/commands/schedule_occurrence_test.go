@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -40,6 +41,7 @@ type occurrenceChangeAPI struct {
 	read   string
 	status int
 	answer string
+	zone   string // the profile's, Chicago when empty
 
 	puts []map[string]any
 }
@@ -47,7 +49,7 @@ type occurrenceChangeAPI struct {
 func (a *occurrenceChangeAPI) RoundTrip(req *http.Request) (*http.Response, error) {
 	status, body := http.StatusNotFound, `{"error": "not found"}`
 	if strings.HasSuffix(req.URL.Path, "/my/profile.json") {
-		status, body = http.StatusOK, `{"id": 11, "name": "Ann", "time_zone": "America/Chicago"}`
+		status, body = http.StatusOK, `{"id": 11, "name": "Ann", "time_zone": "`+cmp.Or(a.zone, "America/Chicago")+`"}`
 	}
 	if strings.HasPrefix(req.URL.Path, "/99999/schedule_entries/789/occurrences/2027-06-04") {
 		status, body = http.StatusOK, a.read
@@ -210,4 +212,14 @@ func TestScheduleUpdateOccurrenceKeepsItsDayAcrossADaylightSavingChange(t *testi
 	require.NoError(t, err)
 	require.Len(t, api.puts, 1)
 	assert.Equal(t, map[string]any{"frequency": "every_month", "week_instance": float64(1)}, api.puts[0]["recurrence_schedule"])
+}
+
+// An event in Phoenix, which has no daylight saving time, is as far from UTC in
+// June as the Los Angeles profile, but not in December.
+func TestScheduleUpdateOccurrenceAllowsForAZoneThatIsNotTheProfiles(t *testing.T) {
+	api := &occurrenceChangeAPI{zone: "America/Los_Angeles", read: strings.NewReplacer("T14:", "T16:").Replace(weeklyOccurrenceJSON)}
+	_, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--future", "--repeat", "every month on the first Friday", "--repeat-until", "2028-12-31",
+		"--starts-at", "2027-12-03T00:30:00-07:00", "--ends-at", "2027-12-03T00:45:00-07:00")
+	require.NoError(t, err)
+	assert.Len(t, api.puts, 1)
 }

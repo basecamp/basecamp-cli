@@ -133,7 +133,7 @@ func (f *occurrenceFlags) read(cmd *cobra.Command, app *appctx.App, entryID int6
 			fmt.Sprintf("Update it without a date: basecamp schedule update %d --project %s%s", occurrence.ID, recordProject(occurrence.Bucket), scopeArgs))
 	}
 	if f.future && !occurrence.AllDay && f.zone == nil {
-		// Only a guess at the event's zone, checked in startDate, so a profile
+		// Only a guess at the event's zone, weighed in startDates, so a profile
 		// that can't be read or names no known zone is no reason to stop.
 		if name, err := profileTimeZone(cmd.Context(), app); err == nil {
 			f.zone, _ = loadTimeZone(name)
@@ -180,25 +180,41 @@ func (f *occurrenceFlags) request(read *basecamp.ScheduleEntry, update *basecamp
 	if !f.future {
 		return req, nil
 	}
-	return req, f.repeatFrom(f.startDate(read, req, starts), read.RecurrenceSchedule, req)
+	var refusal error
+	for _, start := range f.startDates(read, req, starts) {
+		err := f.repeatFrom(start, read.RecurrenceSchedule, req)
+		if err == nil {
+			return req, nil
+		}
+		if refusal == nil {
+			refusal = err
+		}
+	}
+	return nil, refusal
 }
 
-// startDate is the calendar date the changed occurrence starts on, in the
-// event's own time zone. Basecamp doesn't name that zone, but it gives the
-// local time the event repeats at, which tells how far it is from UTC on the
-// date read. The person's own zone, where it agrees with that, also tells how
-// far it is on the new date, across a daylight saving change.
-func (f *occurrenceFlags) startDate(read *basecamp.ScheduleEntry, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, starts time.Time) time.Time {
+// startDates are the calendar dates the changed occurrence can start on in the
+// event's own time zone, the likeliest first. Basecamp doesn't name that zone,
+// but it gives the local time the event repeats at, which tells how far it is
+// from UTC on the date read. Across a daylight saving change that can differ
+// on the new date. The person's own zone tells by how much if it is the
+// event's too, which only its agreeing on the date read suggests.
+func (f *occurrenceFlags) startDates(read *basecamp.ScheduleEntry, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, starts time.Time) []time.Time {
+	moved := []time.Time{starts}
 	if !req.AllDay && !read.AllDay {
 		repeat := read.RecurrenceSchedule
 		local := f.on.Add(time.Duration(repeat.Hour)*time.Hour + time.Duration(repeat.Minute)*time.Minute)
 		offset := local.Sub(read.StartsAt.Time)
+		moved = []time.Time{starts.UTC().Add(offset)}
 		if f.zone != nil && offset == utcOffset(read.StartsAt.Time, f.zone) {
-			offset = utcOffset(starts, f.zone)
+			moved = []time.Time{starts.UTC().Add(utcOffset(starts, f.zone)), moved[0]}
 		}
-		starts = starts.UTC().Add(offset)
 	}
-	return time.Date(starts.Year(), starts.Month(), starts.Day(), 0, 0, 0, 0, time.UTC)
+	dates := make([]time.Time, 0, len(moved))
+	for _, t := range moved {
+		dates = append(dates, time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC))
+	}
+	return dates
 }
 
 func utcOffset(t time.Time, zone *time.Location) time.Duration {
