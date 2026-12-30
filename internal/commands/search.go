@@ -12,6 +12,7 @@ import (
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/completion"
+	"github.com/basecamp/basecamp-cli/internal/dateparse"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/searchwalk"
 )
@@ -29,6 +30,8 @@ func NewSearchCmd() *cobra.Command {
 	var all bool
 	var typeName string
 	var since string
+	var from string
+	var to string
 	var creator string
 	var fileType string
 	var excludeChat bool
@@ -41,13 +44,20 @@ func NewSearchCmd() *cobra.Command {
 Uses the Basecamp search API to find content matching your query.
 Results are capped at 20 by default; pass --all to fetch every match.
 
-Filter with --project/--in, --type, --creator, --since, --file-type, and
---exclude-chat. Use 'basecamp search metadata' to inspect the recording and
-file types the API accepts.`,
+Filter with --project/--in, --type, --creator, --since, --from/--to,
+--file-type, and --exclude-chat. Use 'basecamp search metadata' to inspect the
+recording and file types the API accepts.
+
+--from and --to find what was created between two dates, both days included.
+Give only --from to search up to today, or only --to for everything until that
+day. Dates are YYYY-MM-DD or relative (today, yesterday), and Basecamp counts
+each day in UTC. --since instead finds what was last updated recently, so the
+two can't be combined.`,
 		Example: `  basecamp search "quarterly goals"
   basecamp search "bug report" --sort recency
   basecamp search "design review" --limit 5
   basecamp search "bug" --project Marketing --type todo --since last_30_days
+  basecamp search "launch" --from 2026-01-01 --to 2026-03-31
   basecamp search "invoice" --file-type pdf --creator me
   basecamp search "meeting notes" --all`,
 		Annotations: map[string]string{"agent_notes": "Use search for keyword queries, use recordings for browsing by type/status without a search term"},
@@ -90,6 +100,20 @@ file types the API accepts.`,
 				return err
 			}
 
+			var fromDate, toDate string
+			fromChanged, toChanged := cmd.Flags().Changed("from"), cmd.Flags().Changed("to")
+			if fromChanged || toChanged {
+				if cmd.Flags().Changed("since") {
+					return output.ErrUsageHint("--since cannot be combined with --from or --to",
+						"Use --since for what was updated recently, or --from and --to for what was created between two dates")
+				}
+				fromDate, toDate, err = resolveSearchRange(from, to, fromChanged, toChanged, time.Now())
+				if err != nil {
+					return err
+				}
+				canonicalSince = searchSinceCustom
+			}
+
 			limitChanged := cmd.Flags().Changed("limit")
 			if all && limitChanged {
 				return output.ErrUsage("--all and --limit are mutually exclusive")
@@ -115,6 +139,8 @@ file types the API accepts.`,
 				FileType:    canonicalFileType,
 				ExcludeChat: excludeChat,
 				Since:       canonicalSince,
+				From:        fromDate,
+				To:          toDate,
 			}
 
 			// Only explicit --project/--in scopes the search; ambient
@@ -191,7 +217,9 @@ file types the API accepts.`,
 	cmd.Flags().IntVarP(&limit, "limit", "n", 0, "Maximum number of results to fetch (default 20; use --all for every result)")
 	cmd.Flags().BoolVar(&all, "all", false, "Fetch all results (no limit)")
 	cmd.Flags().StringVarP(&typeName, "type", "t", "", "Filter by content type (todo, message, card, ping, chat, event, ...)")
-	cmd.Flags().StringVar(&since, "since", "", "Restrict to a time range: last_7_days, last_30_days, last_90_days, last_12_months, forever (BC5-only)")
+	cmd.Flags().StringVar(&since, "since", "", "Restrict to what was updated in a recent period: last_7_days, last_30_days, last_90_days, last_12_months, forever (BC5-only)")
+	cmd.Flags().StringVar(&from, "from", "", "Only what was created on or after this date (YYYY-MM-DD or relative, in UTC; BC5-only)")
+	cmd.Flags().StringVar(&to, "to", "", "Only what was created on or before this date (YYYY-MM-DD or relative, in UTC; BC5-only)")
 	cmd.Flags().StringVar(&creator, "creator", "", "Filter by creator (name, email, ID, or 'me')")
 	cmd.Flags().StringVar(&fileType, "file-type", "", "Filter attachments by type: image, audio, video, pdf")
 	cmd.Flags().BoolVar(&excludeChat, "exclude-chat", false, "Exclude chat/campfire results")
@@ -332,10 +360,60 @@ func normalizeSearchSince(input string) (string, error) {
 			return normalized, nil
 		}
 	}
-	return "", output.ErrUsage(fmt.Sprintf(
+	return "", output.ErrUsageHint(fmt.Sprintf(
 		"invalid --since value %q; valid values are %s",
 		input, strings.Join(searchSinceValues(), ", "),
-	))
+	), "Use --from and --to to search between two dates")
+}
+
+// searchSinceCustom is the since value that makes Basecamp read from and to.
+const searchSinceCustom = "custom"
+
+// searchEarliestDate stands in for a missing --from. Basecamp ignores a range
+// with only one end and searches all time, so both ends are always sent.
+const searchEarliestDate = "1970-01-01"
+
+// resolveSearchRange turns --from and --to into the two dates Basecamp takes,
+// filling in the end that wasn't given. It refuses what Basecamp would answer
+// with a different range: it searches all time for an unreadable date, swaps
+// reversed ones, and moves a future start back to today.
+func resolveSearchRange(from, to string, hasFrom, hasTo bool, now time.Time) (string, string, error) {
+	// Basecamp's today is UTC's, which can be a day either side of the local
+	// one, so the later of the two is what still counts as today.
+	today := max(now.Format(time.DateOnly), now.UTC().Format(time.DateOnly))
+	fromDate, toDate := searchEarliestDate, today
+
+	var err error
+	if hasFrom {
+		if fromDate, err = searchDate("--from", from, now); err != nil {
+			return "", "", err
+		}
+		if fromDate > today {
+			return "", "", output.ErrUsageHint(
+				fmt.Sprintf("--from %s is in the future", fromDate),
+				"Weekday names mean the next one; use YYYY-MM-DD for a past date")
+		}
+	}
+	if hasTo {
+		if toDate, err = searchDate("--to", to, now); err != nil {
+			return "", "", err
+		}
+	}
+	if fromDate > toDate {
+		return "", "", output.ErrUsage(fmt.Sprintf("--from %s is after --to %s", fromDate, toDate))
+	}
+	return fromDate, toDate, nil
+}
+
+// searchDate reads one end of a search range. dateparse returns what it doesn't
+// recognize unchanged, so that is refused here.
+func searchDate(flag, input string, now time.Time) (string, error) {
+	parsed := dateparse.ParseFrom(input, now)
+	if _, err := time.Parse(time.DateOnly, parsed); err != nil {
+		return "", output.ErrUsageHint(fmt.Sprintf("invalid %s value %q", flag, input),
+			"Use YYYY-MM-DD or a relative date (today, yesterday)")
+	}
+	return parsed, nil
 }
 
 func newSearchMetadataCmd() *cobra.Command {
