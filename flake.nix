@@ -32,6 +32,7 @@
               actionlint
               bats
               git
+              gitleaks
               go_1_26
               golangci-lint
               goreleaser

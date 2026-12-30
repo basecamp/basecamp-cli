@@ -568,7 +568,6 @@ tools:
 	$(GOCMD) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 	$(GOCMD) install golang.org/x/vuln/cmd/govulncheck@latest
 	$(GOCMD) install golang.org/x/perf/cmd/benchstat@latest
-	$(GOCMD) install github.com/zricethezav/gitleaks/v8@latest
 	@command -v jq >/dev/null 2>&1 || echo "NOTE: jq is also required (install via your package manager)"
 	@command -v actionlint >/dev/null 2>&1 || { echo "Installing actionlint..."; $(GOCMD) install github.com/rhysd/actionlint/cmd/actionlint@latest; }
 	@command -v zizmor >/dev/null 2>&1 || { \
