@@ -1900,6 +1900,20 @@ func TestChatLineDisplayContent_PlainTextOnly(t *testing.T) {
 	assert.Equal(t, "Just a message", got)
 }
 
+func TestChatLineDisplayContent_Embed(t *testing.T) {
+	figure := `<figure data-embed-url="https://www.youtube.com/watch?v=a_b&amp;t=1" dir="auto">
+    <iframe src="https://www.youtube.com/embed/a_b?feature=oembed" class="embed"></iframe>
+</figure>`
+	for name, tc := range map[string]struct{ content, want string }{
+		"alone":      {figure, "https://www.youtube.com/watch?v=a_b&t=1"},
+		"amid words": {"<div>watch this<br>" + figure + "<br>after</div>", "watch this\n\nhttps://www.youtube.com/watch?v=a_b&t=1\n\nafter"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, chatLineDisplayContent(&basecamp.CampfireLine{Content: tc.content}))
+		})
+	}
+}
+
 func TestInjectAttachmentSizes_MidLineNotRewritten(t *testing.T) {
 	// User-authored text containing 📎 filename mid-line should not be rewritten
 	text := "I renamed the file to 📎 report.pdf yesterday"

@@ -75,6 +75,7 @@ var (
 	reAttachment        = regexp.MustCompile(`(?i)<bc-attachment[^>]*filename="([^"]*)"[^>]*/?\s*>`)
 	reAttachNoFile      = regexp.MustCompile(`(?i)<bc-attachment[^>]*/?\s*>`)
 	reAttachClose       = regexp.MustCompile(`(?i)</bc-attachment>`)
+	reEmbedFigure       = regexp.MustCompile(`(?is)<figure\s[^>]*?data-embed-url="([^"]+)"[^>]*>(.*?)</figure>`)
 	reStripTags         = regexp.MustCompile(`<[^>]+>`)
 	reMultiNewline      = regexp.MustCompile(`\n{3,}`)
 )
@@ -783,6 +784,9 @@ func HTMLToMarkdown(html string) string {
 	// Normalize whitespace
 	html = strings.TrimSpace(html)
 
+	// Embeds — the player means nothing here, so show the address it plays.
+	html = reEmbedFigure.ReplaceAllStringFunc(html, embedFigureHTML)
+
 	// Handle block elements first (order matters)
 	// Headings
 	html = reH1.ReplaceAllString(html, "# $1\n\n")
@@ -904,6 +908,27 @@ func HTMLToMarkdown(html string) string {
 	}
 
 	return strings.TrimSpace(html)
+}
+
+// embedFigureHTML reduces an embed Basecamp rendered, a <figure> holding a
+// player or picture, to its address and any caption, each on its own line. Both
+// stay escaped, for the caller to decode with the rest of the document.
+func embedFigureHTML(s string) string {
+	match := reEmbedFigure.FindStringSubmatch(s)
+	text := "<br>" + match[1] + "<br>"
+	if caption := reMentionFigcaption.FindStringSubmatch(match[2]); len(caption) >= 2 {
+		if words := strings.TrimSpace(reStripTags.ReplaceAllString(caption[1], "")); words != "" {
+			text += words + "<br>"
+		}
+	}
+	return text
+}
+
+// HasEmbed reports whether s holds an embed Basecamp rendered. A line that is
+// only an embed has none of the tags IsHTML looks for, and IsHTML also judges
+// what people type, where a <figure> is not a sign of rich text.
+func HasEmbed(s string) bool {
+	return reEmbedFigure.MatchString(s)
 }
 
 // mentionMarkdown converts one <bc-attachment> mention element to bold

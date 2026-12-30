@@ -1601,7 +1601,7 @@ func pingCampfireID(ctx context.Context, app *appctx.App, bucketID string, looku
 // injecting attachment file sizes where present.
 func chatLineDisplayContent(line *basecamp.CampfireLine) string {
 	if line.Content != "" {
-		if richtext.IsHTML(line.Content) {
+		if richtext.IsHTML(line.Content) || richtext.HasEmbed(line.Content) {
 			text := richtext.HTMLToMarkdown(line.Content)
 			return injectAttachmentSizes(text, line.Attachments)
 		}
