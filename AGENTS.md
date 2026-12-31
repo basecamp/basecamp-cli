@@ -179,9 +179,7 @@ Key endpoints used by the CLI:
 
 ## Testing
 
-`bin/ci` is the local CI gate. It runs every check that remote CI runs:
-formatting, vetting, linting, unit tests, e2e tests, naming conventions,
-CLI surface snapshots, skill drift detection, SDK provenance, and go mod tidy.
+`bin/ci` is the local CI gate. It runs every check that remote CI runs.
 Run it early and often — after finishing a feature, after fixing a bug, before
 pushing. If you're about to `git push` and haven't run `bin/ci` in this
 session, stop and run it first.

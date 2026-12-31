@@ -74,6 +74,24 @@ load test_helper
   assert_json_value '.code' 'usage'
 }
 
+@test "chat command without a chatbot or a command shows error" {
+  create_credentials
+  create_global_config '{"account_id": 99999, "project_id": 123}'
+
+  run basecamp chat command
+  assert_failure
+  assert_json_value '.error' '<chatbot> required'
+  assert_json_value '.code' 'usage'
+
+  run basecamp chat command deploy
+  assert_failure
+  assert_json_value '.error' '<command> required'
+
+  run basecamp chat command deploy " "
+  assert_failure
+  assert_json_value '.error' '<command> required'
+}
+
 @test "chat reply without a line or a message shows error" {
   create_credentials
   create_global_config '{"account_id": 99999, "project_id": 123}'

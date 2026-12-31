@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -752,6 +753,81 @@ func TestSearchInvalidSinceRejected(t *testing.T) {
 	require.True(t, errors.As(err, &e), "expected *output.Error, got %T: %v", err, err)
 	assert.Contains(t, e.Message, "invalid --since value")
 	assert.Equal(t, 0, requests, "invalid --since must not reach the search API")
+}
+
+func TestSearchDateRange(t *testing.T) {
+	var params url.Values
+	app, _ := setupSearchTestApp(t, searchTransport{resultCount: 1, totalCount: 1, lastParams: &params})
+
+	cmd := NewSearchCmd()
+	require.NoError(t, executeSearchCommand(cmd, app, "query", "--from", "2026-01-01", "--to", "2026-03-31"))
+
+	assert.Equal(t, "custom", params.Get("since"))
+	assert.Equal(t, "2026-01-01", params.Get("from"))
+	assert.Equal(t, "2026-03-31", params.Get("to"))
+}
+
+func TestSearchDateRangeRejected(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		message string
+	}{
+		{"since with from", []string{"--since", "last_7_days", "--from", "2026-01-01"}, "--since cannot be combined"},
+		{"since with to", []string{"--since", "forever", "--to", "2026-01-01"}, "--since cannot be combined"},
+		{"impossible date", []string{"--from", "2026-02-30"}, "invalid --from value"},
+		{"unreadable date", []string{"--to", "whenever"}, "invalid --to value"},
+		{"empty date", []string{"--from", ""}, "invalid --from value"},
+		{"reversed", []string{"--from", "2026-03-31", "--to", "2026-01-01"}, "is after --to"},
+		{"custom without dates", []string{"--since", "custom"}, "invalid --since value"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests int
+			app, _ := setupSearchTestApp(t, searchTransport{resultCount: 1, totalCount: 1, requests: &requests})
+
+			err := executeSearchCommand(NewSearchCmd(), app, append([]string{"query"}, tt.args...)...)
+
+			var e *output.Error
+			require.ErrorAs(t, err, &e)
+			assert.Contains(t, e.Message, tt.message)
+			assert.Equal(t, 0, requests, "a rejected range must not reach the search API")
+		})
+	}
+}
+
+func TestResolveSearchRange(t *testing.T) {
+	west := time.FixedZone("UTC-5", -5*60*60)
+	east := time.FixedZone("UTC+11", 11*60*60)
+	noon := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name             string
+		from, to         string
+		now              time.Time
+		wantFrom, wantTo string
+		wantErr          string
+	}{
+		{name: "only from runs to today", from: "2026-06-01", now: noon, wantFrom: "2026-06-01", wantTo: "2026-06-15"},
+		{name: "only to starts at the beginning", to: "2026-06-01", now: noon, wantFrom: "1970-01-01", wantTo: "2026-06-01"},
+		{name: "one day", from: "yesterday", to: "yesterday", now: noon, wantFrom: "2026-06-14", wantTo: "2026-06-14"},
+		{name: "today where UTC is a day ahead", from: "today", now: time.Date(2026, 6, 15, 21, 0, 0, 0, west), wantFrom: "2026-06-16", wantTo: "2026-06-16"},
+		{name: "today where UTC is a day behind", from: "today", now: time.Date(2026, 6, 15, 8, 0, 0, 0, east), wantFrom: "2026-06-14", wantTo: "2026-06-14"},
+		{name: "a day UTC hasn't reached", from: "2026-06-15", to: "2026-06-15", now: time.Date(2026, 6, 15, 8, 0, 0, 0, east), wantErr: "--from 2026-06-15 is in the future: today is 2026-06-14 in UTC"},
+		{name: "future start", from: "monday", now: noon, wantErr: "--from 2026-06-22 is in the future"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			from, to, err := resolveSearchRange(tt.from, tt.to, tt.from != "", tt.to != "", tt.now)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantFrom, from)
+			assert.Equal(t, tt.wantTo, to)
+		})
+	}
 }
 
 // TestSearchMetadataRealFields proves metadata presents the real recording/file

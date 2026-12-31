@@ -11,6 +11,7 @@ import (
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/output"
+	"github.com/basecamp/basecamp-cli/internal/richtext"
 )
 
 // NewAPICmd creates the api command for raw API access.
@@ -77,7 +78,9 @@ func newAPIPostCmd() *cobra.Command {
 		Long: `Make a raw POST request to any Basecamp API endpoint.
 
 Use --data - to read the JSON body from stdin:
-  printf '{"content":"Buy milk"}' | basecamp api post buckets/1/todolists/2/todos.json --data -`,
+  printf '{"content":"Buy milk"}' | basecamp api post buckets/1/todolists/2/todos.json --data -
+
+Chat lines are plain text unless the body says "content_type":"text/html".`,
 		Example: `  basecamp api post buckets/123/todolists/456/todos.json -d '{"content":"Buy milk"}'
   basecamp api post buckets/123/message_boards/789/messages.json -d '{"subject":"Hello","content":"<p>World</p>"}'`,
 		Args: apiPathArgs,
@@ -123,11 +126,15 @@ Use --data - to read the JSON body from stdin:
 				return convertSDKError(err)
 			}
 
-			summary := fmt.Sprintf("POST %s: %s", path, apiSummary(resp.Data))
+			respOpts := []output.ResponseOption{
+				output.WithSummary(fmt.Sprintf("POST %s: %s", path, apiSummary(resp.Data))),
+			}
+			if postsHTMLAsPlainChat(path, body) {
+				respOpts = append(respOpts, output.WithDiagnostic(
+					`This chat line has HTML in it but was posted as plain text, so its tags show. Add "content_type":"text/html" to post it as rich text`))
+			}
 
-			return app.OK(resp.Data,
-				output.WithSummary(summary),
-			)
+			return app.OK(resp.Data, respOpts...)
 		},
 	}
 
@@ -236,6 +243,26 @@ func newAPIDeleteCmd() *cobra.Command {
 			)
 		},
 	}
+}
+
+// chatLinesPathPattern matches the endpoint that posts a chat line, with or
+// without its bucket. A chatbot's own endpoint starts with its integration and
+// is not one of these.
+var chatLinesPathPattern = regexp.MustCompile(`^/*(?:buckets/[0-9]+/)?chats/[0-9]+/lines(?:\.json)?/?(?:\?.*)?$`)
+
+// postsHTMLAsPlainChat reports whether a POST to path sends a chat line whose
+// content is HTML without saying so. Basecamp takes such a line as plain text
+// and shows its tags. A body that names any content_type has made its choice.
+func postsHTMLAsPlainChat(path string, body any) bool {
+	fields, ok := body.(map[string]any)
+	if !ok || !chatLinesPathPattern.MatchString(path) {
+		return false
+	}
+	if contentType, _ := fields["content_type"].(string); contentType != "" {
+		return false
+	}
+	content, _ := fields["content"].(string)
+	return richtext.IsHTML(content) || richtext.HasEmbed(content)
 }
 
 // apiPathArgs validates that exactly one positional arg (the API path) is given.

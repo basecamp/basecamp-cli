@@ -181,6 +181,10 @@ func newTemplatesCopyCmd() *cobra.Command {
 		Short: "Copy a to-do list template into a project",
 		Long: `Start copying a to-do list template into a project's To-dos tool.
 
+A project with no To-dos tool turned on gets one first, as adding it in
+Basecamp would: its hidden To-dos tool comes back, or a new one is made. That
+takes permission to edit the project.
+
 The copy runs asynchronously. Use 'templates copy-status' with the returned
 copy ID to check its progress. Referenced people receive project access only
 when --confirm-adding-people is explicitly provided.`,
@@ -210,7 +214,13 @@ when --confirm-adding-people is explicitly provided.`,
 					return err
 				}
 			}
+			var added *basecamp.Tool
 			resolvedTodosetID, err := ensureTodoset(cmd, app, &resolvedProjectID, todoset)
+			if isNotFound(err) {
+				if added, err = addMissingTodosTool(cmd, app, resolvedProjectID, err); err == nil {
+					resolvedTodosetID = strconv.FormatInt(added.ID, 10)
+				}
+			}
 			if err != nil {
 				return err
 			}
@@ -225,10 +235,14 @@ when --confirm-adding-people is explicitly provided.`,
 				AddingPeopleConfirmed: confirmAddingPeople,
 			})
 			if err != nil {
-				return templateCopyError(err, templateID, resolvedProjectID, resolvedTodosetID, contextArgs)
+				err = templateCopyError(err, templateID, resolvedProjectID, resolvedTodosetID, contextArgs)
+				if added != nil {
+					return addedTodosToolError(err, added)
+				}
+				return err
 			}
 
-			return app.OK(templateCopy,
+			respOpts := []output.ResponseOption{
 				output.WithSummary(fmt.Sprintf("Started template copy #%d (%s)", templateCopy.ID, templateCopy.Status)),
 				output.WithBreadcrumbs(
 					output.Breadcrumb{
@@ -237,7 +251,13 @@ when --confirm-adding-people is explicitly provided.`,
 						Description: "Check copy status",
 					},
 				),
-			)
+			}
+			if added != nil {
+				respOpts = append(respOpts, output.WithNotice(fmt.Sprintf(
+					"The project had no To-dos tool turned on, so %q (#%d) was added", added.Title, added.ID)))
+			}
+
+			return app.OK(templateCopy, respOpts...)
 		},
 	}
 
@@ -247,6 +267,47 @@ when --confirm-adding-people is explicitly provided.`,
 	cmd.Flags().BoolVar(&confirmAddingPeople, "confirm-adding-people", false, "Grant referenced people access to the destination project")
 
 	return cmd
+}
+
+// addMissingTodosTool turns on a To-dos tool in a project that has none on, and
+// returns it. lookupErr is the failed search for one, handed back unless the
+// project is there and it is only the tool that is missing. The tool is added
+// untitled: Basecamp then brings back a lone hidden one before making another.
+//
+// Basecamp's copy endpoint can do this itself, given the ID of the project's
+// dock, but its API gives that ID to nobody.
+func addMissingTodosTool(cmd *cobra.Command, app *appctx.App, projectID string, lookupErr error) (*basecamp.Tool, error) {
+	enabled, _, err := getDockTools(cmd.Context(), app, projectID, "todoset")
+	if err != nil || len(enabled) != 0 {
+		return nil, lookupErr
+	}
+	bucketID, err := strconv.ParseInt(projectID, 10, 64)
+	if err != nil {
+		return nil, lookupErr
+	}
+
+	tool, err := app.Account().Tools().Create(cmd.Context(), bucketID, "Todoset", nil)
+	if err != nil {
+		converted := output.AsError(convertSDKError(err))
+		return nil, &output.Error{
+			Code:       converted.Code,
+			Message:    fmt.Sprintf("Project %s has no To-dos tool turned on, and adding one failed: %s", projectID, converted.Message),
+			Hint:       converted.Hint,
+			HTTPStatus: converted.HTTPStatus,
+			Retryable:  converted.Retryable,
+			Cause:      err,
+		}
+	}
+	return tool, nil
+}
+
+// addedTodosToolError says that a copy that failed still left the project with
+// the To-dos tool added for it.
+func addedTodosToolError(err error, added *basecamp.Tool) error {
+	converted := *output.AsError(err)
+	converted.Message = fmt.Sprintf("%s (the project had no To-dos tool turned on, so %q, #%d, was added and is still there)",
+		converted.Message, added.Title, added.ID)
+	return &converted
 }
 
 func validateTemplateCopyTodoset(cmd *cobra.Command, app *appctx.App, todosetID, projectID string) error {

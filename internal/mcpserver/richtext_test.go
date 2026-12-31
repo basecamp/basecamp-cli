@@ -323,3 +323,26 @@ func TestMentionsGoInsideTheConvertedText(t *testing.T) {
 	assert.True(t, strings.HasPrefix(content, `<p><bc-attachment sgid="`), content)
 	assert.True(t, strings.HasSuffix(content, "<strong>on it</strong></p>"), content)
 }
+
+// A tag built from a value that wasn't there would post as a broken mention.
+func TestAnUnusableSGIDSendsNothing(t *testing.T) {
+	const tag = `<p>Hi <bc-attachment sgid="null"></bc-attachment></p>`
+	for name, call := range map[string]struct {
+		action string
+		params map[string]any
+	}{
+		"markdown":  {"update_comment", map[string]any{"commentId": 1, "content": tag}},
+		"html":      {"update_comment", map[string]any{"commentId": 1, "content": tag, "format": "html"}},
+		"chat line": {"create_campfire_line", map[string]any{"campfireId": 1, "content": tag, "content_type": "text/html"}},
+	} {
+		session, _, log := richTextSession(t, http.StatusUnprocessableEntity, noEmbed)
+		tool := "basecamp_messages"
+		if name == "chat line" {
+			tool = "basecamp_campfires"
+		}
+		result := callTool(t, session, tool, call.action, call.params)
+		assert.True(t, result.IsError, name)
+		assert.Contains(t, resultTexts(result)[0], "no usable sgid", name)
+		assert.Empty(t, log.seen(), name)
+	}
+}

@@ -340,7 +340,10 @@ The link is private to the team unless --visible-to-clients is passed.
 				return err
 			}
 			if desc != "" {
-				desc = richTextToHTML(cmd, desc)
+				desc, err = richTextToHTML(cmd, desc)
+				if err != nil {
+					return err
+				}
 			}
 
 			bucketID, resolvedProjectID, err := resolveToolBucketID(cmd, app, *project)
@@ -454,7 +457,10 @@ link private to the team.
 					return err
 				}
 				if desc != "" {
-					desc = richTextToHTML(cmd, desc)
+					desc, err = richTextToHTML(cmd, desc)
+					if err != nil {
+						return err
+					}
 				}
 				req.Description = &desc
 			}

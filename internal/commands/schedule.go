@@ -588,7 +588,10 @@ func runScheduleCreate(cmd *cobra.Command, app *appctx.App, scope followUpScope,
 	// Convert description through rich text pipeline
 	var mentionNotice string
 	if description != "" {
-		description = richTextToHTML(cmd, description)
+		description, err = richTextToHTML(cmd, description)
+		if err != nil {
+			return err
+		}
 		description, err = resolveLocalImages(cmd, app, description)
 		if err != nil {
 			return err
@@ -824,7 +827,10 @@ This command can't update a recurring event: edit it in Basecamp.`,
 			var mentionNotice string
 			html := ""
 			if description != "" {
-				html = richTextToHTML(cmd, description)
+				html, err = richTextToHTML(cmd, description)
+				if err != nil {
+					return err
+				}
 			}
 			// Attachments and a description's local images upload before the
 			// update is sent, so an entry that can't be updated is refused first.

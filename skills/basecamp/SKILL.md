@@ -270,8 +270,8 @@ basecamp projects wallpaper mode fill --in "<project>" --json
 basecamp projects wallpaper remove --in "<project>" --json
 ```
 
-- People and personal assistants follow project-edit permissions. Shared
-  agents are refused (403); do not retry or route around that refusal.
+- People and agents who can edit the project can change its wallpaper. Others
+  get 403; do not retry or route around that refusal.
 - The CLI checks the file's size and MIME hint before uploading; leaf help
   names the limits. Server image validations still apply. `--mode` is `fill`
   or `tile`, and leaving it out keeps the current mode.
@@ -384,8 +384,8 @@ EOF
 With `--format html` nothing is embedded for you: run
 `basecamp embeds create <url> --json` and put its `attachment` tag in the HTML.
 
-Mentions need no HTML. For deterministic ones, use the syntax people and
-comment results print, such as `[@Name](mention:SGID)`; leaf help says where
+Mentions need no HTML. For deterministic ones, use `[@Name](person:ID)` with an
+id from `people list`, or the syntax comment results print; leaf help says where
 mentions work.
 
 ## Errors and recovery

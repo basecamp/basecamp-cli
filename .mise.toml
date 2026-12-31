@@ -18,3 +18,6 @@ zizmor = "1.30.0"
 # Ruby's own regex engine, so bin/ci needs the same Ruby CI uses — a different
 # engine would answer a different question.
 ruby = "3.4"
+# Keep in sync with the GITLEAKS_VERSION pin in .github/workflows/security.yml
+# and the gitleaks `rev:` in .pre-commit-config.yaml.
+gitleaks = "8.30.1"
