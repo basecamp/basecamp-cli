@@ -496,7 +496,7 @@ which still means the trash on a plan that has one.`,
 			}
 			var opts []output.ResponseOption
 			if !planKnown {
-				summary = "Project deleted"
+				status, summary = "unknown", "Project deleted"
 				opts = append(opts, output.WithDiagnostic("Couldn't check whether the project went to the trash or is gone for good, which depends on the account's plan"))
 			}
 			opts = append(opts, output.WithSummary(summary))

@@ -83,5 +83,6 @@ func TestProjectsDeleteReadsWhatBecameOfTheProject(t *testing.T) {
 		app, out := setupMessagesMockApp(t, &projectDeleteAPI{after: after})
 		require.NoError(t, executeMessagesCommand(NewProjectsCmd(), app, "delete", "123", "--permanent"))
 		assert.Contains(t, out.String(), says)
+		assert.NotContains(t, out.String(), `"status": "deleted"`)
 	}
 }

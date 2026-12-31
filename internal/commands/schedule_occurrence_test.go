@@ -43,8 +43,9 @@ type occurrenceChangeAPI struct {
 	status int
 	answer string
 	// subscribers are who is subscribed to event 789 and the date read, a page
-	// of two at a time; unreadable and unwritable make a request for them fail.
-	subscribers            []int64
+	// of two at a time, unless the date has its own in onDate; unreadable and
+	// unwritable make a request for them fail.
+	subscribers, onDate    []int64
 	unreadable, unwritable bool
 
 	puts       []map[string]any
@@ -77,12 +78,16 @@ func (a *occurrenceChangeAPI) RoundTrip(req *http.Request) (*http.Response, erro
 			status, body = http.StatusOK, `{"count": 0, "subscribers": []}`
 		default:
 			page, _ := strconv.Atoi(req.URL.Query().Get("page"))
-			start := min(max(page-1, 0)*2, len(a.subscribers))
+			subscribers := a.subscribers
+			if recording == "1001" && a.onDate != nil {
+				subscribers = a.onDate
+			}
+			start := min(max(page-1, 0)*2, len(subscribers))
 			var people []string
-			for _, id := range a.subscribers[start:min(start+2, len(a.subscribers))] {
+			for _, id := range subscribers[start:min(start+2, len(subscribers))] {
 				people = append(people, fmt.Sprintf(`{"id": %d, "name": "P"}`, id))
 			}
-			status, body = http.StatusOK, fmt.Sprintf(`{"count": %d, "subscribers": [%s]}`, len(a.subscribers), strings.Join(people, ","))
+			status, body = http.StatusOK, fmt.Sprintf(`{"count": %d, "subscribers": [%s]}`, len(subscribers), strings.Join(people, ","))
 		}
 	}
 	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}},
@@ -215,6 +220,13 @@ func TestScheduleUpdateFutureKeepsTheOtherSubscribers(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "basecamp subscriptions add 2000 21,22")
 	assert.NotContains(t, out, "stay subscribed")
+
+	// With no later date left, the date's own subscribers are the event's.
+	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers, onDate: []int64{23, 21},
+		answer: `{"id": 2000, "type": "Schedule::Entry", "summary": "Standup", "bucket": {"id": 123}}`}
+	_, err = changeOccurrence(t, api, "789", "--date", "2027-06-04", "--future", "--repeat-until", "2027-06-04")
+	require.NoError(t, err)
+	assert.Equal(t, []string{`2000 {"subscriptions":[13,21,22,23]}`}, api.subscribed)
 
 	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, unreadable: true}
 	_, err = changeOccurrence(t, api, future...)

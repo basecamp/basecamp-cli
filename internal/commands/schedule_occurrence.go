@@ -321,6 +321,11 @@ func (f *occurrenceFlags) apply(cmd *cobra.Command, app *appctx.App, entryID int
 			kept := map[int64][]int64{entry.ID: series}
 			if entry.RecurrenceSchedule != nil {
 				kept[read.ID] = occurrence
+			} else {
+				// What was the date's own is now the event's.
+				all := slices.Concat(series, occurrence)
+				slices.Sort(all)
+				kept[entry.ID] = slices.Compact(all)
 			}
 			if failed := resubscribe(cmd.Context(), app, kept, scopeArgs); failed != "" {
 				diagnostic = strings.TrimSpace(diagnostic + " " + failed)
