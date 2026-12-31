@@ -213,13 +213,12 @@ func TestScheduleUpdateFutureKeepsTheOtherSubscribers(t *testing.T) {
 	out, err := changeOccurrence(t, api, future...)
 	require.NoError(t, err)
 	assert.Equal(t, []string{`1001 {"subscriptions":[21,22]}`, `2000 {"subscriptions":[21,22]}`}, api.subscribed)
-	assert.Contains(t, out, "Its other subscribers stay subscribed")
+	assert.Contains(t, out, "Later dates someone has already opened keep only the participants")
 
 	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers, unwritable: true}
 	out, err = changeOccurrence(t, api, future...)
 	require.NoError(t, err)
 	assert.Contains(t, out, "basecamp subscriptions add 2000 21,22")
-	assert.NotContains(t, out, "stay subscribed")
 
 	// With no later date left, the date's own subscribers are the event's.
 	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers, onDate: []int64{23, 21},
@@ -305,22 +304,29 @@ func TestScheduleUpdateOccurrenceTurnsATimedDateIntoAnAllDayOne(t *testing.T) {
 func TestScheduleUpdateOccurrenceNeedsTheZoneWhenItDecidesTheDay(t *testing.T) {
 	phoenix := strings.ReplaceAll(weeklyOccurrenceJSON, "T14:", "T16:")
 	chicagoDecember := []string{"--starts-at", "2027-12-03T23:30:00-06:00", "--ends-at", "2027-12-03T23:45:00-06:00"}
+	// Troll station's clocks change by two hours: +02:00 in June, UTC in December.
+	troll := strings.ReplaceAll(weeklyOccurrenceJSON, "T14:", "T07:")
+	trollDecember := []string{"--starts-at", "2027-12-03T23:30:00Z", "--ends-at", "2027-12-03T23:45:00Z"}
 	phoenixDecember := []string{"--starts-at", "2027-12-03T00:30:00-07:00", "--ends-at", "2027-12-03T00:45:00-07:00"}
 	for name, tt := range map[string]struct {
 		read, zone string
 		times      []string
 		refusal    string
 	}{
-		"not named":            {weeklyOccurrenceJSON, "", chicagoDecember, "Can't tell whether it would start on 2027-12-04 or 2027-12-03"},
-		"named":                {weeklyOccurrenceJSON, "America/Chicago", chicagoDecember, ""},
-		"not named, no change": {phoenix, "", phoenixDecember, "Can't tell whether it would start on 2027-12-03 or 2027-12-02"},
-		"named, no change":     {phoenix, "America/Phoenix", phoenixDecember, ""},
-		"named wrong":          {phoenix, "Europe/London", phoenixDecember, "--time-zone Europe/London isn't the event's"},
-		"midday":               {weeklyOccurrenceJSON, "", []string{"--starts-at", "2027-12-03T12:00:00-06:00", "--ends-at", "2027-12-03T13:00:00-06:00"}, ""},
+		"not named":                      {weeklyOccurrenceJSON, "", chicagoDecember, "Can't tell whether it would start on 2027-12-04 or 2027-12-03"},
+		"named":                          {weeklyOccurrenceJSON, "America/Chicago", chicagoDecember, ""},
+		"not named, no change":           {phoenix, "", phoenixDecember, "Can't tell whether it would start on 2027-12-03 or 2027-12-02"},
+		"named, no change":               {phoenix, "America/Phoenix", phoenixDecember, ""},
+		"two-hour change":                {troll, "", trollDecember, "Can't tell"},
+		"two-hour change, named":         {troll, "Antarctica/Troll", trollDecember, ""},
+		"all-day given times, not named": {allDayOccurrenceJSON, "", chicagoDecember, "needs the event's time zone"},
+		"all-day given times, named":     {allDayOccurrenceJSON, "America/Chicago", chicagoDecember, ""},
+		"named wrong":                    {phoenix, "Europe/London", phoenixDecember, "--time-zone Europe/London isn't the event's"},
+		"midday":                         {weeklyOccurrenceJSON, "", []string{"--starts-at", "2027-12-03T12:00:00-06:00", "--ends-at", "2027-12-03T13:00:00-06:00"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := &occurrenceChangeAPI{read: tt.read}
-			args := append([]string{"789", "--date", "2027-06-04", "--future", "--repeat", "every 2 months", "--repeat-until", "2028-12-31"}, tt.times...)
+			args := append([]string{"789", "--date", "2027-06-04", "--future", "--all-day=false", "--repeat", "every 2 months", "--repeat-until", "2028-12-31"}, tt.times...)
 			if tt.zone != "" {
 				args = append(args, "--time-zone", tt.zone)
 			}

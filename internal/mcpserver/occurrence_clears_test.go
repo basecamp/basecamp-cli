@@ -27,9 +27,10 @@ func TestReplaceScheduleEntryOccurrenceRefusesUnnamedClears(t *testing.T) {
 			"action": "replace_schedule_entry_occurrence", "params": params})
 	}
 
-	text, isError := call(nil)
+	text, isError := call(map[string]any{"description": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"})
 	assert.True(t, isError)
-	assert.Contains(t, text, "leaves out description, participant_ids, all_day, url, highlighted, and Basecamp would clear that")
+	assert.Contains(t, text, "leaves out participant_ids, all_day, url, highlighted, and Basecamp would clear that")
+	assert.Empty(t, seen.seen(), "no embed is made for a refused call")
 
 	named := map[string]any{"description": "", "participant_ids": []any{}, "all_day": false, "url": nil, "highlighted": false}
 	text, isError = call(named)

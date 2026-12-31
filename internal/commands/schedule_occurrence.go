@@ -48,7 +48,7 @@ func (f *occurrenceFlags) register(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&f.future, "future", false, "With --date: change every later date too")
 	cmd.Flags().StringVar(&f.repeat, "repeat", "", "With --future: how often it repeats from --date on, e.g. \"every other week\" (default: as now)")
 	cmd.Flags().StringVar(&f.until, "repeat-until", "", "With --future: last date it can repeat on (default: as now)")
-	cmd.Flags().StringVar(&f.timeZone, "time-zone", "", "With --future: the time zone the event already repeats in, e.g. America/Chicago; needed only when the day it moves to depends on it")
+	cmd.Flags().StringVar(&f.timeZone, "time-zone", "", "With --future: the time zone the event already repeats in, e.g. America/Chicago; needed when the day it moves to depends on it, or an all-day event gets times")
 }
 
 // target reads the event and, from an occurrence's URL, the date to change.
@@ -207,8 +207,14 @@ func (f *occurrenceFlags) request(read *basecamp.ScheduleEntry, update *basecamp
 // date read. Across a daylight saving change that can differ on the new date,
 // so a start near midnight whose day depends on it needs --time-zone.
 func (f *occurrenceFlags) startDate(read *basecamp.ScheduleEntry, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, starts time.Time) (time.Time, error) {
-	if req.AllDay || read.AllDay {
+	if req.AllDay {
 		return calendarDate(starts), nil
+	}
+	if read.AllDay {
+		if f.zone == nil {
+			return time.Time{}, output.ErrUsageHint("Giving an all-day event times from a date on needs the event's time zone", "Name it with --time-zone, e.g. America/Chicago")
+		}
+		return calendarDate(starts.In(f.zone)), nil
 	}
 
 	repeat := read.RecurrenceSchedule
@@ -225,7 +231,8 @@ func (f *occurrenceFlags) startDate(read *basecamp.ScheduleEntry, req *basecamp.
 	if starts.Equal(read.StartsAt.Time) {
 		return date, nil
 	}
-	for _, other := range []time.Duration{offset - time.Hour, offset + time.Hour} {
+	// No zone's clocks change by more than two hours.
+	for _, other := range []time.Duration{offset - 2*time.Hour, offset + 2*time.Hour} {
 		if maybe := calendarDate(starts.UTC().Add(other)); !maybe.Equal(date) {
 			return time.Time{}, output.ErrUsageHint(
 				fmt.Sprintf("Can't tell whether it would start on %s or %s in the event's own time zone", date.Format(time.DateOnly), maybe.Format(time.DateOnly)),
@@ -329,9 +336,10 @@ func (f *occurrenceFlags) apply(cmd *cobra.Command, app *appctx.App, entryID int
 			}
 			if failed := resubscribe(cmd.Context(), app, kept, scopeArgs); failed != "" {
 				diagnostic = strings.TrimSpace(diagnostic + " " + failed)
-			} else if entry.RecurrenceSchedule != nil {
-				notice += " Its other subscribers stay subscribed, except to later dates someone has already opened, which keep only the participants."
 			}
+		}
+		if entry.RecurrenceSchedule != nil {
+			notice += " Later dates someone has already opened keep only the participants as subscribers."
 		}
 	}
 

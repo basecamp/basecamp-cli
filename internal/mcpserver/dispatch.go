@@ -96,6 +96,12 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 	if composite, ok := compositeHandlers[dom.Name()+"."+op.Action]; ok {
 		return composite(ctx, d.api, full, params)
 	}
+	// Ahead of the rich text, whose embeds are made before the request is.
+	if op.Action == "replace_schedule_entry_occurrence" {
+		if err := refuseUnnamedClears(params); err != nil {
+			return gateway.ErrorResult("%v", err), nil
+		}
+	}
 	// Rich text becomes HTML before mentions are folded into it: the mention
 	// markup goes inside the first block, which Markdown doesn't have yet.
 	notes, err := convertRichText(ctx, d.api, full, params)
@@ -273,11 +279,6 @@ func (d dispatcher) call(ctx context.Context, method, path string, body any) (*b
 func buildRequest(op *catalog.Operation, params map[string]any) (string, any, error) {
 	if op.Action == "ungroup_todolist_group" {
 		if err := refuseUngroupIntoItself(params); err != nil {
-			return "", nil, err
-		}
-	}
-	if op.Action == "replace_schedule_entry_occurrence" {
-		if err := refuseUnnamedClears(params); err != nil {
 			return "", nil, err
 		}
 	}
