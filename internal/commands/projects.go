@@ -445,10 +445,11 @@ func newProjectsDeleteCmd() *cobra.Command {
 		Long: `Move a project to the trash. Can be restored later.
 
 Some plans have no trash for projects: there, deleting one removes it for good.
-The command checks the account's plan first and refuses on such a plan unless
-you pass --permanent. It also refuses when it can't check, as only an
-administrator can see the plan: --permanent then deletes the project anyway,
-which still means the trash on a plan that has one.`,
+The command refuses on such a plan unless you pass --permanent.
+
+Only an administrator can see the plan. For anyone else the command archives
+the project on its way to the trash, since Basecamp refuses to archive on the
+plans that have no trash. Nothing is deleted if it does.`,
 		Annotations: map[string]string{"agent_notes": "Pass --permanent only when the person has agreed to lose the project for good. " +
 			"The plan's answer is limits.can_archive_and_trash_projects in basecamp accounts show."},
 		Args: cobra.ExactArgs(1),
@@ -470,8 +471,7 @@ which still means the trash on a plan that has one.`,
 
 			hasTrash, err := planHasProjectTrash(cmd.Context(), app)
 			if err != nil && !permanent {
-				return output.ErrUsageHint(fmt.Sprintf("Couldn't check whether the account's plan has a trash for projects (%v). Without one, deleting a project removes it for good", err),
-					"Only an administrator can see the plan. To delete the project whatever the plan, add --permanent; on a plan with a trash it still goes there")
+				return trashProjectByWayOfArchive(cmd.Context(), app, projectID)
 			}
 			if err == nil && !hasTrash && !permanent {
 				return output.ErrUsageHint("This account's plan has no trash for projects, so deleting one removes it for good",
@@ -507,8 +507,40 @@ which still means the trash on a plan that has one.`,
 		},
 	}
 
-	cmd.Flags().BoolVar(&permanent, "permanent", false, "Delete it even if that is for good, because the plan has no trash for projects or can't be checked")
+	cmd.Flags().BoolVar(&permanent, "permanent", false, "Delete it even if that is for good, because the plan has no trash for projects")
 	return cmd
+}
+
+// trashProjectByWayOfArchive trashes a project when the plan can't be read.
+// Basecamp refuses to archive a project on just the plans where trashing one
+// deletes it for good, and asks the same permission for both, so a project it
+// archives is safe to trash. Archiving first notifies nobody and changes
+// nothing about what a restore brings back.
+func trashProjectByWayOfArchive(ctx context.Context, app *appctx.App, projectID int64) error {
+	projects := app.Account().Projects()
+	project, err := projects.Get(ctx, projectID)
+	if err != nil {
+		return convertSDKError(err)
+	}
+
+	// Archiving a project in the trash would take it out of there.
+	if project.Status != "trashed" {
+		if err := projects.Archive(ctx, projectID); err != nil {
+			failure := output.AsError(convertSDKError(err))
+			if basecamp.AsError(err).Code == basecamp.CodeForbidden {
+				failure.Message = "Nothing was deleted: Basecamp refused to archive the project first. Either the account's plan has no trash for projects, so deleting this one would be for good, or you aren't allowed to delete it"
+				failure.Hint = "An administrator can see the plan. To delete the project even if that is for good, add --permanent"
+			}
+			return failure
+		}
+		if err := projects.Trash(ctx, projectID); err != nil {
+			failure := output.AsError(convertSDKError(err))
+			failure.Message = "The project was archived, on its way to the trash, but may not have got there: " + failure.Message
+			failure.Hint = "Run the same command again to trash it, or open the project in Basecamp to restore it"
+			return failure
+		}
+	}
+	return app.OK(map[string]any{"id": projectID, "status": "trashed"}, output.WithSummary("Project moved to trash"))
 }
 
 // planHasProjectTrash reports whether deleting a project puts it in the trash,
