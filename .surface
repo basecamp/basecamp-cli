@@ -42,6 +42,8 @@ ARG basecamp bubble-up remove 00 <id|url>
 ARG basecamp calendars show 00 <id|url>
 ARG basecamp calendars update 00 <id|url>
 ARG basecamp calendars update 01 <color>
+ARG basecamp campfire command 00 <chatbot>
+ARG basecamp campfire command 01 <command>
 ARG basecamp campfire delete 00 <id|url>
 ARG basecamp campfire line 00 <id|url>
 ARG basecamp campfire post 00 <message>
@@ -50,7 +52,7 @@ ARG basecamp campfire reply 01 <message>
 ARG basecamp campfire show 00 <id|url>
 ARG basecamp campfire update 00 <id|url>
 ARG basecamp campfire update 01 [content]
-ARG basecamp campfire upload 00 <file>
+ARG basecamp campfire upload 00 <file>...
 ARG basecamp cards archive 00 <id|url>
 ARG basecamp cards column color 00 <id|url>
 ARG basecamp cards column copy 00 <id|url>
@@ -83,6 +85,8 @@ ARG basecamp cards update 00 <id|url>
 ARG basecamp cards wormholes delete 00 <id>
 ARG basecamp cards wormholes rm 00 <id>
 ARG basecamp cards wormholes update 00 <id>
+ARG basecamp chat command 00 <chatbot>
+ARG basecamp chat command 01 <command>
 ARG basecamp chat delete 00 <id|url>
 ARG basecamp chat line 00 <id|url>
 ARG basecamp chat post 00 <message>
@@ -91,7 +95,7 @@ ARG basecamp chat reply 01 <message>
 ARG basecamp chat show 00 <id|url>
 ARG basecamp chat update 00 <id|url>
 ARG basecamp chat update 01 [content]
-ARG basecamp chat upload 00 <file>
+ARG basecamp chat upload 00 <file>...
 ARG basecamp checkin answer 00 <id|url>
 ARG basecamp checkin answer create 00 <question-id>
 ARG basecamp checkin answer create 01 <content>
@@ -381,7 +385,7 @@ ARG basecamp ping post 01 <message>
 ARG basecamp ping show 00 <ping>
 ARG basecamp ping start 00 <person>...
 ARG basecamp ping upload 00 <ping>
-ARG basecamp ping upload 01 <file>
+ARG basecamp ping upload 01 <file>...
 ARG basecamp ping with 00 <person>...
 ARG basecamp pings messages 00 <ping>
 ARG basecamp pings post 00 <ping>
@@ -389,7 +393,7 @@ ARG basecamp pings post 01 <message>
 ARG basecamp pings show 00 <ping>
 ARG basecamp pings start 00 <person>...
 ARG basecamp pings upload 00 <ping>
-ARG basecamp pings upload 01 <file>
+ARG basecamp pings upload 01 <file>...
 ARG basecamp pings with 00 <person>...
 ARG basecamp profile create 00 <name>
 ARG basecamp profile delete 00 <name>
@@ -713,6 +717,7 @@ CMD basecamp calendars
 CMD basecamp calendars show
 CMD basecamp calendars update
 CMD basecamp campfire
+CMD basecamp campfire command
 CMD basecamp campfire delete
 CMD basecamp campfire line
 CMD basecamp campfire list
@@ -762,6 +767,7 @@ CMD basecamp cards wormholes ls
 CMD basecamp cards wormholes rm
 CMD basecamp cards wormholes update
 CMD basecamp chat
+CMD basecamp chat command
 CMD basecamp chat delete
 CMD basecamp chat line
 CMD basecamp chat list
@@ -3117,6 +3123,28 @@ FLAG basecamp campfire --stats type=bool
 FLAG basecamp campfire --styled type=bool
 FLAG basecamp campfire --todolist type=string
 FLAG basecamp campfire --verbose type=count
+FLAG basecamp campfire command --account type=string
+FLAG basecamp campfire command --agent type=bool
+FLAG basecamp campfire command --cache-dir type=string
+FLAG basecamp campfire command --count type=bool
+FLAG basecamp campfire command --help type=bool
+FLAG basecamp campfire command --hints type=bool
+FLAG basecamp campfire command --ids-only type=bool
+FLAG basecamp campfire command --in type=string
+FLAG basecamp campfire command --jq type=string
+FLAG basecamp campfire command --json type=bool
+FLAG basecamp campfire command --markdown type=bool
+FLAG basecamp campfire command --md type=bool
+FLAG basecamp campfire command --no-hints type=bool
+FLAG basecamp campfire command --no-stats type=bool
+FLAG basecamp campfire command --profile type=string
+FLAG basecamp campfire command --project type=string
+FLAG basecamp campfire command --quiet type=bool
+FLAG basecamp campfire command --room type=string
+FLAG basecamp campfire command --stats type=bool
+FLAG basecamp campfire command --styled type=bool
+FLAG basecamp campfire command --todolist type=string
+FLAG basecamp campfire command --verbose type=count
 FLAG basecamp campfire delete --account type=string
 FLAG basecamp campfire delete --agent type=bool
 FLAG basecamp campfire delete --cache-dir type=string
@@ -4282,6 +4310,28 @@ FLAG basecamp chat --stats type=bool
 FLAG basecamp chat --styled type=bool
 FLAG basecamp chat --todolist type=string
 FLAG basecamp chat --verbose type=count
+FLAG basecamp chat command --account type=string
+FLAG basecamp chat command --agent type=bool
+FLAG basecamp chat command --cache-dir type=string
+FLAG basecamp chat command --count type=bool
+FLAG basecamp chat command --help type=bool
+FLAG basecamp chat command --hints type=bool
+FLAG basecamp chat command --ids-only type=bool
+FLAG basecamp chat command --in type=string
+FLAG basecamp chat command --jq type=string
+FLAG basecamp chat command --json type=bool
+FLAG basecamp chat command --markdown type=bool
+FLAG basecamp chat command --md type=bool
+FLAG basecamp chat command --no-hints type=bool
+FLAG basecamp chat command --no-stats type=bool
+FLAG basecamp chat command --profile type=string
+FLAG basecamp chat command --project type=string
+FLAG basecamp chat command --quiet type=bool
+FLAG basecamp chat command --room type=string
+FLAG basecamp chat command --stats type=bool
+FLAG basecamp chat command --styled type=bool
+FLAG basecamp chat command --todolist type=string
+FLAG basecamp chat command --verbose type=count
 FLAG basecamp chat delete --account type=string
 FLAG basecamp chat delete --agent type=bool
 FLAG basecamp chat delete --cache-dir type=string
@@ -23275,6 +23325,7 @@ SUB basecamp calendars
 SUB basecamp calendars show
 SUB basecamp calendars update
 SUB basecamp campfire
+SUB basecamp campfire command
 SUB basecamp campfire delete
 SUB basecamp campfire line
 SUB basecamp campfire list
@@ -23324,6 +23375,7 @@ SUB basecamp cards wormholes ls
 SUB basecamp cards wormholes rm
 SUB basecamp cards wormholes update
 SUB basecamp chat
+SUB basecamp chat command
 SUB basecamp chat delete
 SUB basecamp chat line
 SUB basecamp chat list

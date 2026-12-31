@@ -103,3 +103,11 @@ setup_file() {
   assert_success
   assert_json_value '.ok' 'true'
 }
+
+@test "campfire command sends a chatbot command" {
+  # No chatbot has this name, so Basecamp posts the command and nothing answers.
+  run_smoke basecamp campfire command smoke_no_such_bot "ping $(date +%s)" \
+    --room "$QA_CAMPFIRE" -p "$QA_PROJECT" --json
+  assert_success
+  assert_json_value '.data.queued' 'true'
+}
