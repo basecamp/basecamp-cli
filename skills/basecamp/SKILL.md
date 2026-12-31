@@ -384,8 +384,8 @@ EOF
 With `--format html` nothing is embedded for you: run
 `basecamp embeds create <url> --json` and put its `attachment` tag in the HTML.
 
-Mentions need no HTML. For deterministic ones, use the syntax people and
-comment results print, such as `[@Name](mention:SGID)`; leaf help says where
+Mentions need no HTML. For deterministic ones, use `[@Name](person:ID)` with an
+id from `people list`, or the syntax comment results print; leaf help says where
 mentions work.
 
 ## Errors and recovery

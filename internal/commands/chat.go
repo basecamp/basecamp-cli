@@ -546,6 +546,9 @@ func postToChat(cmd *cobra.Command, app *appctx.App, chatIDInt, originalID int64
 		if contentType == "" {
 			mentionInput = richtext.MarkdownToHTML(content)
 		}
+		if err := richtext.CheckAttachments(mentionInput); err != nil {
+			return unusableSGIDUsage(err)
+		}
 		result, resolveErr := resolve(cmd.Context(), mentionInput)
 		if resolveErr != nil {
 			return resolveErr
@@ -1274,6 +1277,9 @@ edit to rich text.`,
 			default:
 				if ct == "" {
 					messageContent = richtext.MarkdownToHTML(messageContent)
+				}
+				if err := richtext.CheckAttachments(messageContent); err != nil {
+					return unusableSGIDUsage(err)
 				}
 				resolve := func(ctx context.Context, html string) (richtext.MentionResult, error) {
 					return resolveMentions(ctx, app.Names, mentionScope(app, urlProjectID, resolvedProjectID, *project, app.Flags.Project), html)

@@ -1353,7 +1353,10 @@ Use - as the content argument to read the todo title from stdin:
 			// Process description with Markdown + mentions + attachments
 			var mentionNotice string
 			if description != "" || len(attachFiles) > 0 {
-				descHTML := richTextToHTML(cmd, description)
+				descHTML, err := richTextToHTML(cmd, description)
+				if err != nil {
+					return err
+				}
 
 				// Resolve inline images
 				descHTML, descErr := resolveLocalImages(cmd, app, descHTML)
@@ -1664,8 +1667,12 @@ that repeats keeps doing so unless you change it here or clear its dates:
 			// todo can't orphan uploaded attachments.
 			var descHTML, mentionNotice string
 			if !clearDescription && description != "" {
+				descHTML, err = richTextToHTML(cmd, description)
+				if err != nil {
+					return err
+				}
 				mentionResult, mentionErr := resolveMentions(cmd.Context(), app.Names,
-					mentionScope(app, urlProjectID, projectFlagValue(cmd), app.Flags.Project), richTextToHTML(cmd, description))
+					mentionScope(app, urlProjectID, projectFlagValue(cmd), app.Flags.Project), descHTML)
 				if mentionErr != nil {
 					return mentionErr
 				}
@@ -2183,8 +2190,11 @@ Examples:
 			commentHTML := comment
 			var mentionNotice string
 			if comment != "" {
-				commentHTML = richTextToHTML(cmd, comment)
 				var pipelineErr error
+				commentHTML, pipelineErr = richTextToHTML(cmd, comment)
+				if pipelineErr != nil {
+					return pipelineErr
+				}
 				commentHTML, pipelineErr = resolveLocalImages(cmd, app, commentHTML)
 				if pipelineErr != nil {
 					return pipelineErr
