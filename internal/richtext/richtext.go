@@ -75,6 +75,7 @@ var (
 	reAttachment        = regexp.MustCompile(`(?i)<bc-attachment[^>]*filename="([^"]*)"[^>]*/?\s*>`)
 	reAttachNoFile      = regexp.MustCompile(`(?i)<bc-attachment[^>]*/?\s*>`)
 	reAttachClose       = regexp.MustCompile(`(?i)</bc-attachment>`)
+	reEmbedFigure       = regexp.MustCompile(`(?is)<figure\s[^>]*?data-embed-url="([^"]+)"[^>]*>(.*?)</figure>`)
 	reStripTags         = regexp.MustCompile(`<[^>]+>`)
 	reMultiNewline      = regexp.MustCompile(`\n{3,}`)
 )
@@ -784,6 +785,9 @@ func HTMLToMarkdown(html string) string {
 	// Normalize whitespace
 	html = strings.TrimSpace(html)
 
+	// Embeds — the player means nothing here, so show the address it plays.
+	html = reEmbedFigure.ReplaceAllStringFunc(html, embedFigureHTML)
+
 	// Handle block elements first (order matters)
 	// Headings
 	html = reH1.ReplaceAllString(html, "# $1\n\n")
@@ -905,6 +909,28 @@ func HTMLToMarkdown(html string) string {
 	}
 
 	return strings.TrimSpace(html)
+}
+
+// embedFigureHTML reduces an embed Basecamp rendered, a <figure> holding a
+// player or picture, to its address and any caption, each on its own line. Both
+// stay escaped, for the caller to decode with the rest of the document.
+func embedFigureHTML(s string) string {
+	match := reEmbedFigure.FindStringSubmatch(s)
+	text := "<br>" + match[1] + "<br>"
+	if caption := reMentionFigcaption.FindStringSubmatch(match[2]); len(caption) >= 2 {
+		if words := strings.TrimSpace(reStripTags.ReplaceAllString(caption[1], "")); words != "" {
+			text += words + "<br>"
+		}
+	}
+	return text
+}
+
+// HasEmbed reports whether s holds an embed Basecamp rendered. A line that is
+// only an embed has none of the tags IsHTML looks for, and IsHTML also judges
+// what people type, where a <figure> is not a sign of rich text.
+// Like IsHTML, it leaves out what is in Markdown code.
+func HasEmbed(s string) bool {
+	return reEmbedFigure.MatchString(stripMarkdownCode(s))
 }
 
 // mentionMarkdown converts one <bc-attachment> mention element to bold
@@ -1989,11 +2015,7 @@ func IsHTML(s string) bool {
 		return false
 	}
 
-	// Strip fenced code blocks and backtick code spans so that HTML tags
-	// appearing inside code contexts don't trigger a false positive.
-	stripped := reFencedBlock.ReplaceAllString(s, "")
-	stripped = reCodeSpan.ReplaceAllString(stripped, "")
-
+	stripped := stripMarkdownCode(s)
 	for _, match := range reSafeTag.FindAllStringIndex(stripped, -1) {
 		if !isEscapedAt(stripped, match[0]) {
 			return true
@@ -2001,6 +2023,12 @@ func IsHTML(s string) bool {
 	}
 
 	return false
+}
+
+// stripMarkdownCode removes fenced code blocks and backtick code spans, so that
+// HTML tags inside them don't count as HTML.
+func stripMarkdownCode(s string) string {
+	return reCodeSpan.ReplaceAllString(reFencedBlock.ReplaceAllString(s, ""), "")
 }
 
 // reTableHTML matches a real <table> tag — with attributes (`<table …>`), bare
