@@ -2,6 +2,7 @@ package richtext
 
 import (
 	"bytes"
+	"fmt"
 	"regexp"
 	"slices"
 	"sort"
@@ -56,6 +57,69 @@ func HasAttachmentInMarkdown(md string) bool {
 	return slices.ContainsFunc(markdownAttachmentTags(md), func(tag attachmentTag) bool {
 		return tag.kind != html.EndTagToken
 	})
+}
+
+// UnusableSGIDError reports a mention or attachment whose sgid is empty or a
+// placeholder such as "null": what is left when a value that wasn't there is
+// put into the text. Basecamp accepts one and then shows ☒, or nothing, where
+// the person or file should be.
+type UnusableSGIDError struct {
+	Source string // the mention or tag as written
+}
+
+func (e *UnusableSGIDError) Error() string {
+	return e.Source + " has no usable sgid, so it would mention or attach nothing"
+}
+
+// usableSGID reports whether sgid could name a record. It catches only what
+// common languages write for a missing value; whether a real-looking one is
+// valid is for Basecamp to say.
+func usableSGID(sgid string) bool {
+	switch strings.ToLower(strings.TrimSpace(sgid)) {
+	case "", "null", "undefined", "none", "nil", "<nil>":
+		return false
+	default:
+		return true
+	}
+}
+
+// CheckAttachments returns an UnusableSGIDError for the first <bc-attachment>
+// in html whose sgid attribute is there but names nothing. A tag with no sgid
+// attribute carries its content itself and passes.
+func CheckAttachments(s string) error {
+	if !hasAttachmentTag(s) {
+		return nil
+	}
+	return checkAttachmentTags(attachmentTagsIn([]byte(s), []text.Segment{text.NewSegment(0, len(s))}))
+}
+
+// CheckAttachmentsInMarkdown is CheckAttachments for Markdown. As in
+// CollapseAttachmentsInMarkdown, a tag written in code or escaped with a
+// backslash does not count.
+func CheckAttachmentsInMarkdown(md string) error {
+	if !hasAttachmentTag(md) {
+		return nil
+	}
+	return checkAttachmentTags(markdownAttachmentTags(md))
+}
+
+func checkAttachmentTags(tags []attachmentTag) error {
+	for _, tag := range tags {
+		if tag.kind == html.EndTagToken {
+			continue
+		}
+		z := html.NewTokenizer(strings.NewReader(tag.raw))
+		z.Next()
+		for _, attr := range z.Token().Attr {
+			if attr.Key == "sgid" {
+				if !usableSGID(attr.Val) {
+					return &UnusableSGIDError{Source: fmt.Sprintf("<bc-attachment sgid=%q>", attr.Val)}
+				}
+				break // the first of a repeated attribute is the one that counts
+			}
+		}
+	}
+	return nil
 }
 
 func hasAttachmentTag(s string) bool {

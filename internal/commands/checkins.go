@@ -1403,7 +1403,10 @@ func newCheckinsAnswerCreateCmd(project *string) *cobra.Command {
 				effectiveGroupOn = checkinsNow().Format("2006-01-02")
 			}
 
-			html := richTextToHTML(cmd, content)
+			html, err := richTextToHTML(cmd, content)
+			if err != nil {
+				return err
+			}
 
 			// Resolve inline images
 			html, imgErr := resolveLocalImages(cmd, app, html)
@@ -1554,7 +1557,11 @@ as it is:
 				}
 				answerHTML = richtext.CollapseAttachments(current.Content)
 			} else {
-				answerHTML, err = resolveLocalImages(cmd, app, richTextToHTML(cmd, content))
+				answerHTML, err = richTextToHTML(cmd, content)
+				if err != nil {
+					return err
+				}
+				answerHTML, err = resolveLocalImages(cmd, app, answerHTML)
 				if err != nil {
 					return err
 				}

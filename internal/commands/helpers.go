@@ -915,7 +915,7 @@ func resolveMentions(ctx context.Context, resolver *names.Resolver, scope names.
 // command whose mentions draw on a fixed set of people rather than the
 // pingable set.
 func resolveMentionsWith(html string, byName func(name string) (*names.Person, error), byFullName func(name string, candidates []string) (*names.Person, int, error), byID func(id int64) (*names.Person, error)) (richtext.MentionResult, error) {
-	return richtext.ResolveMentions(html,
+	result, err := richtext.ResolveMentions(html,
 		func(name string) (string, string, error) {
 			return mentionedPerson(byName(name))
 		},
@@ -942,6 +942,7 @@ func resolveMentionsWith(html string, byName func(name string) (*names.Person, e
 			return person.AttachableSGID, person.Name, nil
 		},
 	)
+	return result, unusableSGIDUsage(err)
 }
 
 // mentionedPerson turns a name lookup's answer into the mention's SGID and

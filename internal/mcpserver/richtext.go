@@ -167,6 +167,9 @@ func embedsURLs(op *catalog.Operation) bool {
 // for the commands. The notes it returns are for the caller to read beside the
 // result: what the commands print as warnings.
 func convertRichText(ctx context.Context, api API, op *catalog.Operation, params map[string]any) ([]string, error) {
+	if op.ID == "CreateCampfireLine" {
+		return nil, checkChatLine(params)
+	}
 	field, ok := richTextFields[op.ID]
 	if !ok {
 		return nil, nil
@@ -191,10 +194,16 @@ func convertRichText(ctx context.Context, api API, op *catalog.Operation, params
 	}
 
 	if format == formatHTML {
+		if err := richtext.CheckAttachments(content); err != nil {
+			return nil, unusableSGID(err)
+		}
 		holder[name] = richtext.CollapseAttachments(content)
 		return nil, nil
 	}
 
+	if err := richtext.CheckAttachmentsInMarkdown(content); err != nil {
+		return nil, unusableSGID(err)
+	}
 	var notes []string
 	content = richtext.CollapseAttachmentsInMarkdown(content)
 	if !stated && richtext.HasRichTextHTML(content) {
@@ -214,6 +223,25 @@ func convertRichText(ctx context.Context, api API, op *catalog.Operation, params
 		notes = append(notes, strings.TrimSpace(warnings.String()))
 	}
 	return notes, nil
+}
+
+// checkChatLine refuses a chat line sent as HTML with an attachment tag whose
+// sgid was never filled in: Basecamp would drop the tag without a word.
+func checkChatLine(params map[string]any) error {
+	content, _ := params["content"].(string)
+	contentType, _ := params["content_type"].(string)
+	if contentType != "text/html" {
+		return nil
+	}
+	if err := richtext.CheckAttachments(content); err != nil {
+		return unusableSGID(err)
+	}
+	return nil
+}
+
+// unusableSGID says where the sgid an attachment tag needs comes from.
+func unusableSGID(err error) error {
+	return fmt.Errorf("%w. Use the attachable_sgid Basecamp gives for the person or file", err)
 }
 
 // richTextFormat takes format out of params, and reports whether the caller

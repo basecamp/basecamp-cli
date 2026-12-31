@@ -554,6 +554,9 @@ func setupPeopleMockServer(t *testing.T, accountID string, projectID int64) *htt
 			resp := map[string]any{"granted": []any{}, "revoked": []any{}}
 			if ids, ok := req["grant"].([]any); ok {
 				for _, id := range ids {
+					if fmt.Sprint(id) == "2002" {
+						continue // a client, whom Basecamp skips without a word
+					}
 					resp["granted"] = append(resp["granted"].([]any), map[string]any{
 						"id": id, "name": fmt.Sprintf("Person %v", id),
 					})
@@ -561,6 +564,9 @@ func setupPeopleMockServer(t *testing.T, accountID string, projectID int64) *htt
 			}
 			if ids, ok := req["revoke"].([]any); ok {
 				for _, id := range ids {
+					if fmt.Sprint(id) == "2002" {
+						continue // not on the project
+					}
 					resp["revoked"] = append(resp["revoked"].([]any), map[string]any{
 						"id": id, "name": fmt.Sprintf("Person %v", id),
 					})
@@ -802,6 +808,41 @@ func TestPeopleRemoveIn(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &result), "output: %s", buf.String())
 	require.Len(t, result.Data.Revoked, 1)
 	assert.Equal(t, int64(1001), result.Data.Revoked[0].ID)
+}
+
+// TestPeopleAccessReportsWhoBasecampSkipped: Basecamp answers 200 and leaves
+// out whoever it did not add or remove, so the count and the notice come from
+// its answer and not from what was asked.
+func TestPeopleAccessReportsWhoBasecampSkipped(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		summary string
+		notice  string
+	}{
+		{"add some", []string{"add", "1001", "2002"}, "Added 1 person(s)", "Not added: 2002."},
+		{"add none", []string{"add", "2002"}, "Added 0 person(s)", "basecamp people clients add <id> --in 55555"},
+		{"add all", []string{"add", "1001"}, "Added 1 person(s)", ""},
+		{"remove some", []string{"remove", "1001", "2002"}, "Removed 1 person(s)", "Not removed (not on the project): 2002"},
+		{"remove all", []string{"remove", "1001"}, "Removed 1 person(s)", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, buf := setupPeopleMockApp(t, setupPeopleMockServer(t, "99999", 55555))
+			require.NoError(t, executePeopleCommand(NewPeopleCmd(), app, append(tc.args, "--in", "55555")...))
+
+			var result struct {
+				Summary string `json:"summary"`
+				Notice  string `json:"notice"`
+			}
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &result), "output: %s", buf.String())
+			assert.Contains(t, result.Summary, tc.summary)
+			if tc.notice == "" {
+				assert.Empty(t, result.Notice)
+			} else {
+				assert.Contains(t, result.Notice, tc.notice)
+			}
+		})
+	}
 }
 
 // TestPeopleAddNoProject verifies that omitting --project/--in returns a usage error.

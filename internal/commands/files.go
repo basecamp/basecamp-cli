@@ -1142,6 +1142,15 @@ func runUploadFile(cmd *cobra.Command, project, vaultID, filePath, description s
 	}
 	defer f.Close()
 
+	// A description that can't be sent is refused before the file is staged.
+	descHTML := ""
+	if description != "" {
+		descHTML, err = richTextToHTML(cmd, description)
+		if err != nil {
+			return err
+		}
+	}
+
 	resp, err := app.Account().Attachments().Create(cmd.Context(), filename, contentType, f)
 	if err != nil {
 		return convertSDKError(err)
@@ -1158,7 +1167,6 @@ func runUploadFile(cmd *cobra.Command, project, vaultID, filePath, description s
 		req.Notify = &notify.notify
 	}
 	if description != "" {
-		descHTML := richTextToHTML(cmd, description)
 		descHTML, resolveErr := resolveLocalImages(cmd, app, descHTML)
 		if resolveErr != nil {
 			return resolveErr
@@ -1549,7 +1557,10 @@ Use - as the content argument to read the document body from stdin:
 
 			// Create document using SDK
 			// Convert Markdown content to HTML
-			html := richTextToHTML(cmd, content)
+			html, err := richTextToHTML(cmd, content)
+			if err != nil {
+				return err
+			}
 
 			// Resolve inline images
 			html, imgErr := resolveLocalImages(cmd, app, html)
@@ -2029,7 +2040,10 @@ You can pass either an upload ID or a Basecamp URL:
 			if cmd.Flags().Changed("description") {
 				descHTML := ""
 				if description != "" {
-					descHTML = richTextToHTML(cmd, description)
+					descHTML, err = richTextToHTML(cmd, description)
+					if err != nil {
+						return err
+					}
 					if descHTML, err = resolveLocalImages(cmd, app, descHTML); err != nil {
 						return err
 					}
@@ -2346,7 +2360,11 @@ Uploads and folders take neither.`,
 						req.BaseName = title
 					}
 					if nonDocContentSet {
-						descHTML, err := resolveLocalImages(cmd, app, richTextToHTML(cmd, content))
+						descHTML, err := richTextToHTML(cmd, content)
+						if err != nil {
+							return err
+						}
+						descHTML, err = resolveLocalImages(cmd, app, descHTML)
 						if err != nil {
 							return err
 						}
@@ -2419,7 +2437,11 @@ Uploads and folders take neither.`,
 								req.BaseName = title
 							}
 							if nonDocContentSet {
-								descHTML, err := resolveLocalImages(cmd, app, richTextToHTML(cmd, content))
+								descHTML, err := richTextToHTML(cmd, content)
+								if err != nil {
+									return err
+								}
+								descHTML, err = resolveLocalImages(cmd, app, descHTML)
 								if err != nil {
 									return err
 								}
@@ -2542,8 +2564,11 @@ func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingD
 
 	var docHTML string
 	if setContent && content != "" {
-		docHTML = richTextToHTML(cmd, content)
 		var err error
+		docHTML, err = richTextToHTML(cmd, content)
+		if err != nil {
+			return nil, err
+		}
 		docHTML, err = resolveLocalImages(cmd, app, docHTML)
 		if err != nil {
 			return nil, err

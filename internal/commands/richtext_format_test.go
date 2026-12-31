@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
 // Rich-text conversion is decided in one place. A command converting content
@@ -294,4 +295,81 @@ func TestCommentsUpdateCollapsesAMentionCopiedFromTheAPI(t *testing.T) {
 			assert.Equal(t, want, sentContent(t, transport))
 		})
 	}
+}
+
+func requireUnusableSGID(t *testing.T, err error) {
+	t.Helper()
+	require.Error(t, err)
+	var e *output.Error
+	require.ErrorAs(t, err, &e)
+	assert.Equal(t, output.CodeUsage, e.Code)
+	assert.Contains(t, e.Message, "no usable sgid")
+	assert.Contains(t, e.Hint, "@First.Last")
+	assert.Contains(t, e.Hint, "basecamp people show <id>")
+}
+
+// An sgid interpolated from a field that wasn't there used to post a mention
+// of nobody.
+func TestAnUnusableSGIDIsRefusedBeforeAnythingIsSent(t *testing.T) {
+	const tag = `Hi <bc-attachment sgid="null" content-type="application/vnd.basecamp.mention"></bc-attachment>`
+
+	for _, args := range [][]string{
+		{"create", "789", tag},
+		{"create", "789", tag, "--format", "html"},
+		{"create", "789", "Hi [@Jane](mention:null)"},
+		{"update", "1234", tag, "--overwrite"},
+	} {
+		transport := &mockCommentWriteTransport{}
+		_, err := runCommentWithStderr(t, transport, "", args...)
+		requireUnusableSGID(t, err)
+		assert.Empty(t, transport.capturedBodies, "%v", args)
+	}
+
+	for _, args := range [][]string{
+		{"post", tag},
+		{"post", tag, "--content-type", "text/html"},
+		{"post", "Hi [@Jane](mention:null)"},
+	} {
+		t.Setenv("BASECAMP_NO_KEYRING", "1")
+		transport := &mockChatMentionTransport{}
+		app, _ := newTestAppWithTransport(t, transport)
+		requireUnusableSGID(t, executeChatCommand(NewChatCmd(), app, args...))
+		assert.Empty(t, transport.capturedBody, "%v", args)
+	}
+
+	for _, args := range [][]string{
+		{"update", "111", tag},
+		{"update", "111", tag, "--content-type", "text/html"},
+	} {
+		transport := &mockChatUpdateTransport{}
+		app, _ := newChatDeleteTestApp(transport)
+		requireUnusableSGID(t, executeChatCommand(NewChatCmd(), app, args...))
+		assert.Empty(t, transport.capturedBody, "%v", args)
+	}
+}
+
+// A refused mention must not leave the image beside it uploaded.
+func TestAnUnusableMentionIsRefusedBeforeALocalImageIsUploaded(t *testing.T) {
+	image := filepath.Join(t.TempDir(), "shot.png")
+	require.NoError(t, os.WriteFile(image, []byte("png"), 0o600))
+
+	for _, content := range []string{
+		"![shot](" + image + ")\n\nHi [@Jane](mention:null)",
+		"![shot](" + image + ")\n\nHi @sgid:null",
+	} {
+		transport := &mockCommentWriteTransport{}
+		_, err := runCommentWithStderr(t, transport, "", "create", "789", content)
+		requireUnusableSGID(t, err)
+		assert.Empty(t, transport.capturedBodies, content)
+	}
+}
+
+func TestUploadsCreateRefusesAnUnusableSGIDBeforeStagingTheFile(t *testing.T) {
+	transport := &mockFilesCreateTransport{}
+	app, _ := setupMessagesMockApp(t, transport)
+
+	err := executeMessagesCommand(NewFilesCmd(), app, "uploads", "create", writeTempUpload(t),
+		"--description", `<bc-attachment sgid=""></bc-attachment>`)
+	requireUnusableSGID(t, err)
+	assert.Empty(t, transport.postPaths)
 }

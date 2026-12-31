@@ -540,7 +540,7 @@ const maxWallpaperMB = 10
 var wallpaperModes = []string{"fill", "tile"}
 
 func wallpaperAgentNotes() map[string]string {
-	return map[string]string{"agent_notes": "People and personal assistants follow project-edit permissions; shared agents are refused (403)\n.data.wallpaper is {url, mode}, absent when there is none; url requires authentication and redirects to the image"}
+	return map[string]string{"agent_notes": "People and agents who can edit the project can change its wallpaper; others get 403\n.data.wallpaper is {url, mode}, absent when there is none; url requires authentication and redirects to the image"}
 }
 
 func newProjectsWallpaperCmd() *cobra.Command {
@@ -551,8 +551,7 @@ func newProjectsWallpaperCmd() *cobra.Command {
 		Long: `Set, lay out, or remove a project's wallpaper.
 
 The project comes from --project (or --in), then the configured default.
-People and personal assistants with project-edit permissions can change its wallpaper.
-Shared agents are refused.`,
+People and agents who can edit the project can change its wallpaper.`,
 		Example: `  $ basecamp projects wallpaper set skyline.jpg --mode fill --project 12345
   $ basecamp projects wallpaper mode tile --project 12345
   $ basecamp projects wallpaper remove --project 12345`,

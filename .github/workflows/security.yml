@@ -29,12 +29,13 @@ jobs:
 
       - name: Install gitleaks
         env:
-          GITLEAKS_VERSION: 8.21.2
+          # Keep in sync with .mise.toml gitleaks version pin.
+          GITLEAKS_VERSION: 8.30.1
           # SHA-256 of gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz from the
           # release checksums.txt — update alongside GITLEAKS_VERSION. Pinning
           # the artifact hash prevents a tampered or swapped release tarball
           # from running in CI (supply-chain guard).
-          GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
           curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -

@@ -3413,3 +3413,19 @@ func TestResolveMentions_FullNameWithSpaces(t *testing.T) {
 		})
 	}
 }
+
+func TestHTMLToMarkdownShowsAnEmbedsAddress(t *testing.T) {
+	for name, tc := range map[string]struct{ html, want string }{
+		"player":             {`<figure class="attachment" data-embed-url="https://vimeo.com/1"><iframe src="https://player.vimeo.com/video/1"></iframe></figure>`, "https://vimeo.com/1"},
+		"picture, caption":   {`<figure data-embed-url="https://flic.kr/p/1"><img src="https://live.staticflickr.com/1.jpg" alt="x"><figcaption>A <b>cat</b></figcaption></figure>`, "https://flic.kr/p/1\nA cat"},
+		"two of them":        {`<figure data-embed-url="https://vimeo.com/1"></figure><figure data-embed-url="https://vimeo.com/2"></figure>`, "https://vimeo.com/1\n\nhttps://vimeo.com/2"},
+		"in a list":          {`<ul><li>see <figure data-embed-url="https://vimeo.com/1"><iframe></iframe></figure></li></ul>`, "- see\n  https://vimeo.com/1"},
+		"a figure, no embed": {`<figure><img src="https://example.com/a.png" alt="a"></figure>`, "![a](https://example.com/a.png)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := HTMLToMarkdown(tc.html); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

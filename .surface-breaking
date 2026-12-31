@@ -1573,3 +1573,7 @@ FLAG basecamp vaults copy --folder type=string
 FLAG basecamp vaults copy --vault type=string
 FLAG basecamp vaults move --folder type=string
 FLAG basecamp vaults move --vault type=string
+ARG basecamp campfire upload 00 <file>
+ARG basecamp chat upload 00 <file>
+ARG basecamp ping upload 01 <file>
+ARG basecamp pings upload 01 <file>
