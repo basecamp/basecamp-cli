@@ -742,11 +742,13 @@ date's URL. Add --future to change every later date too:
   basecamp schedule update 789 --date 2027-06-11 --future --repeat "every other week"
 
 Such a change splits the event: the dates before it stay as they were, and the
-changed dates get a new ID. What you don't name stays as it is.`,
+changed dates get a new ID. What you don't name stays as it is, with one
+exception: with --future, later dates someone has already opened keep only the
+participants as subscribers.`,
 		Annotations: map[string]string{"agent_notes": "A repeating event needs --date (or an occurrence URL); without --future only that date changes. " +
 			"Output is the event the changed date now belongs to: use its data.id from then on, since the change usually gives it a NEW id. After a one-date change the later dates also go on under a new ID, which schedule entries lists. " +
 			"Never re-run a repeating event's update whose answer was lost: a second run can duplicate the event. Read the schedule first. " +
-			"--future also makes the event's participants its only subscribers."},
+			"With --future, later dates someone has already opened lose their subscribers who aren't participants; subscribe them again with subscriptions add."},
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())

@@ -16,6 +16,8 @@ import (
 // is empty, and counts the projects deleted.
 type projectDeleteAPI struct {
 	account string
+	// after answers a read of the deleted project; empty is a 404.
+	after   string
 	deletes int
 }
 
@@ -25,6 +27,11 @@ func (a *projectDeleteAPI) RoundTrip(req *http.Request) (*http.Response, error) 
 	case req.Method == http.MethodDelete:
 		a.deletes++
 		status, body = http.StatusNoContent, ""
+	case strings.Contains(req.URL.Path, "/projects/"):
+		status, body = http.StatusNotFound, `{"error": "gone"}`
+		if a.after != "" {
+			status, body = http.StatusOK, a.after
+		}
 	case a.account != "":
 		status, body = http.StatusOK, a.account
 	}
@@ -46,8 +53,9 @@ func TestProjectsDeleteChecksThePlanHasATrash(t *testing.T) {
 		"a trash":                    {withTrash, nil, false, "Project moved to trash"},
 		"no trash":                   {withoutTrash, nil, true, "no trash for projects"},
 		"no trash, permanently":      {withoutTrash, []string{"--permanent"}, false, "Project permanently deleted"},
-		"an answer that doesn't say": {`{"id": 99999, "limits": {}}`, nil, false, "Project moved to trash"},
-		"an account it can't read":   {"", nil, false, "Couldn't check"},
+		"an answer that doesn't say": {`{"id": 99999, "limits": {}}`, nil, true, "Couldn't check"},
+		"an account it can't read":   {"", nil, true, "Couldn't check"},
+		"unread, permanently":        {"", []string{"--permanent"}, false, "Project permanently deleted"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := &projectDeleteAPI{account: tt.account}
@@ -63,5 +71,17 @@ func TestProjectsDeleteChecksThePlanHasATrash(t *testing.T) {
 			assert.Contains(t, out.String(), tt.says)
 			assert.Equal(t, 1, api.deletes)
 		})
+	}
+}
+
+// An account whose plan can't be read still says what became of the project.
+func TestProjectsDeleteReadsWhatBecameOfTheProject(t *testing.T) {
+	for after, says := range map[string]string{
+		`{"id": 123, "status": "trashed"}`: "Project moved to trash",
+		`{"id": 123, "status": "active"}`:  "Couldn't check whether the project went to the trash",
+	} {
+		app, out := setupMessagesMockApp(t, &projectDeleteAPI{after: after})
+		require.NoError(t, executeMessagesCommand(NewProjectsCmd(), app, "delete", "123", "--permanent"))
+		assert.Contains(t, out.String(), says)
 	}
 }

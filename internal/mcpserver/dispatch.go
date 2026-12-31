@@ -276,6 +276,11 @@ func buildRequest(op *catalog.Operation, params map[string]any) (string, any, er
 			return "", nil, err
 		}
 	}
+	if op.Action == "replace_schedule_entry_occurrence" {
+		if err := refuseUnnamedClears(params); err != nil {
+			return "", nil, err
+		}
+	}
 
 	consumed := map[string]bool{}
 
@@ -403,6 +408,29 @@ func refuseUngroupIntoItself(params map[string]any) error {
 		return fmt.Errorf("parent_id names the group being ungrouped: name another to-do list or group, or leave it out to use the list that holds the group")
 	}
 	return nil
+}
+
+// refuseUnnamedClears stops a change to one date of a recurring event from
+// clearing what the caller didn't mention. Basecamp clears every field the
+// request leaves out, where updates elsewhere keep it, so each has to be named,
+// empty ones included.
+func refuseUnnamedClears(params map[string]any) error {
+	fields := []string{"starts_at", "ends_at", "summary", "description", "participant_ids", "all_day", "url", "highlighted"}
+	// Basecamp takes any value but these as yes, the string "false" included.
+	if future := params["apply_edits_to_future"]; future != nil && future != false && future != "" {
+		fields = append(fields, "recurrence_schedule", "recurs_until")
+	}
+	var missing []string
+	for _, field := range fields {
+		if _, named := params[field]; !named {
+			missing = append(missing, field)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return fmt.Errorf("nothing was changed: the call leaves out %s, and Basecamp would clear that. "+
+		"Read the date with get_schedule_entry_occurrence and send every field: the current value to keep it (url is its join_url, participant_ids its participants' ids), or an empty one, or null, to clear it", strings.Join(missing, ", "))
 }
 
 func recordID(value any) (int64, error) {

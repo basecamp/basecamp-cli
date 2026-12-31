@@ -2,8 +2,10 @@ package commands
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -40,8 +42,13 @@ type occurrenceChangeAPI struct {
 	read   string
 	status int
 	answer string
+	// subscribers are who is subscribed to event 789 and the date read, a page
+	// of two at a time; unreadable and unwritable make a request for them fail.
+	subscribers            []int64
+	unreadable, unwritable bool
 
-	puts []map[string]any
+	puts       []map[string]any
+	subscribed []string
 }
 
 func (a *occurrenceChangeAPI) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -55,6 +62,27 @@ func (a *occurrenceChangeAPI) RoundTrip(req *http.Request) (*http.Response, erro
 			}
 			a.puts = append(a.puts, sent)
 			status, body = a.status, a.answer
+		}
+	}
+	if recording, ok := strings.CutSuffix(strings.TrimPrefix(req.URL.Path, "/99999/recordings/"), "/subscription.json"); ok {
+		switch {
+		case req.Method == http.MethodPut && a.unwritable, req.Method == http.MethodGet && a.unreadable:
+			status, body = http.StatusForbidden, `{"error": "no"}`
+		case req.Method == http.MethodPut:
+			sent, err := io.ReadAll(req.Body)
+			if err != nil {
+				return nil, err
+			}
+			a.subscribed = append(a.subscribed, recording+" "+strings.TrimSpace(string(sent)))
+			status, body = http.StatusOK, `{"count": 0, "subscribers": []}`
+		default:
+			page, _ := strconv.Atoi(req.URL.Query().Get("page"))
+			start := min(max(page-1, 0)*2, len(a.subscribers))
+			var people []string
+			for _, id := range a.subscribers[start:min(start+2, len(a.subscribers))] {
+				people = append(people, fmt.Sprintf(`{"id": %d, "name": "P"}`, id))
+			}
+			status, body = http.StatusOK, fmt.Sprintf(`{"count": %d, "subscribers": [%s]}`, len(a.subscribers), strings.Join(people, ","))
 		}
 	}
 	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}},
@@ -155,6 +183,49 @@ func TestScheduleUpdateOccurrenceRefusesBeforeItChangesAnything(t *testing.T) {
 			assert.Empty(t, api.puts)
 		})
 	}
+}
+
+func TestScheduleUpdateOccurrenceRefusesAURLOfAnotherDate(t *testing.T) {
+	const url = "https://3.basecamp.com/0099999/buckets/123/schedule_entries/789/occurrences/20270604"
+	api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON}
+	_, err := changeOccurrence(t, api, url, "--date", "2027-06-11", "--summary", "X")
+	require.Error(t, err)
+	assert.Contains(t, output.AsError(err).Message, "The URL names another date")
+	assert.Empty(t, api.puts)
+
+	_, err = changeOccurrence(t, api, url, "--date", "2027-06-04", "--summary", "X")
+	require.NoError(t, err)
+	assert.Len(t, api.puts, 1)
+}
+
+// Basecamp leaves only the participants subscribed after a change to every
+// later date. Someone taken off the participants goes with that, as asked.
+func TestScheduleUpdateFutureKeepsTheOtherSubscribers(t *testing.T) {
+	future := []string{"789", "--date", "2027-06-04", "--future", "--summary", "X", "--participants", "11,13"}
+	subscribers := []int64{11, 12, 13, 21, 22}
+
+	api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers}
+	out, err := changeOccurrence(t, api, future...)
+	require.NoError(t, err)
+	assert.Equal(t, []string{`1001 {"subscriptions":[21,22]}`, `2000 {"subscriptions":[21,22]}`}, api.subscribed)
+	assert.Contains(t, out, "Its other subscribers stay subscribed")
+
+	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers, unwritable: true}
+	out, err = changeOccurrence(t, api, future...)
+	require.NoError(t, err)
+	assert.Contains(t, out, "basecamp subscriptions add 2000 21,22")
+	assert.NotContains(t, out, "stay subscribed")
+
+	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, unreadable: true}
+	_, err = changeOccurrence(t, api, future...)
+	require.Error(t, err)
+	assert.Contains(t, output.AsError(err).Message, "Nothing was changed")
+	assert.Empty(t, api.puts)
+
+	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers}
+	_, err = changeOccurrence(t, api, "789", "--date", "2027-06-04", "--summary", "X")
+	require.NoError(t, err)
+	assert.Empty(t, api.subscribed)
 }
 
 // A change whose answer was lost may be saved, and saving it again can split

@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -445,7 +446,9 @@ func newProjectsDeleteCmd() *cobra.Command {
 
 Some plans have no trash for projects: there, deleting one removes it for good.
 The command checks the account's plan first and refuses on such a plan unless
-you pass --permanent.`,
+you pass --permanent. It also refuses when it can't check, as only an
+administrator can see the plan: --permanent then deletes the project anyway,
+which still means the trash on a plan that has one.`,
 		Annotations: map[string]string{"agent_notes": "Pass --permanent only when the person has agreed to lose the project for good. " +
 			"The plan's answer is limits.can_archive_and_trash_projects in basecamp accounts show."},
 		Args: cobra.ExactArgs(1),
@@ -465,30 +468,38 @@ you pass --permanent.`,
 				return output.ErrUsage("Invalid project ID")
 			}
 
-			// An account that can't be read, or doesn't say, is taken to have a
-			// trash, as most do.
-			noTrash := false
-			account, accountErr := app.Account().Account().GetAccount(cmd.Context())
-			if accountErr == nil && account.Limits.CanArchiveAndTrashProjects != nil {
-				noTrash = !*account.Limits.CanArchiveAndTrashProjects
+			hasTrash, err := planHasProjectTrash(cmd.Context(), app)
+			if err != nil && !permanent {
+				return output.ErrUsageHint(fmt.Sprintf("Couldn't check whether the account's plan has a trash for projects (%v). Without one, deleting a project removes it for good", err),
+					"Only an administrator can see the plan. To delete the project whatever the plan, add --permanent; on a plan with a trash it still goes there")
 			}
-			if noTrash && !permanent {
+			if err == nil && !hasTrash && !permanent {
 				return output.ErrUsageHint("This account's plan has no trash for projects, so deleting one removes it for good",
 					"To delete it permanently anyway, add --permanent")
 			}
+			planKnown := err == nil
 
 			if err := app.Account().Projects().Trash(cmd.Context(), projectID); err != nil {
 				return convertSDKError(err)
 			}
 
+			if !planKnown {
+				// A trashed project can still be read; one deleted for good can't.
+				project, err := app.Account().Projects().Get(cmd.Context(), projectID)
+				hasTrash = err == nil && project.Status == "trashed"
+				planKnown = hasTrash || (err != nil && basecamp.AsError(err).Code == basecamp.CodeNotFound)
+			}
+
 			status, summary := "trashed", "Project moved to trash"
-			if noTrash {
+			if !hasTrash {
 				status, summary = "deleted", "Project permanently deleted"
 			}
-			opts := []output.ResponseOption{output.WithSummary(summary)}
-			if accountErr != nil {
-				opts = append(opts, output.WithDiagnostic(fmt.Sprintf("Couldn't check whether the account's plan has a trash for projects (%v). On a plan without one, the project is gone for good", accountErr)))
+			var opts []output.ResponseOption
+			if !planKnown {
+				summary = "Project deleted"
+				opts = append(opts, output.WithDiagnostic("Couldn't check whether the project went to the trash or is gone for good, which depends on the account's plan"))
 			}
+			opts = append(opts, output.WithSummary(summary))
 			return app.OK(map[string]any{
 				"id":     projectID,
 				"status": status,
@@ -496,8 +507,21 @@ you pass --permanent.`,
 		},
 	}
 
-	cmd.Flags().BoolVar(&permanent, "permanent", false, "Delete it for good if the account's plan has no trash for projects")
+	cmd.Flags().BoolVar(&permanent, "permanent", false, "Delete it even if that is for good, because the plan has no trash for projects or can't be checked")
 	return cmd
+}
+
+// planHasProjectTrash reports whether deleting a project puts it in the trash,
+// or an error when the account can't be read or doesn't say.
+func planHasProjectTrash(ctx context.Context, app *appctx.App) (bool, error) {
+	account, err := app.Account().Account().GetAccount(ctx)
+	if err != nil {
+		return false, err
+	}
+	if account.Limits.CanArchiveAndTrashProjects == nil {
+		return false, errors.New("the account doesn't say")
+	}
+	return *account.Limits.CanArchiveAndTrashProjects, nil
 }
 
 // projectImageFormats match the server's shared image validation, not the narrower web picker.

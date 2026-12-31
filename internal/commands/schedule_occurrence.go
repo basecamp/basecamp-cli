@@ -1,7 +1,10 @@
 package commands
 
 import (
+	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,8 +27,10 @@ type occurrenceFlags struct {
 	repeat string
 	until  string
 
-	// account is the one the event's URL names, when it was given as a URL.
+	// account and urlDate are what the event's URL names, when it was given as
+	// a URL.
 	account string
+	urlDate string
 	// timeZone names the event's time zone, which Basecamp doesn't give.
 	timeZone string
 
@@ -52,8 +57,9 @@ func (f *occurrenceFlags) target(arg string) (entryID, projectID string, err err
 		if parsed := urlarg.Parse(arg); parsed != nil {
 			f.account = parsed.AccountID
 			if parsed.OccurrenceDate != "" {
+				f.urlDate = parsed.OccurrenceDate
 				if f.date == "" {
-					f.date = parsed.OccurrenceDate
+					f.date = f.urlDate
 				}
 				return parsed.RecordingID, parsed.ProjectID, nil
 			}
@@ -87,6 +93,10 @@ func (f *occurrenceFlags) validate(cmd *cobra.Command) error {
 		if f.on, err = time.Parse(time.DateOnly, dateparse.Parse(f.date)); err != nil {
 			return output.ErrUsage(fmt.Sprintf("Invalid --date: %q is not a date (2026-06-01)", f.date))
 		}
+	}
+	if f.urlDate != "" && f.urlDate != f.on.Format("20060102") {
+		return output.ErrUsageHint(fmt.Sprintf("The URL names another date (%s) than --date (%s)", f.urlDate, f.on.Format(time.DateOnly)),
+			"Pass one of them, or the same date in both")
 	}
 	if cmd.Flags().Changed("notify") {
 		return output.ErrUsage("--notify doesn't apply to a repeating event: Basecamp notifies nobody about a change to its dates")
@@ -276,6 +286,10 @@ func (f *occurrenceFlags) repeatFrom(start time.Time, now *basecamp.RecurrenceSc
 // apply sends the change and reports what became of the event.
 func (f *occurrenceFlags) apply(cmd *cobra.Command, app *appctx.App, entryID int64, read *basecamp.ScheduleEntry, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, scopeArgs, diagnostic string) error {
 	date := f.on.Format(time.DateOnly)
+	series, occurrence, err := f.otherSubscribers(cmd.Context(), app, entryID, read, req)
+	if err != nil {
+		return err
+	}
 	entry, err := app.Account().Schedules().ReplaceEntryOccurrence(cmd.Context(), entryID, date, req)
 	if err != nil {
 		failure := output.AsError(convertSDKError(err))
@@ -303,6 +317,17 @@ func (f *occurrenceFlags) apply(cmd *cobra.Command, app *appctx.App, entryID int
 		if entry.RecurrenceSchedule == nil {
 			notice += " It no longer repeats: no later date is left."
 		}
+		if len(series)+len(occurrence) > 0 {
+			kept := map[int64][]int64{entry.ID: series}
+			if entry.RecurrenceSchedule != nil {
+				kept[read.ID] = occurrence
+			}
+			if failed := resubscribe(cmd.Context(), app, kept, scopeArgs); failed != "" {
+				diagnostic = strings.TrimSpace(diagnostic + " " + failed)
+			} else if entry.RecurrenceSchedule != nil {
+				notice += " Its other subscribers stay subscribed, except to later dates someone has already opened, which keep only the participants."
+			}
+		}
 	}
 
 	opts := []output.ResponseOption{
@@ -326,6 +351,69 @@ func (f *occurrenceFlags) apply(cmd *cobra.Command, app *appctx.App, entryID int
 		opts = append(opts, output.WithNotice(strings.TrimSpace(notice)))
 	}
 	return app.OK(entry, opts...)
+}
+
+// otherSubscribers are the people subscribed to the event, and to the date
+// read, without taking part. Basecamp makes the participants the only
+// subscribers of what a change to every later date applies to.
+func (f *occurrenceFlags) otherSubscribers(ctx context.Context, app *appctx.App, entryID int64, read *basecamp.ScheduleEntry, req *basecamp.ReplaceScheduleEntryOccurrenceRequest) (series, occurrence []int64, err error) {
+	if !f.future {
+		return nil, nil, nil
+	}
+	participants := slices.Clone(req.ParticipantIDs)
+	for _, person := range read.Participants {
+		participants = append(participants, person.ID)
+	}
+	if series, err = subscribersExcept(ctx, app, entryID, participants); err == nil {
+		occurrence, err = subscribersExcept(ctx, app, read.ID, participants)
+	}
+	if err != nil {
+		failure := output.AsError(convertSDKError(err))
+		failure.Message = "Nothing was changed: couldn't read who is subscribed to the event, to keep them subscribed: " + failure.Message
+		return nil, nil, failure
+	}
+	return series, occurrence, nil
+}
+
+func subscribersExcept(ctx context.Context, app *appctx.App, recordingID int64, except []int64) ([]int64, error) {
+	var ids []int64
+	for page, seen := 1, 0; ; page++ {
+		subscription, err := app.Account().Subscriptions().Get(ctx, recordingID, &basecamp.SubscriptionGetOptions{Page: page})
+		if err != nil {
+			return nil, err
+		}
+		for _, person := range subscription.Subscribers {
+			if !slices.Contains(except, person.ID) {
+				ids = append(ids, person.ID)
+			}
+		}
+		seen += len(subscription.Subscribers)
+		if len(subscription.Subscribers) == 0 || seen >= subscription.Count {
+			return ids, nil
+		}
+	}
+}
+
+// resubscribe subscribes people again, by recording, which notifies nobody. The
+// change is saved by then, so a failure is told with the command that repairs it.
+func resubscribe(ctx context.Context, app *appctx.App, people map[int64][]int64, scopeArgs string) string {
+	var failed []string
+	for _, recordingID := range slices.Sorted(maps.Keys(people)) {
+		ids := people[recordingID]
+		if len(ids) == 0 {
+			continue
+		}
+		_, err := app.Account().Subscriptions().Update(ctx, recordingID, &basecamp.UpdateSubscriptionRequest{Subscriptions: ids})
+		// A date the change moved away from is no longer there to subscribe to.
+		if err != nil && basecamp.AsError(err).Code != basecamp.CodeNotFound {
+			list := strings.Trim(strings.Join(strings.Fields(fmt.Sprint(ids)), ","), "[]")
+			failed = append(failed, fmt.Sprintf("basecamp subscriptions add %d %s%s", recordingID, list, scopeArgs))
+		}
+	}
+	if failed == nil {
+		return ""
+	}
+	return "The change is saved, but people who were subscribed without taking part no longer are. To subscribe them again: " + strings.Join(failed, " ; ")
 }
 
 // mayHaveBeenSaved reports whether a failed change could still have reached
