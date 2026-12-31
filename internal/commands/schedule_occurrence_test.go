@@ -313,16 +313,16 @@ func TestScheduleUpdateOccurrenceNeedsTheZoneWhenItDecidesTheDay(t *testing.T) {
 		times      []string
 		refusal    string
 	}{
-		"not named":                      {weeklyOccurrenceJSON, "", chicagoDecember, "Can't tell whether it would start on 2027-12-04 or 2027-12-03"},
-		"named":                          {weeklyOccurrenceJSON, "America/Chicago", chicagoDecember, ""},
-		"not named, no change":           {phoenix, "", phoenixDecember, "Can't tell whether it would start on 2027-12-03 or 2027-12-02"},
-		"named, no change":               {phoenix, "America/Phoenix", phoenixDecember, ""},
-		"two-hour change":                {troll, "", trollDecember, "Can't tell"},
-		"two-hour change, named":         {troll, "Antarctica/Troll", trollDecember, ""},
-		"all-day given times, not named": {allDayOccurrenceJSON, "", chicagoDecember, "needs the event's time zone"},
-		"all-day given times, named":     {allDayOccurrenceJSON, "America/Chicago", chicagoDecember, ""},
-		"named wrong":                    {phoenix, "Europe/London", phoenixDecember, "--time-zone Europe/London isn't the event's"},
-		"midday":                         {weeklyOccurrenceJSON, "", []string{"--starts-at", "2027-12-03T12:00:00-06:00", "--ends-at", "2027-12-03T13:00:00-06:00"}, ""},
+		"not named":                  {weeklyOccurrenceJSON, "", chicagoDecember, "Can't tell whether it would start on 2027-12-04 or 2027-12-03"},
+		"named":                      {weeklyOccurrenceJSON, "America/Chicago", chicagoDecember, ""},
+		"not named, no change":       {phoenix, "", phoenixDecember, "Can't tell whether it would start on 2027-12-03 or 2027-12-02"},
+		"named, no change":           {phoenix, "America/Phoenix", phoenixDecember, ""},
+		"two-hour change":            {troll, "", trollDecember, "Can't tell"},
+		"two-hour change, named":     {troll, "Antarctica/Troll", trollDecember, ""},
+		"all-day given times":        {allDayOccurrenceJSON, "", chicagoDecember, "Can't give a repeating all-day event times"},
+		"all-day given times, named": {allDayOccurrenceJSON, "America/Chicago", chicagoDecember, "Can't give a repeating all-day event times"},
+		"named wrong":                {phoenix, "Europe/London", phoenixDecember, "--time-zone Europe/London isn't the event's"},
+		"midday":                     {weeklyOccurrenceJSON, "", []string{"--starts-at", "2027-12-03T12:00:00-06:00", "--ends-at", "2027-12-03T13:00:00-06:00"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := &occurrenceChangeAPI{read: tt.read}

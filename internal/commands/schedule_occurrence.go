@@ -48,7 +48,7 @@ func (f *occurrenceFlags) register(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&f.future, "future", false, "With --date: change every later date too")
 	cmd.Flags().StringVar(&f.repeat, "repeat", "", "With --future: how often it repeats from --date on, e.g. \"every other week\" (default: as now)")
 	cmd.Flags().StringVar(&f.until, "repeat-until", "", "With --future: last date it can repeat on (default: as now)")
-	cmd.Flags().StringVar(&f.timeZone, "time-zone", "", "With --future: the time zone the event already repeats in, e.g. America/Chicago; needed when the day it moves to depends on it, or an all-day event gets times")
+	cmd.Flags().StringVar(&f.timeZone, "time-zone", "", "With --future: the time zone the event already repeats in, e.g. America/Chicago; needed only when the day it moves to depends on it")
 }
 
 // target reads the event and, from an occurrence's URL, the date to change.
@@ -211,10 +211,10 @@ func (f *occurrenceFlags) startDate(read *basecamp.ScheduleEntry, req *basecamp.
 		return calendarDate(starts), nil
 	}
 	if read.AllDay {
-		if f.zone == nil {
-			return time.Time{}, output.ErrUsageHint("Giving an all-day event times from a date on needs the event's time zone", "Name it with --time-zone, e.g. America/Chicago")
-		}
-		return calendarDate(starts.In(f.zone)), nil
+		// It would repeat in a zone Basecamp neither gives nor takes here, UTC
+		// for an event made through the API, so on another day or hour.
+		return time.Time{}, output.ErrUsageHint("Can't give a repeating all-day event times from a date on: Basecamp doesn't say which time zone it would repeat in",
+			"Change one date without --future, or end this event with --repeat-until and create a timed one with basecamp schedule create")
 	}
 
 	repeat := read.RecurrenceSchedule
