@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -86,12 +87,20 @@ func TestAGroupCountsAsHiddenOnceItsListIs(t *testing.T) {
 	}
 }
 
-func TestAGroupCopiedInPlaceNeedsNoOK(t *testing.T) {
-	transport := &mockTodoFilingTransport{}
-	run := runTodoFilingCommand(t, transport, NewTodolistgroupsCmd(), "copy", "311")
-	require.NoError(t, run.err)
-	assert.Equal(t, float64(310), transport.bodies[0]["filing_destination_id"])
-	assert.NotContains(t, run.summary, "clients")
+// A copy next to the original shows clients nothing they can't see already,
+// even while a group hasn't caught up with its list.
+func TestAGroupCopiedIntoItsOwnListNeedsNoOK(t *testing.T) {
+	for name, visible := range map[string][]int{"hidden": nil, "visible": {310, 311}, "list just shared": {310}} {
+		for _, flags := range [][]string{nil, {"--to-list", "310"}} {
+			t.Run(name+" "+strings.Join(flags, " "), func(t *testing.T) {
+				transport := &mockTodoFilingTransport{visible: visible}
+				run := runTodoFilingCommand(t, transport, NewTodolistgroupsCmd(), append([]string{"copy", "311"}, flags...)...)
+				require.NoError(t, run.err)
+				assert.Equal(t, float64(310), transport.bodies[0]["filing_destination_id"])
+				assert.NotContains(t, run.summary, "clients")
+			})
+		}
+	}
 }
 
 // A move that isn't confirmed may still have shown the group to clients; one
