@@ -103,6 +103,9 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 			return gateway.ErrorResult("%v", err), nil
 		}
 	}
+	if err := refuseShowingClients(ctx, d.api, full, params); err != nil {
+		return gateway.ErrorResult("%v", err), nil
+	}
 	// Rich text becomes HTML before mentions are folded into it: the mention
 	// markup goes inside the first block, which Markdown doesn't have yet.
 	notes, err := convertRichText(ctx, d.api, full, params)

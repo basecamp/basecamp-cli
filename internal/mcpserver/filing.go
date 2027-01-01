@@ -42,6 +42,7 @@ type recordingRead struct {
 	record json.RawMessage
 	id     int64
 	typ    string
+	title  string
 	parent *basecamp.Parent
 }
 
@@ -84,12 +85,13 @@ func reader[S, T any](service func(API) S, get func(S, context.Context, int64) (
 		var fields struct {
 			ID     int64            `json:"id"`
 			Type   string           `json:"type"`
+			Title  string           `json:"title"`
 			Parent *basecamp.Parent `json:"parent"`
 		}
 		if err := json.Unmarshal(raw, &fields); err != nil {
 			return recordingRead{}, err
 		}
-		return recordingRead{record: raw, id: fields.ID, typ: fields.Type, parent: fields.Parent}, nil
+		return recordingRead{record: raw, id: fields.ID, typ: fields.Type, title: fields.Title, parent: fields.Parent}, nil
 	}
 }
 
@@ -159,15 +161,16 @@ func filingOperation(kind basecamp.FilingType) *catalog.Operation {
 			"enum":        filingTypes(),
 			"description": "Optional: the recording's type as Basecamp spells it (its JSON \"type\"), which is looked up when left out. When given, a recording of another type is refused. A to-do list group is a Todolist and a folder is a Vault.",
 		},
-		"project_id":   idSchema("The project to " + lower + " it into. Its one enabled tool of the recording's kind is the destination: its card table, message board, Docs & Files, schedule, Automatic Check-ins or Email Forwards, for a to-do or to-do list group its one to-do list, or for a check-in answer its one question. A project with none, or several, is refused with what to pass instead. Pass project_id or container_id, not both."),
-		"container_id": idSchema("The container to " + lower + " it into, of the recording's kind: a card table, message board, Docs & Files tool, schedule, Automatic Check-ins, Email Forwards or To-dos tool from a project's dock, a to-do list for a to-do or to-do list group, or a question for a check-in answer. A folder is not a container; pass its Docs & Files here and the folder as folder_id."),
-		"folder_id":    idSchema("A folder inside the destination Docs & Files to put it in. Only for documents, uploads, cloud files, Google documents and folders."),
+		"project_id":      idSchema("The project to " + lower + " it into. Its one enabled tool of the recording's kind is the destination: its card table, message board, Docs & Files, schedule, Automatic Check-ins or Email Forwards, for a to-do or to-do list group its one to-do list, or for a check-in answer its one question. A project with none, or several, is refused with what to pass instead. Pass project_id or container_id, not both."),
+		"container_id":    idSchema("The container to " + lower + " it into, of the recording's kind: a card table, message board, Docs & Files tool, schedule, Automatic Check-ins, Email Forwards or To-dos tool from a project's dock, a to-do list for a to-do or to-do list group, or a question for a check-in answer. A folder is not a container; pass its Docs & Files here and the folder as folder_id."),
+		"folder_id":       idSchema("A folder inside the destination Docs & Files to put it in. Only for documents, uploads, cloud files, Google documents and folders."),
+		allowClientsParam: map[string]any{"type": "boolean", "description": allowClientsDescription},
 	}
 	doc := verbs + " a recording into another container, in its project or another one, as the web's " + verb + "… dialog does. " +
 		"Composed in basecamp-sdk (RecordingsService." + verb + "AndWait): it reads the recording, resolves the destination, starts the " + lower + " once, waits up to a minute for Basecamp to finish it, and reads back the new recording. Not backed by any single Basecamp endpoint, so this action carries no method and no path.\n\n" +
 		"Returns the new recording, as its type's own get action returns it, with source_id naming the recording it came from. A " + lower + " always gives the recording a new id. A card lands in the card table's Triage, or Done if it is completed.\n\n" +
 		"Comments, card steps and other recordings that go with their parent are not filed on their own, and neither is a whole tool (a project's Docs & Files or card table itself).\n\n" +
-		"A failure says how far it got in error.type, and error.retry_safe says whether calling this action again is safe (a malformed call is refused as plain text instead). recording_unreadable and destination_unreadable are a read before the filing that failed, carrying the read's own error. recording_moved is an id that now redirects to recording_id, because the recording was moved: nothing was filed, which is how a retried move is refused once the first one landed. Without recording_type, a moved recording's old id is recording_unreadable (not found) instead, and nothing is filed either. not_filable is a recording that is not filed on its own. destination_missing, destination_disabled and destination_ambiguous filed nothing and name what to pass instead (destination_disabled carries the tool_id that basecamp_automation enable_tool turns on; destination_ambiguous lists candidates for container_id). filing_refused filed nothing. filing_unsettled was still running when the wait ended: do not " + lower + " again; check it with get_filing and the filing_id it carries. filing_failed was started and reported failed by Basecamp. filed_unread was filed under recording_id but could not be read back."
+		"A failure says how far it got in error.type, and error.retry_safe says whether calling this action again is safe (a malformed call is refused as plain text instead). recording_unreadable and destination_unreadable are a read before the filing that failed, carrying the read's own error. recording_moved is an id that now redirects to recording_id, because the recording was moved: nothing was filed, which is how a retried move is refused once the first one landed. Without recording_type, a moved recording's old id is recording_unreadable (not found) instead, and nothing is filed either. not_filable is a recording that is not filed on its own. destination_missing, destination_disabled and destination_ambiguous filed nothing and name what to pass instead (destination_disabled carries the tool_id that basecamp_automation enable_tool turns on; destination_ambiguous lists candidates for container_id). clients_would_see filed nothing: the to-do or to-do list group is hidden from clients and the destination list is visible to them, so ask the person you work for before passing " + allowClientsParam + ". filing_refused filed nothing. filing_unsettled was still running when the wait ended: do not " + lower + " again; check it with get_filing and the filing_id it carries. filing_failed was started and reported failed by Basecamp. filed_unread was filed under recording_id but could not be read back."
 	if kind == basecamp.FilingCopy {
 		properties["include_comments"] = map[string]any{
 			"type":        "boolean",
@@ -236,6 +239,7 @@ type filingRequest struct {
 	containerID     int64
 	folderID        int64
 	includeComments bool
+	allowClients    bool
 }
 
 func handleFiling(kind basecamp.FilingType) compositeHandler {
@@ -261,6 +265,9 @@ func parseFilingRequest(kind basecamp.FilingType, op *catalog.Operation, params 
 		return req, err
 	}
 	var err error
+	if req.allowClients, err = takeAllowClients(params); err != nil {
+		return req, err
+	}
 	if req.recordingID, err = requiredID(params, "recording_id"); err != nil {
 		return req, err
 	}
@@ -340,6 +347,12 @@ func fileRecording(ctx context.Context, api API, req filingRequest) (json.RawMes
 		}
 	}
 
+	if container == basecamp.FilingIntoTodolist && !req.allowClients {
+		if err := refuseFilingWhereClientsSee(ctx, api, src, destinationID); err != nil {
+			return nil, err
+		}
+	}
+
 	recordings := api.Recordings()
 	var filing *basecamp.Filing
 	if req.kind == basecamp.FilingCopy {
@@ -373,6 +386,25 @@ func fileRecording(ctx context.Context, api API, req filingRequest) (json.RawMes
 		}
 	}
 	return withSourceID(filed.record, src.id)
+}
+
+// refuseFilingWhereClientsSee stops a to-do or to-do list group hidden from
+// clients from being filed in a list they can see.
+func refuseFilingWhereClientsSee(ctx context.Context, api API, src recordingRead, destinationID int64) error {
+	dest, visible, err := clientsSeeInto(ctx, api, destinationID)
+	if err != nil {
+		return unreadable("destination_unreadable", fmt.Sprintf("Could not read to-do list %d to check whether clients can see it", destinationID), err)
+	}
+	if !visible {
+		return nil
+	}
+	if visible, err = clientsSeeUnder(ctx, api, src.parent); err != nil {
+		return unreadable("recording_unreadable", fmt.Sprintf("Could not read the to-do list %d is in to check whether clients can see it", src.id), err)
+	}
+	if visible {
+		return nil
+	}
+	return &filingError{Type: "clients_would_see", Message: wouldShowClients(src.id, src.title, dest), RetrySafe: true}
 }
 
 // lookUpType reads a recording whose type the caller left out and returns that
