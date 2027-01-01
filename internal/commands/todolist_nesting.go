@@ -22,7 +22,7 @@ func newTodolistsToGroupCmd(project *string) *cobra.Command {
 	var visibleToClients bool
 
 	cmd := &cobra.Command{
-		Use:   "to-group <id|url> --into <id|url>",
+		Use:   "to-group <id|url>",
 		Short: "Turn a to-do list into a group inside another list",
 		Long: `Turn a to-do list into a group inside another to-do list in the same project.
 It keeps its ID, its to-dos and its comments.
@@ -48,7 +48,7 @@ doesn't tell the CLI that a list has one, so check first.`,
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if into == "" {
-				return output.ErrUsageHint("--into is required", "Name the to-do list to put it in: --into <id|url>")
+				return output.ErrUsage("--into is required")
 			}
 			if cmd.Flags().Changed("position") && position < 1 {
 				return output.ErrUsage("--position must be at least 1 (1 = top)")

@@ -508,7 +508,6 @@ ARG basecamp todolist reorder 00 <id|url>...
 ARG basecamp todolist restore 00 <id|url>
 ARG basecamp todolist show 00 <id|url>
 ARG basecamp todolist to-group 00 <id|url>
-ARG basecamp todolist to-group 01 <id|url>
 ARG basecamp todolist trash 00 <id|url>
 ARG basecamp todolist update 00 <id|url>
 ARG basecamp todolistgroup copy 00 <id|url>
@@ -542,7 +541,6 @@ ARG basecamp todolists reorder 00 <id|url>...
 ARG basecamp todolists restore 00 <id|url>
 ARG basecamp todolists show 00 <id|url>
 ARG basecamp todolists to-group 00 <id|url>
-ARG basecamp todolists to-group 01 <id|url>
 ARG basecamp todolists trash 00 <id|url>
 ARG basecamp todolists update 00 <id|url>
 ARG basecamp todos archive 00 <id|url>

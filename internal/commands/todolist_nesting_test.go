@@ -93,6 +93,21 @@ func runNesting(t *testing.T, s *nestingServer, newCmd func() *cobra.Command, ar
 	return buf.String(), err
 }
 
+func nestingFollowUps(t *testing.T, out string) []string {
+	t.Helper()
+	var env struct {
+		Breadcrumbs []struct {
+			Cmd string `json:"cmd"`
+		} `json:"breadcrumbs"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &env), out)
+	cmds := make([]string, 0, len(env.Breadcrumbs))
+	for _, b := range env.Breadcrumbs {
+		cmds = append(cmds, b.Cmd)
+	}
+	return cmds
+}
+
 func TestTodolistsToGroup(t *testing.T) {
 	for name, tc := range map[string]struct {
 		args    []string
@@ -132,8 +147,11 @@ func TestTodolistsToGroup(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(out), &env), out)
 			assert.Equal(t, tc.summary, env.Summary)
 			assert.Equal(t, "Todolist", env.Data["parent"].(map[string]any)["type"])
-			assert.Contains(t, out, "basecamp todolistgroups to-list "+tc.args[1])
-			assert.Equal(t, strings.Contains(tc.summary, "can see it"), strings.Contains(out, "basecamp recordings visibility 1 --hidden"))
+			want := []string{"basecamp todolists show " + tc.args[1] + " --in 777", "basecamp todolistgroups to-list " + tc.args[1]}
+			if strings.Contains(tc.summary, "can see it") {
+				want = append(want, "basecamp recordings visibility "+tc.args[1]+" --hidden")
+			}
+			assert.Equal(t, want, nestingFollowUps(t, out))
 		})
 	}
 }
@@ -146,7 +164,7 @@ func TestTodolistgroupsToList(t *testing.T) {
 	require.Len(t, s.writes, 1)
 	assert.Equal(t, `PUT /99999/todosets/todolists/3/position.json {"parent_id":10,"position":1}`, s.writes[0])
 	assert.Contains(t, out, "Turned group #3 into a to-do list")
-	assert.Contains(t, out, "basecamp todolists to-group 3 --into 2")
+	assert.Equal(t, []string{"basecamp todolists show 3 --in 777", "basecamp todolists to-group 3 --into 2"}, nestingFollowUps(t, out))
 }
 
 func TestTodolistNestingRefusesBeforeSendingAnything(t *testing.T) {
