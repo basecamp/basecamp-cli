@@ -2996,6 +2996,7 @@ func saveDownload(path string, body io.Reader, overwrite bool) (written int64, e
 		return 0, fmt.Errorf("failed to create output file: %w", err)
 	}
 
+	mine, statErr := f.Stat()
 	written, err = io.Copy(f, body)
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
@@ -3004,7 +3005,10 @@ func saveDownload(path string, body io.Reader, overwrite bool) (written int64, e
 		err = os.Rename(dest, path)
 	}
 	if err != nil {
-		_ = os.Remove(dest)
+		// Something else may have put its own file there since.
+		if now, lstatErr := os.Lstat(dest); statErr == nil && lstatErr == nil && os.SameFile(mine, now) {
+			_ = os.Remove(dest)
+		}
 		return 0, fmt.Errorf("failed to write file: %w", err)
 	}
 	return written, nil

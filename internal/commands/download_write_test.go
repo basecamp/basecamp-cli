@@ -119,6 +119,32 @@ func TestFailedDownloadLeavesNothingBehind(t *testing.T) {
 	assert.Equal(t, "mine", string(got), "a failed overwrite keeps the old file")
 }
 
+// replacingReader puts another file at path, then fails.
+type replacingReader struct{ path string }
+
+func (r replacingReader) Read([]byte) (int, error) {
+	other := r.path + ".other"
+	if err := os.WriteFile(other, []byte("other"), 0o600); err != nil {
+		return 0, err
+	}
+	if err := os.Rename(other, r.path); err != nil {
+		return 0, err
+	}
+	return 0, errors.New("cut off")
+}
+
+func TestFailedDownloadKeepsAFileThatReplacedIt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("an open file can't be replaced")
+	}
+	path := filepath.Join(t.TempDir(), "a.txt")
+	_, err := saveDownload(path, replacingReader{path}, false)
+	require.ErrorContains(t, err, "cut off")
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "other", string(got))
+}
+
 // takeNameTransport answers a download only after something else has taken the
 // name the download was going to use.
 type takeNameTransport struct{ path string }
