@@ -79,11 +79,37 @@ func TestATodoCountsAsHiddenOnceItsListIs(t *testing.T) {
 	}
 }
 
-// One hidden to-do stops the whole command before any is filed.
+// A hidden to-do after one clients already see stops the whole command before
+// any is filed.
 func TestSeveralTodosWithOneHiddenFileNothing(t *testing.T) {
-	transport := &mockTodoFilingTransport{visible: []int{901}}
-	run := runTodoFilingCommand(t, transport, NewTodosCmd(), "move", "456", "457", "--to-list", "901")
-	requireUsageRefusal(t, run, transport)
+	for _, verb := range []string{"move", "copy"} {
+		transport := &mockTodoFilingTransport{visible: []int{310, 456, 901}}
+		run := runTodoFilingCommand(t, transport, NewTodosCmd(), verb, "456", "460", "--to-list", "901")
+		assert.Contains(t, requireUsageRefusal(t, run, transport).Message, "460 (")
+	}
+}
+
+func TestATodoStillReadingHiddenIsReportedAsShown(t *testing.T) {
+	for _, verb := range []string{"move", "copy"} {
+		transport := &mockTodoFilingTransport{visible: []int{901}}
+		run := runTodoFilingCommand(t, transport, NewTodosCmd(), verb, "456", "457", "--to-list", "901", "--visible-to-clients")
+		require.NoError(t, run.err)
+		assert.Equal(t, 2, strings.Count(run.summary, "(clients can see it now)"))
+	}
+}
+
+func TestVisibleToClientsNeedsAListToGoTo(t *testing.T) {
+	for name, args := range map[string][]string{
+		"copy in place": {"copy", "456", "--visible-to-clients"},
+		"into To-dos":   {"move", "456", "--to", "1", "--list", "300", "--visible-to-clients"},
+	} {
+		transport := &mockTodoFilingTransport{}
+		run := runTodoFilingCommand(t, transport, NewTodosCmd(), args...)
+		require.Error(t, run.err, name)
+		assert.Contains(t, output.AsError(run.err).Message, "--visible-to-clients", name)
+		assert.Empty(t, transport.posts, name)
+		assert.Empty(t, transport.puts, name)
+	}
 }
 
 func TestSeveralTodosSayWhichClientsCanSee(t *testing.T) {

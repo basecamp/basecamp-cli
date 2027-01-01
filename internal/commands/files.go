@@ -2626,7 +2626,7 @@ func refuseMovingAsFile(ctx context.Context, app *appctx.App, id int64) error {
 		}
 		return err
 	}
-	switch item.Type {
+	switch string(item.Type) {
 	case "Document", "Upload", "Vault", "CloudFile", "GoogleDocument":
 		return nil
 	}
