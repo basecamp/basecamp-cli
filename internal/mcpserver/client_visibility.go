@@ -151,7 +151,7 @@ func refuseMovingAsFile(ctx context.Context, api API, op *catalog.Operation, par
 	if err != nil {
 		return fmt.Errorf("nothing was changed: could not read recordingId %d: %w", id, err)
 	}
-	switch recording.Type {
+	switch string(recording.Type) {
 	case "Document", "Upload", "Vault", "CloudFile", "GoogleDocument":
 		return nil
 	}
