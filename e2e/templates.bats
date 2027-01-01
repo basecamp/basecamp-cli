@@ -118,6 +118,15 @@ load test_helper
   assert_output_contains "Invalid start date"
 }
 
+@test "templates construct with malformed end date shows error" {
+  create_credentials
+  create_global_config '{"account_id": 99999}'
+
+  run basecamp templates construct 123 --name "Project" --end-date someday
+  assert_failure
+  assert_output_contains "Invalid end date"
+}
+
 
 # Construction status errors
 
