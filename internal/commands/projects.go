@@ -298,11 +298,19 @@ func filterEnabledDock(dock []basecamp.DockItem) []basecamp.DockItem {
 
 func newProjectsCreateCmd() *cobra.Command {
 	var description string
+	var settings projectSettings
 
 	cmd := &cobra.Command{
 		Use:   "create <name>",
 		Short: "Create a new project",
-		Long:  "Create a new Basecamp project.",
+		Long: `Create a new Basecamp project.
+
+A new project is invite-only unless --admissions opens it.
+
+` + projectSettingsHelp,
+		Annotations: projectSettingsAgentNotes(),
+		Example: `  $ basecamp projects create "Website relaunch"
+  $ basecamp projects create "Website relaunch" --admissions employee --color blue --timesheet on`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show help when invoked with no arguments
 			if len(args) == 0 {
@@ -316,6 +324,10 @@ func newProjectsCreateCmd() *cobra.Command {
 				return fmt.Errorf("app not initialized")
 			}
 
+			if err := settings.parse(cmd); err != nil {
+				return err
+			}
+
 			description, err := resolveContentValue(cmd, description, -1, "--description")
 			if err != nil {
 				return err
@@ -327,8 +339,13 @@ func newProjectsCreateCmd() *cobra.Command {
 			}
 
 			req := &basecamp.CreateProjectRequest{
-				Name:        name,
-				Description: description,
+				Name:             name,
+				Description:      description,
+				Admissions:       basecamp.AdmissionsPolicy(settings.admissions),
+				TimesheetEnabled: settings.timesheetEnabled,
+			}
+			if settings.calendarColor != nil {
+				req.Color = *settings.calendarColor
 			}
 
 			project, err := app.Account().Projects().Create(cmd.Context(), req)
@@ -336,14 +353,20 @@ func newProjectsCreateCmd() *cobra.Command {
 				return convertSDKError(err)
 			}
 
-			return app.OK(project,
+			respOpts := []output.ResponseOption{
 				output.WithEntity("project"),
 				output.WithSummary(fmt.Sprintf("Created project: %s", name)),
-			)
+			}
+			if settings.timesheetIgnored(project) {
+				respOpts = append(respOpts, output.WithDiagnostic("Project created, but "+timesheetIgnoredMessage))
+			}
+
+			return app.OK(project, respOpts...)
 		},
 	}
 
 	cmd.Flags().StringVarP(&description, "description", "d", "", "Project description; use - to read from stdin")
+	settings.addFlags(cmd)
 
 	allowDash(cmd, "flag:description")
 
@@ -353,18 +376,33 @@ func newProjectsCreateCmd() *cobra.Command {
 func newProjectsUpdateCmd() *cobra.Command {
 	var name string
 	var description string
+	var settings projectSettings
+	var startDate, endDate string
 
 	cmd := &cobra.Command{
 		Use:   "update <id>",
 		Short: "Update a project",
-		Long: `Update an existing project's name or description.
+		Long: `Update a project's name, description, dates and settings. Anything you don't
+pass stays as it is, including who can join.
 
-Examples:
-  basecamp projects update 12345 --name "New Name"
-  basecamp projects update 12345 --description "New description"`,
+A project has both a start and an end date or neither. Pass one alone to move
+it on a project that already has dates. The CLI can't remove them.
+
+` + projectSettingsHelp + `
+
+Only administrators and the person who created the project can change who can
+join. Basecamp ignores --admissions from anyone else without saying so, so the
+command fails when the change wasn't made and warns when it can't tell.`,
+		Annotations: projectSettingsAgentNotes(),
+		Example: `  $ basecamp projects update 12345 --name "New Name"
+  $ basecamp projects update 12345 --description "New description"
+  $ basecamp projects update 12345 --admissions invite
+  $ basecamp projects update 12345 --color green --timesheet off
+  $ basecamp projects update 12345 --start-date 2027-02-01 --end-date 2027-03-31`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if name == "" && description == "" {
+			datesChanged := cmd.Flags().Changed("start-date") || cmd.Flags().Changed("end-date")
+			if name == "" && description == "" && !settings.changed(cmd) && !datesChanged {
 				return noChanges(cmd)
 			}
 
@@ -378,6 +416,14 @@ Examples:
 				return output.ErrUsage("Invalid project ID")
 			}
 
+			if err := settings.parse(cmd); err != nil {
+				return err
+			}
+			dates, err := parseProjectDates(cmd, startDate, endDate)
+			if err != nil {
+				return err
+			}
+
 			// Syntactic checks first, then "-", then account and network.
 			description, err := resolveContentValue(cmd, description, -1, "--description")
 			if err != nil {
@@ -389,21 +435,31 @@ Examples:
 				return err
 			}
 
-			// For update, we need to provide name (required by SDK)
-			// If only description is provided, we need to fetch current name first
+			// The SDK's update requires a name, a lone date needs the other one,
+			// and whether an admissions change took shows against what was there.
 			updateName := name
-			if updateName == "" {
-				// Fetch current project to get the name
+			var allAccessBefore *bool
+			if name == "" || settings.admissions != "" || (dates != nil && (dates.StartDate == "" || dates.EndDate == "")) {
 				current, err := app.Account().Projects().Get(cmd.Context(), projectID)
 				if err != nil {
 					return convertSDKError(err)
 				}
-				updateName = current.Name
+				if name == "" {
+					updateName = current.Name
+				}
+				allAccessBefore = current.AllAccess
+				if err := completeProjectDates(dates, current); err != nil {
+					return err
+				}
 			}
 
 			req := &basecamp.UpdateProjectRequest{
-				Name:        updateName,
-				Description: description,
+				Name:               updateName,
+				Description:        description,
+				Admissions:         basecamp.AdmissionsPolicy(settings.admissions),
+				ScheduleAttributes: dates,
+				Color:              settings.calendarColor,
+				TimesheetEnabled:   settings.timesheetEnabled,
 			}
 
 			project, err := app.Account().Projects().Update(cmd.Context(), projectID, req)
@@ -411,15 +467,45 @@ Examples:
 				return convertSDKError(err)
 			}
 
+			var warnings []string
+			freshProject, err := app.Account().Projects().Get(cmd.Context(), projectID)
+			if err != nil {
+				warnings = append(warnings, fmt.Sprintf("Project updated, but fetching the latest project state failed: %v", err))
+			} else {
+				project = freshProject
+			}
+
+			// The update's own answer can predate the change, so only a fresh read
+			// shows what Basecamp ignored.
+			var allAccessAfter *bool
+			if freshProject != nil {
+				allAccessAfter = freshProject.AllAccess
+				if settings.timesheetIgnored(freshProject) {
+					warnings = append(warnings, "Project updated, but "+timesheetIgnoredMessage)
+				}
+			}
+			if settings.admissions != "" {
+				warning, err := checkAdmissionsChange(cmd.Context(), app, settings.admissions, allAccessBefore, allAccessAfter)
+				if err != nil {
+					ignored := output.AsError(err)
+					rest := "Other changes in this update were saved"
+					if len(warnings) > 0 {
+						rest = strings.Join(warnings, ". ")
+					}
+					ignored.Hint += ". " + rest
+					return ignored
+				}
+				if warning != "" {
+					warnings = append(warnings, warning)
+				}
+			}
+
 			respOpts := []output.ResponseOption{
 				output.WithEntity("project"),
 				output.WithSummary("Project updated"),
 			}
-			freshProject, err := app.Account().Projects().Get(cmd.Context(), projectID)
-			if err != nil {
-				respOpts = append(respOpts, output.WithDiagnostic(fmt.Sprintf("Project updated, but fetching the latest project state failed: %v", err)))
-			} else {
-				project = freshProject
+			if len(warnings) > 0 {
+				respOpts = append(respOpts, output.WithDiagnostic(strings.Join(warnings, ". ")))
 			}
 
 			return app.OK(project, respOpts...)
@@ -428,6 +514,9 @@ Examples:
 
 	cmd.Flags().StringVarP(&name, "name", "n", "", "New name")
 	cmd.Flags().StringVarP(&description, "description", "d", "", "New description; use - to read from stdin")
+	cmd.Flags().StringVar(&startDate, "start-date", "", "Project start date (YYYY-MM-DD or natural, e.g. \"next monday\")")
+	cmd.Flags().StringVar(&endDate, "end-date", "", "Project end date (YYYY-MM-DD or natural, e.g. \"next friday\")")
+	settings.addFlags(cmd)
 
 	allowDash(cmd, "flag:description")
 
