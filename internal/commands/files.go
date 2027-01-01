@@ -2614,6 +2614,26 @@ func updateDocument(cmd *cobra.Command, app *appctx.App, itemID int64, existingD
 	return app.Account().Documents().Replace(cmd.Context(), itemID, req)
 }
 
+// refuseMovingAsFile refuses to move anything but a document, file or folder.
+// Basecamp would: a to-do goes into another list this way, and clients may see
+// it there, without the checks its own commands make. What can't be found is
+// left to Basecamp's answer.
+func refuseMovingAsFile(ctx context.Context, app *appctx.App, id int64) error {
+	item, err := app.Account().Recordings().Get(ctx, id)
+	if err != nil {
+		if err = convertSDKError(err); output.AsError(err).Code == output.CodeNotFound {
+			return nil
+		}
+		return err
+	}
+	switch item.Type {
+	case "Document", "Upload", "Vault", "CloudFile", "GoogleDocument":
+		return nil
+	}
+	return output.ErrUsageHint(fmt.Sprintf("#%d is a %s, not a document, file or folder", id, item.Type),
+		"See how to move it: basecamp move --help")
+}
+
 func newFilesMoveCmd() *cobra.Command {
 	var to string
 	var position int
@@ -2697,6 +2717,10 @@ Basecamp to finish and shows each item where it landed.`,
 				if ref.account != "" && !accountIDsEqual(ref.account, app.Config.AccountID) {
 					return output.ErrUsage(fmt.Sprintf("URL is for account %s, but this session uses account %s", ref.account, app.Config.AccountID))
 				}
+			}
+
+			if err := refuseMovingAsFile(cmd.Context(), app, itemID); err != nil {
+				return err
 			}
 
 			var opts *basecamp.MoveToVaultOptions

@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1671,6 +1672,8 @@ func TestFilesVersionsRejectsConflictingPagination(t *testing.T) {
 // the best-effort title lookups that follow a successful move: the folder by
 // its vault ID, and the item as a document (the vault and upload probes 404).
 type mockFilesMoveTransport struct {
+	itemType   string // what recording 123 is; not found when empty
+	itemStatus int
 	moveStatus int
 	moveBody   string
 	movePaths  []string
@@ -1702,6 +1705,8 @@ func (t *mockFilesMoveTransport) RoundTrip(req *http.Request) (*http.Response, e
 			status = http.StatusNoContent
 		}
 		return respond(status, t.moveBody)
+	case strings.HasSuffix(path, "/recordings/123.json") && (t.itemType != "" || t.itemStatus != 0):
+		return respond(cmp.Or(t.itemStatus, 200), fmt.Sprintf(`{"id":123,"type":%q}`, t.itemType))
 	case req.Method == http.MethodGet && strings.Contains(path, "/vaults/456"):
 		return respond(200, `{"id":456,"title":"Designs","bucket":{"id":77,"name":"Launch","type":"Project"}}`)
 	case req.Method == http.MethodGet && strings.Contains(path, "/uploads/123"):
@@ -1744,6 +1749,31 @@ func TestFilesMovePostsTheFiling(t *testing.T) {
 	assertMoveBreadcrumbs(t, envelope, "basecamp files show 123 --in 77", "basecamp files list --vault 456 --in 77")
 }
 
+// Basecamp moves a to-do or group into another list through the same request,
+// where clients may see it.
+func TestFilesMoveTakesOnlyDocumentsFilesAndFolders(t *testing.T) {
+	for typ, moves := range map[string]bool{
+		"Document": true, "Upload": true, "Vault": true, "CloudFile": true, "GoogleDocument": true,
+		"Todo": false, "Todolist": false, "Kanban::Card": false,
+	} {
+		transport := &mockFilesMoveTransport{itemType: typ}
+		_, err := runFilesMove(t, transport, "123", "--to", "456")
+		if moves {
+			require.NoError(t, err, typ)
+			assert.Len(t, transport.movePaths, 1)
+			continue
+		}
+		require.Error(t, err, typ)
+		assert.Contains(t, err.Error(), "#123 is a "+typ+", not a document, file or folder")
+		assert.Empty(t, transport.movePaths)
+	}
+
+	transport := &mockFilesMoveTransport{itemStatus: http.StatusForbidden}
+	_, err := runFilesMove(t, transport, "123", "--to", "456")
+	require.Error(t, err)
+	assert.Empty(t, transport.movePaths)
+}
+
 func assertMoveBreadcrumbs(t *testing.T, envelope map[string]any, want ...string) {
 	t.Helper()
 	crumbs := envelope["breadcrumbs"].([]any)
@@ -1767,7 +1797,7 @@ func TestFilesMoveAcceptsURLsAndOmitsAnUnsetPosition(t *testing.T) {
 	// The URL says it is an upload, so the title comes from the one upload
 	// lookup, not from probing documents first (the mock has a document 123 too).
 	assert.Equal(t, "Moved spec.pdf into Designs", envelope["summary"])
-	assert.Len(t, transport.getPaths, 2, "one lookup for the item and one for the folder: %v", transport.getPaths)
+	assert.Len(t, transport.getPaths, 3, "the item's type, then one lookup for the item and one for the folder: %v", transport.getPaths)
 }
 
 // An account ID is a number, so a zero-padded spelling of the session's
