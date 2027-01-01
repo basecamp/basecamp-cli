@@ -19170,7 +19170,7 @@
     },
     "/{accountId}/projects/{projectId}/people/users.json": {
       "put": {
-        "description": "Update project access (grant/revoke/create people)",
+        "description": "Update project access (grant/revoke/create people)\n\nGrants team members and agents only. A client, in `grant` or by address in\n`create`, is skipped without an error and appears in neither `granted` nor\n`revoked`. Add clients with UpdateProjectClientAccess.",
         "operationId": "UpdateProjectAccess",
         "requestBody": {
           "content": {
@@ -49515,6 +49515,7 @@
           },
           "email_address": {
             "type": "string",
+            "description": "The person's login address. A Basecamp API token (`bc_at_\u2026`) can't change\nit: a different address is refused with 403 and nothing is saved. Change it\nin Basecamp on the web.",
             "format": "password"
           },
           "title": {
