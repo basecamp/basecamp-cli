@@ -25,11 +25,10 @@ var groupFilings = map[string]struct {
 }
 
 func groupFilingArgs(verb string, flags ...string) []string {
-	args := []string{"311"}
-	if verb != "" {
-		args = []string{verb, "311"}
+	if verb == "" {
+		return append([]string{"311"}, flags...)
 	}
-	return append(args, flags...)
+	return append([]string{verb, "311"}, flags...)
 }
 
 func TestGroupsHiddenFromClientsNeedAnOKToGoWhereClientsSeeThem(t *testing.T) {
