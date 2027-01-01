@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -98,7 +99,7 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 	}
 	// Ahead of the rich text, whose embeds are made before the request is.
 	if op.Action == "replace_schedule_entry_occurrence" {
-		if err := refuseUnnamedClears(params); err != nil {
+		if err := cmp.Or(refuseUnnamedClears(params), refuseDiscardedRepeat(params)); err != nil {
 			return gateway.ErrorResult("%v", err), nil
 		}
 	}
@@ -417,8 +418,7 @@ func refuseUngroupIntoItself(params map[string]any) error {
 // empty ones included.
 func refuseUnnamedClears(params map[string]any) error {
 	fields := []string{"starts_at", "ends_at", "summary", "description", "participant_ids", "all_day", "url", "highlighted"}
-	// Basecamp takes any value but these as yes, the string "false" included.
-	if future := params["apply_edits_to_future"]; future != nil && future != false && future != "" {
+	if appliesToFuture(params) {
 		fields = append(fields, "recurrence_schedule", "recurs_until")
 	}
 	var missing []string
@@ -432,6 +432,13 @@ func refuseUnnamedClears(params map[string]any) error {
 	}
 	return fmt.Errorf("nothing was changed: the call leaves out %s, and Basecamp would clear that. "+
 		"Read the date with get_schedule_entry_occurrence and send every field: the current value to keep it (url is its join_url, participant_ids its participants' ids), or to clear it \"\" for text, [] for participant_ids, false for all_day and highlighted, null for the recurrence", strings.Join(missing, ", "))
+}
+
+// appliesToFuture reports whether the change is to every later date too.
+// Basecamp takes any value but these as yes, the string "false" included.
+func appliesToFuture(params map[string]any) bool {
+	future := params["apply_edits_to_future"]
+	return future != nil && future != false && future != ""
 }
 
 func recordID(value any) (int64, error) {
