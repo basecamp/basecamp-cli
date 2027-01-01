@@ -1196,12 +1196,15 @@ func groupFiling(cmd *cobra.Command, app *appctx.App, kind basecamp.FilingType, 
 			fmt.Sprintf("Reorder it there with: basecamp todolistgroups move %d --position <position>", group.ID),
 		)
 	}
-	if into.VisibleToClients && group.VisibleToClients && into.ID != group.Parent.ID {
-		// Basecamp hides a list's groups a moment after the list, so a group
-		// can still read as visible when its list is already hidden.
-		home, err := app.Account().Todolists().Get(cmd.Context(), group.Parent.ID)
-		if err != nil {
-			return recordingFiling{}, convertSDKError(err)
+	if into.VisibleToClients {
+		// A group follows its list, and Basecamp updates it a moment after the
+		// list, so the list it is in answers for it.
+		home := into
+		if into.ID != group.Parent.ID {
+			var err error
+			if home, err = app.Account().Todolists().Get(cmd.Context(), group.Parent.ID); err != nil {
+				return recordingFiling{}, convertSDKError(err)
+			}
 		}
 		group.VisibleToClients = home.VisibleToClients
 	}
