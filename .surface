@@ -488,6 +488,7 @@ ARG basecamp tlgroup position 00 <id>
 ARG basecamp tlgroup rename 00 <id>
 ARG basecamp tlgroup rename 01 <name>
 ARG basecamp tlgroup show 00 <id>
+ARG basecamp tlgroup to-list 00 <id|url>
 ARG basecamp tlgroup ungroup 00 <id>
 ARG basecamp tlgroup update 00 <id>
 ARG basecamp tlgroup update 01 <name>
@@ -498,6 +499,7 @@ ARG basecamp tlgroups position 00 <id>
 ARG basecamp tlgroups rename 00 <id>
 ARG basecamp tlgroups rename 01 <name>
 ARG basecamp tlgroups show 00 <id>
+ARG basecamp tlgroups to-list 00 <id|url>
 ARG basecamp tlgroups ungroup 00 <id>
 ARG basecamp tlgroups update 00 <id>
 ARG basecamp tlgroups update 01 <name>
@@ -509,6 +511,7 @@ ARG basecamp todolist position 00 <id|url>...
 ARG basecamp todolist reorder 00 <id|url>...
 ARG basecamp todolist restore 00 <id|url>
 ARG basecamp todolist show 00 <id|url>
+ARG basecamp todolist to-group 00 <id|url>
 ARG basecamp todolist trash 00 <id|url>
 ARG basecamp todolist update 00 <id|url>
 ARG basecamp todolistgroup copy 00 <id|url>
@@ -518,6 +521,7 @@ ARG basecamp todolistgroup position 00 <id>
 ARG basecamp todolistgroup rename 00 <id>
 ARG basecamp todolistgroup rename 01 <name>
 ARG basecamp todolistgroup show 00 <id>
+ARG basecamp todolistgroup to-list 00 <id|url>
 ARG basecamp todolistgroup ungroup 00 <id>
 ARG basecamp todolistgroup update 00 <id>
 ARG basecamp todolistgroup update 01 <name>
@@ -528,6 +532,7 @@ ARG basecamp todolistgroups position 00 <id>
 ARG basecamp todolistgroups rename 00 <id>
 ARG basecamp todolistgroups rename 01 <name>
 ARG basecamp todolistgroups show 00 <id>
+ARG basecamp todolistgroups to-list 00 <id|url>
 ARG basecamp todolistgroups ungroup 00 <id>
 ARG basecamp todolistgroups update 00 <id>
 ARG basecamp todolistgroups update 01 <name>
@@ -539,6 +544,7 @@ ARG basecamp todolists position 00 <id|url>...
 ARG basecamp todolists reorder 00 <id|url>...
 ARG basecamp todolists restore 00 <id|url>
 ARG basecamp todolists show 00 <id|url>
+ARG basecamp todolists to-group 00 <id|url>
 ARG basecamp todolists trash 00 <id|url>
 ARG basecamp todolists update 00 <id|url>
 ARG basecamp todos archive 00 <id|url>
@@ -1348,6 +1354,7 @@ CMD basecamp tlgroup move
 CMD basecamp tlgroup position
 CMD basecamp tlgroup rename
 CMD basecamp tlgroup show
+CMD basecamp tlgroup to-list
 CMD basecamp tlgroup ungroup
 CMD basecamp tlgroup update
 CMD basecamp tlgroups
@@ -1358,6 +1365,7 @@ CMD basecamp tlgroups move
 CMD basecamp tlgroups position
 CMD basecamp tlgroups rename
 CMD basecamp tlgroups show
+CMD basecamp tlgroups to-list
 CMD basecamp tlgroups ungroup
 CMD basecamp tlgroups update
 CMD basecamp todolist
@@ -1370,6 +1378,7 @@ CMD basecamp todolist position
 CMD basecamp todolist reorder
 CMD basecamp todolist restore
 CMD basecamp todolist show
+CMD basecamp todolist to-group
 CMD basecamp todolist trash
 CMD basecamp todolist update
 CMD basecamp todolistgroup
@@ -1380,6 +1389,7 @@ CMD basecamp todolistgroup move
 CMD basecamp todolistgroup position
 CMD basecamp todolistgroup rename
 CMD basecamp todolistgroup show
+CMD basecamp todolistgroup to-list
 CMD basecamp todolistgroup ungroup
 CMD basecamp todolistgroup update
 CMD basecamp todolistgroups
@@ -1390,6 +1400,7 @@ CMD basecamp todolistgroups move
 CMD basecamp todolistgroups position
 CMD basecamp todolistgroups rename
 CMD basecamp todolistgroups show
+CMD basecamp todolistgroups to-list
 CMD basecamp todolistgroups ungroup
 CMD basecamp todolistgroups update
 CMD basecamp todolists
@@ -1402,6 +1413,7 @@ CMD basecamp todolists position
 CMD basecamp todolists reorder
 CMD basecamp todolists restore
 CMD basecamp todolists show
+CMD basecamp todolists to-group
 CMD basecamp todolists trash
 CMD basecamp todolists update
 CMD basecamp todos
@@ -18393,6 +18405,29 @@ FLAG basecamp tlgroup show --stats type=bool
 FLAG basecamp tlgroup show --styled type=bool
 FLAG basecamp tlgroup show --todolist type=string
 FLAG basecamp tlgroup show --verbose type=count
+FLAG basecamp tlgroup to-list --account type=string
+FLAG basecamp tlgroup to-list --agent type=bool
+FLAG basecamp tlgroup to-list --cache-dir type=string
+FLAG basecamp tlgroup to-list --count type=bool
+FLAG basecamp tlgroup to-list --help type=bool
+FLAG basecamp tlgroup to-list --hints type=bool
+FLAG basecamp tlgroup to-list --ids-only type=bool
+FLAG basecamp tlgroup to-list --in type=string
+FLAG basecamp tlgroup to-list --jq type=string
+FLAG basecamp tlgroup to-list --json type=bool
+FLAG basecamp tlgroup to-list --list type=string
+FLAG basecamp tlgroup to-list --markdown type=bool
+FLAG basecamp tlgroup to-list --md type=bool
+FLAG basecamp tlgroup to-list --no-hints type=bool
+FLAG basecamp tlgroup to-list --no-stats type=bool
+FLAG basecamp tlgroup to-list --position type=int
+FLAG basecamp tlgroup to-list --profile type=string
+FLAG basecamp tlgroup to-list --project type=string
+FLAG basecamp tlgroup to-list --quiet type=bool
+FLAG basecamp tlgroup to-list --stats type=bool
+FLAG basecamp tlgroup to-list --styled type=bool
+FLAG basecamp tlgroup to-list --todolist type=string
+FLAG basecamp tlgroup to-list --verbose type=count
 FLAG basecamp tlgroup ungroup --account type=string
 FLAG basecamp tlgroup ungroup --agent type=bool
 FLAG basecamp tlgroup ungroup --cache-dir type=string
@@ -18628,6 +18663,29 @@ FLAG basecamp tlgroups show --stats type=bool
 FLAG basecamp tlgroups show --styled type=bool
 FLAG basecamp tlgroups show --todolist type=string
 FLAG basecamp tlgroups show --verbose type=count
+FLAG basecamp tlgroups to-list --account type=string
+FLAG basecamp tlgroups to-list --agent type=bool
+FLAG basecamp tlgroups to-list --cache-dir type=string
+FLAG basecamp tlgroups to-list --count type=bool
+FLAG basecamp tlgroups to-list --help type=bool
+FLAG basecamp tlgroups to-list --hints type=bool
+FLAG basecamp tlgroups to-list --ids-only type=bool
+FLAG basecamp tlgroups to-list --in type=string
+FLAG basecamp tlgroups to-list --jq type=string
+FLAG basecamp tlgroups to-list --json type=bool
+FLAG basecamp tlgroups to-list --list type=string
+FLAG basecamp tlgroups to-list --markdown type=bool
+FLAG basecamp tlgroups to-list --md type=bool
+FLAG basecamp tlgroups to-list --no-hints type=bool
+FLAG basecamp tlgroups to-list --no-stats type=bool
+FLAG basecamp tlgroups to-list --position type=int
+FLAG basecamp tlgroups to-list --profile type=string
+FLAG basecamp tlgroups to-list --project type=string
+FLAG basecamp tlgroups to-list --quiet type=bool
+FLAG basecamp tlgroups to-list --stats type=bool
+FLAG basecamp tlgroups to-list --styled type=bool
+FLAG basecamp tlgroups to-list --todolist type=string
+FLAG basecamp tlgroups to-list --verbose type=count
 FLAG basecamp tlgroups ungroup --account type=string
 FLAG basecamp tlgroups ungroup --agent type=bool
 FLAG basecamp tlgroups ungroup --cache-dir type=string
@@ -18915,6 +18973,30 @@ FLAG basecamp todolist show --stats type=bool
 FLAG basecamp todolist show --styled type=bool
 FLAG basecamp todolist show --todolist type=string
 FLAG basecamp todolist show --verbose type=count
+FLAG basecamp todolist to-group --account type=string
+FLAG basecamp todolist to-group --agent type=bool
+FLAG basecamp todolist to-group --cache-dir type=string
+FLAG basecamp todolist to-group --count type=bool
+FLAG basecamp todolist to-group --help type=bool
+FLAG basecamp todolist to-group --hints type=bool
+FLAG basecamp todolist to-group --ids-only type=bool
+FLAG basecamp todolist to-group --in type=string
+FLAG basecamp todolist to-group --into type=string
+FLAG basecamp todolist to-group --jq type=string
+FLAG basecamp todolist to-group --json type=bool
+FLAG basecamp todolist to-group --markdown type=bool
+FLAG basecamp todolist to-group --md type=bool
+FLAG basecamp todolist to-group --no-hints type=bool
+FLAG basecamp todolist to-group --no-stats type=bool
+FLAG basecamp todolist to-group --position type=int
+FLAG basecamp todolist to-group --profile type=string
+FLAG basecamp todolist to-group --project type=string
+FLAG basecamp todolist to-group --quiet type=bool
+FLAG basecamp todolist to-group --stats type=bool
+FLAG basecamp todolist to-group --styled type=bool
+FLAG basecamp todolist to-group --todolist type=string
+FLAG basecamp todolist to-group --verbose type=count
+FLAG basecamp todolist to-group --visible-to-clients type=bool
 FLAG basecamp todolist trash --account type=string
 FLAG basecamp todolist trash --agent type=bool
 FLAG basecamp todolist trash --cache-dir type=string
@@ -19149,6 +19231,29 @@ FLAG basecamp todolistgroup show --stats type=bool
 FLAG basecamp todolistgroup show --styled type=bool
 FLAG basecamp todolistgroup show --todolist type=string
 FLAG basecamp todolistgroup show --verbose type=count
+FLAG basecamp todolistgroup to-list --account type=string
+FLAG basecamp todolistgroup to-list --agent type=bool
+FLAG basecamp todolistgroup to-list --cache-dir type=string
+FLAG basecamp todolistgroup to-list --count type=bool
+FLAG basecamp todolistgroup to-list --help type=bool
+FLAG basecamp todolistgroup to-list --hints type=bool
+FLAG basecamp todolistgroup to-list --ids-only type=bool
+FLAG basecamp todolistgroup to-list --in type=string
+FLAG basecamp todolistgroup to-list --jq type=string
+FLAG basecamp todolistgroup to-list --json type=bool
+FLAG basecamp todolistgroup to-list --list type=string
+FLAG basecamp todolistgroup to-list --markdown type=bool
+FLAG basecamp todolistgroup to-list --md type=bool
+FLAG basecamp todolistgroup to-list --no-hints type=bool
+FLAG basecamp todolistgroup to-list --no-stats type=bool
+FLAG basecamp todolistgroup to-list --position type=int
+FLAG basecamp todolistgroup to-list --profile type=string
+FLAG basecamp todolistgroup to-list --project type=string
+FLAG basecamp todolistgroup to-list --quiet type=bool
+FLAG basecamp todolistgroup to-list --stats type=bool
+FLAG basecamp todolistgroup to-list --styled type=bool
+FLAG basecamp todolistgroup to-list --todolist type=string
+FLAG basecamp todolistgroup to-list --verbose type=count
 FLAG basecamp todolistgroup ungroup --account type=string
 FLAG basecamp todolistgroup ungroup --agent type=bool
 FLAG basecamp todolistgroup ungroup --cache-dir type=string
@@ -19384,6 +19489,29 @@ FLAG basecamp todolistgroups show --stats type=bool
 FLAG basecamp todolistgroups show --styled type=bool
 FLAG basecamp todolistgroups show --todolist type=string
 FLAG basecamp todolistgroups show --verbose type=count
+FLAG basecamp todolistgroups to-list --account type=string
+FLAG basecamp todolistgroups to-list --agent type=bool
+FLAG basecamp todolistgroups to-list --cache-dir type=string
+FLAG basecamp todolistgroups to-list --count type=bool
+FLAG basecamp todolistgroups to-list --help type=bool
+FLAG basecamp todolistgroups to-list --hints type=bool
+FLAG basecamp todolistgroups to-list --ids-only type=bool
+FLAG basecamp todolistgroups to-list --in type=string
+FLAG basecamp todolistgroups to-list --jq type=string
+FLAG basecamp todolistgroups to-list --json type=bool
+FLAG basecamp todolistgroups to-list --list type=string
+FLAG basecamp todolistgroups to-list --markdown type=bool
+FLAG basecamp todolistgroups to-list --md type=bool
+FLAG basecamp todolistgroups to-list --no-hints type=bool
+FLAG basecamp todolistgroups to-list --no-stats type=bool
+FLAG basecamp todolistgroups to-list --position type=int
+FLAG basecamp todolistgroups to-list --profile type=string
+FLAG basecamp todolistgroups to-list --project type=string
+FLAG basecamp todolistgroups to-list --quiet type=bool
+FLAG basecamp todolistgroups to-list --stats type=bool
+FLAG basecamp todolistgroups to-list --styled type=bool
+FLAG basecamp todolistgroups to-list --todolist type=string
+FLAG basecamp todolistgroups to-list --verbose type=count
 FLAG basecamp todolistgroups ungroup --account type=string
 FLAG basecamp todolistgroups ungroup --agent type=bool
 FLAG basecamp todolistgroups ungroup --cache-dir type=string
@@ -19671,6 +19799,30 @@ FLAG basecamp todolists show --stats type=bool
 FLAG basecamp todolists show --styled type=bool
 FLAG basecamp todolists show --todolist type=string
 FLAG basecamp todolists show --verbose type=count
+FLAG basecamp todolists to-group --account type=string
+FLAG basecamp todolists to-group --agent type=bool
+FLAG basecamp todolists to-group --cache-dir type=string
+FLAG basecamp todolists to-group --count type=bool
+FLAG basecamp todolists to-group --help type=bool
+FLAG basecamp todolists to-group --hints type=bool
+FLAG basecamp todolists to-group --ids-only type=bool
+FLAG basecamp todolists to-group --in type=string
+FLAG basecamp todolists to-group --into type=string
+FLAG basecamp todolists to-group --jq type=string
+FLAG basecamp todolists to-group --json type=bool
+FLAG basecamp todolists to-group --markdown type=bool
+FLAG basecamp todolists to-group --md type=bool
+FLAG basecamp todolists to-group --no-hints type=bool
+FLAG basecamp todolists to-group --no-stats type=bool
+FLAG basecamp todolists to-group --position type=int
+FLAG basecamp todolists to-group --profile type=string
+FLAG basecamp todolists to-group --project type=string
+FLAG basecamp todolists to-group --quiet type=bool
+FLAG basecamp todolists to-group --stats type=bool
+FLAG basecamp todolists to-group --styled type=bool
+FLAG basecamp todolists to-group --todolist type=string
+FLAG basecamp todolists to-group --verbose type=count
+FLAG basecamp todolists to-group --visible-to-clients type=bool
 FLAG basecamp todolists trash --account type=string
 FLAG basecamp todolists trash --agent type=bool
 FLAG basecamp todolists trash --cache-dir type=string
@@ -24141,6 +24293,7 @@ SUB basecamp tlgroup move
 SUB basecamp tlgroup position
 SUB basecamp tlgroup rename
 SUB basecamp tlgroup show
+SUB basecamp tlgroup to-list
 SUB basecamp tlgroup ungroup
 SUB basecamp tlgroup update
 SUB basecamp tlgroups
@@ -24151,6 +24304,7 @@ SUB basecamp tlgroups move
 SUB basecamp tlgroups position
 SUB basecamp tlgroups rename
 SUB basecamp tlgroups show
+SUB basecamp tlgroups to-list
 SUB basecamp tlgroups ungroup
 SUB basecamp tlgroups update
 SUB basecamp todolist
@@ -24163,6 +24317,7 @@ SUB basecamp todolist position
 SUB basecamp todolist reorder
 SUB basecamp todolist restore
 SUB basecamp todolist show
+SUB basecamp todolist to-group
 SUB basecamp todolist trash
 SUB basecamp todolist update
 SUB basecamp todolistgroup
@@ -24173,6 +24328,7 @@ SUB basecamp todolistgroup move
 SUB basecamp todolistgroup position
 SUB basecamp todolistgroup rename
 SUB basecamp todolistgroup show
+SUB basecamp todolistgroup to-list
 SUB basecamp todolistgroup ungroup
 SUB basecamp todolistgroup update
 SUB basecamp todolistgroups
@@ -24183,6 +24339,7 @@ SUB basecamp todolistgroups move
 SUB basecamp todolistgroups position
 SUB basecamp todolistgroups rename
 SUB basecamp todolistgroups show
+SUB basecamp todolistgroups to-list
 SUB basecamp todolistgroups ungroup
 SUB basecamp todolistgroups update
 SUB basecamp todolists
@@ -24195,6 +24352,7 @@ SUB basecamp todolists position
 SUB basecamp todolists reorder
 SUB basecamp todolists restore
 SUB basecamp todolists show
+SUB basecamp todolists to-group
 SUB basecamp todolists trash
 SUB basecamp todolists update
 SUB basecamp todos

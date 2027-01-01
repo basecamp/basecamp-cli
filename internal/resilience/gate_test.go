@@ -668,15 +668,20 @@ func TestRateLimiterWaitReportsALongRetryAfterImmediately(t *testing.T) {
 	rl := NewRateLimiter(NewStore(t.TempDir()), RateLimiterConfig{})
 	require.NoError(t, rl.SetRetryAfterDuration(30*time.Second))
 
-	start := time.Now()
-	err := rl.Wait(context.Background(), start.Add(100*time.Millisecond))
+	previousPause := pause
+	t.Cleanup(func() { pause = previousPause })
+	pause = func(context.Context, time.Duration) error {
+		t.Error("slept on a block the budget cannot outlast")
+		return nil
+	}
+
+	err := rl.Wait(context.Background(), time.Now().Add(5*time.Second))
 
 	var gateErr *GateError
 	require.ErrorAs(t, err, &gateErr)
 	assert.ErrorIs(t, err, basecamp.ErrRateLimited)
 	assert.Equal(t, "Rate limited by the server; retry after 30s", gateErr.Message)
 	assert.Equal(t, "Wait 30s, then re-run.", gateErr.Hint)
-	assert.Less(t, time.Since(start), 100*time.Millisecond, "did not burn the budget on a block it cannot outlast")
 }
 
 // The jitter that spreads retries must not stretch a sleep past the budget: a
