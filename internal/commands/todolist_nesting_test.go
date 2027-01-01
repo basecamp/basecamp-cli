@@ -211,11 +211,28 @@ func TestTodolistNestingReportsAMoveThatDidNotHappen(t *testing.T) {
 	_, err := runNesting(t, s, NewTodolistsCmd, "to-group", "1", "--into", "2")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "doesn't show it there yet")
+	assert.NotContains(t, output.AsError(err).Hint, "Clients")
 	assert.Len(t, s.writes, 1)
 }
 
+// An unconfirmed move may still have shown a hidden list to clients.
+func TestTodolistsToGroupSaysClientsMaySeeAnUnconfirmedMove(t *testing.T) {
+	for name, s := range map[string]*nestingServer{"not there yet": {stuck: true}, "unread": {unread: http.StatusNotFound}} {
+		t.Run(name, func(t *testing.T) {
+			s.lists = newNestingServer().lists
+			_, err := runNesting(t, s, NewTodolistsCmd, "to-group", "1", "--into", "4", "--visible-to-clients")
+			require.Error(t, err)
+			assert.Contains(t, output.AsError(err).Hint, "Clients may be able to see it now")
+		})
+	}
+}
+
 func TestTodolistNestingSaysWhenTheReadBackFails(t *testing.T) {
-	for status, hint := range map[int]string{http.StatusNotFound: "", http.StatusUnauthorized: output.DefaultAuthHint + " "} {
+	for status, hint := range map[int]string{
+		http.StatusNotFound:        "",
+		http.StatusTooManyRequests: "", // no "wait, then re-run": the change is made
+		http.StatusUnauthorized:    output.DefaultAuthHint + " ",
+	} {
 		s := newNestingServer()
 		s.unread = status
 		_, err := runNesting(t, s, NewTodolistsCmd, "to-group", "1", "--into", "2")
@@ -223,6 +240,7 @@ func TestTodolistNestingSaysWhenTheReadBackFails(t *testing.T) {
 		assert.Contains(t, err.Error(), "accepted the change to #1, but reading it back failed")
 		got := output.AsError(err).Hint
 		assert.Equal(t, hint+"Check where it is with: basecamp todolists show 1 --in 777", got)
+		assert.False(t, output.AsError(err).Retryable)
 	}
 }
 
@@ -231,6 +249,6 @@ func TestTodolistsToGroupExplainsAListWithGroups(t *testing.T) {
 	s.status = http.StatusUnprocessableEntity
 	_, err := runNesting(t, s, NewTodolistsCmd, "to-group", "2", "--into", "1")
 	require.Error(t, err)
-	assert.Contains(t, output.AsError(err).Hint, "A list with groups of its own")
+	assert.Contains(t, output.AsError(err).Hint, "has groups of its own")
 	assert.Contains(t, output.AsError(err).Hint, "basecamp todolistgroups list --list 2 --in 777")
 }

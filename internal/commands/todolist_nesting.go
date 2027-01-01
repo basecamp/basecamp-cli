@@ -97,11 +97,12 @@ doesn't tell the CLI that a list has one, so check first.`,
 				var apiErr *output.Error
 				if errors.As(err, &apiErr) && apiErr.HTTPStatus == 422 {
 					refused := *apiErr
-					refused.Hint = fmt.Sprintf("A list with groups of its own, archived and trashed ones included, can't become a group. See them with: basecamp todolistgroups list --list %d --in %d%s", list.ID, n.projectID(), n.scope)
+					refused.Hint = fmt.Sprintf("Basecamp refuses this when the list has groups of its own, archived and trashed ones included, or when the other list is no longer there. See its active groups with: basecamp todolistgroups list --list %d --in %d%s", list.ID, n.projectID(), n.scope)
 					return &refused
 				}
 				return err
 			}
+			n.exposes = dest.VisibleToClients && !list.VisibleToClients
 			return n.finish(cmd, dest.ID,
 				fmt.Sprintf("Turned to-do list #%d into a group in %s (#%d)", list.ID, dest.Name, dest.ID),
 				output.Breadcrumb{Action: "undo", Cmd: fmt.Sprintf("basecamp todolistgroups to-list %d", list.ID), Description: "Turn it back into a list"},
@@ -176,9 +177,10 @@ list instead, use: basecamp todolistgroups ungroup`,
 // todolistNesting moves one to-do list or group to another parent within its
 // project, keeping its ID.
 type todolistNesting struct {
-	app    *appctx.App
-	scope  string
-	source *basecamp.Todolist
+	app     *appctx.App
+	scope   string
+	source  *basecamp.Todolist
+	exposes bool // the move makes a list hidden from clients visible to them
 }
 
 // readNesting reads the list or group a command names and refuses one that
@@ -248,19 +250,29 @@ func (n todolistNesting) reparent(cmd *cobra.Command, parentID int64, position i
 // so a mismatch is reported as unconfirmed.
 func (n todolistNesting) finish(cmd *cobra.Command, parentID int64, summary string, undo output.Breadcrumb) error {
 	show := fmt.Sprintf("basecamp todolists show %d --in %d%s", n.source.ID, n.projectID(), n.scope)
+	check := show
+	if n.exposes {
+		check += ". Clients may be able to see it now, and turning it back into a list doesn't hide it"
+	}
 	now, err := n.app.Account().Todolists().Get(cmd.Context(), n.source.ID)
 	if err != nil {
 		unread := *output.AsError(convertSDKError(err))
 		unread.Message = fmt.Sprintf("Basecamp accepted the change to #%d, but reading it back failed: %s", n.source.ID, unread.Message)
-		// Kept in front: the login advice for a 401 replaces only its own start.
-		unread.Hint = strings.TrimSpace(unread.Hint + " Check where it is with: " + show)
+		// The change is made, so advice to run the command again would mislead.
+		unread.Retryable = false
+		hint := "Check where it is with: " + check
+		if unread.Code == output.CodeAuth {
+			// Kept in front: the login advice replaces only its own start.
+			hint = strings.TrimSpace(unread.Hint + " " + hint)
+		}
+		unread.Hint = hint
 		return &unread
 	}
 	if now.Parent == nil || now.Parent.ID != parentID {
 		return &output.Error{
 			Code:    output.CodeAPI,
 			Message: fmt.Sprintf("Basecamp accepted the change to #%d (%s), but doesn't show it there yet", now.ID, now.Name),
-			Hint:    "It or its destination may have been archived or moved meanwhile, or this answer may be out of date. Check again in a moment with: " + show,
+			Hint:    "It or its destination may have been archived or moved meanwhile, or this answer may be out of date. Check again in a moment with: " + check,
 		}
 	}
 	undo.Cmd += n.scope
