@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/output"
+	"github.com/basecamp/basecamp-cli/internal/urlarg"
 )
 
 // NewRecordingsCmd creates the recordings command for cross-project browsing.
@@ -90,6 +92,7 @@ Type is required: todos, messages, documents, comments, cards, uploads.`,
 		newRecordingsArchiveCmd(),
 		newRecordingsRestoreCmd(),
 		newRecordingsVisibilityCmd(),
+		newRecordingsBacklinksCmd(),
 	)
 
 	return cmd
@@ -475,6 +478,139 @@ You can pass either an ID or a Basecamp URL:
 	cmd.Flags().BoolVar(&hidden, "hide", false, "Hide from clients (alias)")
 
 	return cmd
+}
+
+func newRecordingsBacklinksCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "backlinks <id|url>",
+		Short: "List what links to an item",
+		Long: `List the items that link to an item: the messages, comments, to-dos, cards,
+chat lines and others with a link to it in their text, newest first.
+
+You can pass either an ID or a Basecamp URL:
+  basecamp recordings backlinks 789
+  basecamp recordings backlinks https://3.basecamp.com/0000123/buckets/456/messages/789
+
+Basecamp keeps track of links to messages, documents, files, cloud files,
+Google docs, to-dos, to-do lists, cards, card table columns, schedule entries,
+check-in answers, forwarded emails, and gauge and Hill Chart updates. A link to
+a comment counts for the item the comment sits on, so a comment's URL
+(…#__recording_<id>) lists what links to that item.
+
+Basecamp lists the newest 20 at most, and only those in projects and Pings you
+can see. Each has the text around the link in its excerpt field.`,
+		Annotations: map[string]string{"agent_notes": "Returns at most the newest 20, with no paging: 20 results may mean there are more\nA comment, subtask, chat line or folder ID always gets an empty list, since Basecamp keeps no links to those: pass the ID of the item the comment or subtask is on\nEach item is the one holding the link; excerpt is the text around the link, and is absent when Basecamp can't find it\nping_title is set only when the item is in a Ping"},
+		Args:        cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			app := appctx.FromContext(cmd.Context())
+			scope := newFollowUpScope(app)
+
+			recordingID, err := backlinksTarget(cmd, app, args[0])
+			if err != nil {
+				return err
+			}
+
+			backlinks, err := app.Account().Recordings().ListBacklinks(cmd.Context(), recordingID)
+			if err != nil {
+				return convertSDKError(err)
+			}
+			if backlinks == nil {
+				backlinks = []basecamp.Recording{}
+			}
+
+			noun := "items link"
+			if len(backlinks) == 1 {
+				noun = "item links"
+			}
+			respOpts := []output.ResponseOption{
+				output.WithSummary(fmt.Sprintf("%d %s to #%d", len(backlinks), noun, recordingID)),
+				output.WithDisplayData(flattenBacklinks(backlinks)),
+				output.WithBreadcrumbs(
+					output.Breadcrumb{
+						Action:      "show",
+						Cmd:         "basecamp show <id>" + scope.args(app.Config.AccountID),
+						Description: "Show an item that links here",
+					},
+				),
+			}
+			if len(backlinks) >= maxBacklinks {
+				respOpts = append(respOpts, output.WithNotice(fmt.Sprintf(
+					"Basecamp lists the newest %d links only; there may be older ones", maxBacklinks)))
+			}
+			return app.OK(backlinks, respOpts...)
+		},
+	}
+}
+
+// maxBacklinks is how many backlinks bc3 answers with. The endpoint has no
+// pages and says nothing about what it left out.
+const maxBacklinks = 20
+
+// backlinkKinds are the URL types that name a recording bc3 records links to
+// (Recording::Backlinkable), or a generic recordings/<id> URL, which is as good
+// as its bare ID. Anything else, a subtask or a chat line say, would answer
+// with an empty list that reads as "nothing links here", and a project's or a
+// person's ID would read as an unrelated recording's.
+var backlinkKinds = []string{
+	"cards", "cloud_files", "columns", "documents", "google_documents", "inbox_forwards", "messages", "needles",
+	"question_answers", "recordings", "schedule_entries", "todolists", "todos", "uploads", "versions",
+}
+
+// backlinksTarget reads the recording to list backlinks for: an ID, or the URL
+// of a single item. A comment's permalink names the item it sits on, which is
+// what bc3 counts a link to the comment for. A URL's account is adopted when
+// none is configured and refused when it differs, so a same-numbered recording
+// in another account is never read.
+func backlinksTarget(cmd *cobra.Command, app *appctx.App, arg string) (int64, error) {
+	idStr := arg
+	if urlarg.IsURL(arg) {
+		parsed, err := urlarg.Resolve(arg)
+		if err != nil {
+			return 0, occurrenceUsage(err)
+		}
+		if err := timesheetURLAccount(app, arg, parsed.AccountID); err != nil {
+			return 0, err
+		}
+		switch {
+		case parsed.OccurrenceDate != "":
+			// The URL's ID is the recurring event's; the occurrence is a
+			// recording of its own.
+			return 0, output.ErrUsageHint("The URL names one occurrence of a recurring event",
+				"Pass the occurrence's own ID, which "+showOccurrence(arg)+" prints, or the event's ID for the whole series")
+		case !slices.Contains(backlinkKinds, parsed.Type):
+			return 0, output.ErrUsageHint("Basecamp doesn't keep track of links to what this URL names",
+				"Pass the ID or URL of an item such as a message, document, to-do or card; basecamp recordings backlinks --help lists the kinds")
+		default:
+			idStr = parsed.RecordingID
+		}
+	}
+	recordingID, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || recordingID <= 0 {
+		return 0, output.ErrUsage("Invalid ID")
+	}
+	if err := ensureAccount(cmd, app); err != nil {
+		return 0, err
+	}
+	return recordingID, nil
+}
+
+// flattenBacklinks adds the text around each link to the columns
+// flattenAccountWideRecordings picks, and names a Ping as Basecamp does.
+func flattenBacklinks(backlinks []basecamp.Recording) []map[string]any {
+	rows := flattenAccountWideRecordings(backlinks)
+	for i, b := range backlinks {
+		delete(rows[i], "created")
+		if b.ReferencedAt != nil {
+			rows[i]["referenced"] = *b.ReferencedAt
+		}
+		if b.Excerpt != nil {
+			rows[i]["excerpt"] = *b.Excerpt
+		}
+		if b.PingTitle != nil {
+			rows[i]["project"] = *b.PingTitle
+		}
+	}
+	return rows
 }
 
 // pingWriteRefusal explains a 403 that bc3 gave a generic recording route

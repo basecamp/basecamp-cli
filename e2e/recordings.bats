@@ -53,6 +53,24 @@ load test_helper
   assert_output_contains "ID required"
 }
 
+@test "recordings backlinks without recording id shows error" {
+  create_credentials
+  create_global_config '{"account_id": 99999, "project_id": 123}'
+
+  run basecamp recordings backlinks
+  assert_failure
+  assert_output_contains "ID required"
+}
+
+@test "recordings backlinks refuses another account's URL" {
+  create_credentials
+  create_global_config '{"account_id": 99999, "project_id": 123}'
+
+  run basecamp recordings backlinks "https://3.basecamp.com/7654321/buckets/456/messages/789"
+  assert_failure
+  assert_output_contains "does not match the configured account"
+}
+
 
 # List - missing type
 

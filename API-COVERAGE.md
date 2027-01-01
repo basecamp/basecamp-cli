@@ -6,12 +6,12 @@ Coverage of Basecamp 3 API endpoints. Source: [bc3-api/sections](https://github.
 
 | Status | Sections | Endpoints |
 |--------|----------|-----------|
-| ✅ Implemented | 61 | 242 |
+| ✅ Implemented | 61 | 243 |
 | ⚠️ Blocked | 0 | 0 |
 | ⏭️ Out of scope | 4 | 12 |
-| **Total tracked** | **65** | **254** |
+| **Total tracked** | **65** | **255** |
 
-**242 of 242 tracked in-scope endpoints.** Listing a folder's cloud files and Google
+**243 of 243 tracked in-scope endpoints.** Listing a folder's cloud files and Google
 documents (`GET /vaults/:id/cloud_files.json`, `GET /vaults/:id/google_documents.json`,
 added by [bc3#15309](https://github.com/basecamp/bc3/pull/15309)) lands in `files list`. Listing, reading, creating, updating and
 deleting a project's external links (`GET`/`POST /buckets/:id/dock/doors.json`,
@@ -274,7 +274,7 @@ cannot faithfully cover at least one endpoint for a reason outside the CLI. A
 | **Search & Recordings** |
 | my_assignments | 6 | `assignments` | ✅ | BC4 | - | list (priorities/non-priorities), completed, due (with scope filter), prioritize, deprioritize, reorder. `list` surfaces `priority_recording_id`, which is the only way to address a prioritized card-table step — it appears in no URL |
 | search | 2 | `search` | ✅ | BC4 | - | Full-text search + metadata. Filters: `--project`/`--in`, `--type`, `--creator`, `--since` (BC5-only), `--from`/`--to` (BC5-only), `--file-type`, `--exclude-chat`. Metadata lists recording/file search types |
-| recordings | 4 | `recordings` | ✅ | BC4 | - | Browse by type/status, trash/archive/restore |
+| recordings | 5 | `recordings` | ✅ | BC4 | - | Browse by type/status, trash/archive/restore, backlinks (`GET /recordings/:id/backlinks.json`: what links to an item, the newest 20, not paginated) |
 | **Files & Documents** |
 | uploads | 8 | `files`, `uploads` | ✅ | BC4 | - | list, show, create, update, download, versions (`files versions <id>`), replace (`files replace <id> <file>`); trash/archive/restore go through `recordings`. Create supports `--visible-to-clients` (root vault only) |
 | vaults | 8 | `files`, `vaults` | ✅ | BC4 | - | list, show, create |
@@ -282,7 +282,7 @@ cannot faithfully cover at least one endpoint for a reason outside the CLI. A
 | documents | 8 | `files`, `docs` | ✅ | BC4 | - | list, show, create, update (show and update also as `files documents show`/`update`). Create supports `--subscribe`/`--no-subscribe`, `--visible-to-clients` (root vault only) |
 | cloud_files, google_documents | 2 | `files` | ✅ | BC5 | - | `files list` includes a folder's cloud files and Google documents. |
 | attachments | 1 | `uploads`, `attachments` | ✅ | BC4 | - | Upload via `attach`; list embedded attachments via `attachments list` (parses `<bc-attachment>` from content) |
-| embeds | 2 | `embeds` | ✅ | BC5 | - | create, show. Rich-text commands also embed a URL that stands alone on its line in Markdown content, through the same create |
+| embeds | 2 | `embeds` | ✅ | BC5 | - | create, show, preview (`POST /unfurl_link.json`, not in the API docs so not counted; a page's title, description and picture). Rich-text commands also embed a URL that stands alone on its line in Markdown content, through the same create |
 | **Schedule** |
 | calendars | 2 | `calendars` | ✅ | BC5 | - | show, update (color only). No index endpoint, so there is no `calendars list` — address one by id or pasted URL. The eleven colors are validated client-side for an immediate answer that names the alternatives; since v0.13.0 the SDK also carries the server's field-keyed 422 message |
 | schedules | 3 | `schedule`, `reports schedule --mine` | ✅ | BC4 | - | Schedule container + settings; `reports schedule --mine` reads your own calendar (`GET /my/schedules/upcoming.json`, BC5), the same three arrays as the account-wide report |
