@@ -98,7 +98,8 @@ func (m *familyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if best != "" {
 		return respond(200, m.gets[best])
 	}
-	// The generic read answers for a record of any kind, or a tool.
+	// The generic read answers for a record of any kind, or a tool that a
+	// project's dock or a record's parent names.
 	if i := strings.LastIndex(path, "/recordings/"); i >= 0 {
 		id := strings.TrimPrefix(path[i:], "/recordings")
 		for suffix, body := range m.gets {
@@ -106,8 +107,9 @@ func (m *familyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 				return respond(200, body)
 			}
 		}
-		for _, body := range m.gets {
-			if strings.Contains(body, `"id":`+id[1:]+`,`) {
+		for path, body := range m.gets {
+			named := `"id":` + id[1:] + `,`
+			if strings.Contains(body, `"parent":{`+named) || (strings.HasPrefix(path, "/projects/") && strings.Contains(body, named)) {
 				return respond(200, fmt.Sprintf(`{"id":%s,"type":"Tool","title":"Tool"}`, id[1:]))
 			}
 		}
