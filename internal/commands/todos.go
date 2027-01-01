@@ -2610,6 +2610,9 @@ goes into a list they can see only with --visible-to-clients.`,
 				if err != nil {
 					return err
 				}
+				if destination == nil && cmd.Flags().Changed(visibleToClientsFlag) {
+					return output.ErrUsage("--visible-to-clients does not apply: a to-do directly in To-dos, in no list, is always hidden from clients")
+				}
 				if destination != nil {
 					if exposes, err = todoShowsClients(cmd.Context(), app, todo, destination); err != nil {
 						return err
@@ -2724,6 +2727,8 @@ func fileTodos(cmd *cobra.Command, kind basecamp.FilingType, args []string, toPr
 		if err := validateToListFlags(toProject, toList); err != nil {
 			return err
 		}
+	} else if cmd.Flags().Changed(visibleToClientsFlag) {
+		return output.ErrUsage("--visible-to-clients applies only with --to-list or --to-project: a copy in the to-do's own list is as visible as the to-do")
 	}
 
 	app := appctx.FromContext(cmd.Context())
@@ -2865,7 +2870,9 @@ func todoFiling(app *appctx.App, kind basecamp.FilingType, todo *basecamp.Todo, 
 				return filedRecording{}, err
 			}
 			result := filedTodo(filed, todo.ID)
-			if filed.VisibleToClients && !todo.VisibleToClients {
+			// What landed can read as hidden until Basecamp catches up with
+			// its list.
+			if (list.VisibleToClients || filed.VisibleToClients) && !todo.VisibleToClients {
 				result.note = clientsSeeItNow
 			}
 			return result, nil
