@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -79,6 +80,21 @@ func TestOverwriteReplacesASymlinkInsteadOfFollowingIt(t *testing.T) {
 	assert.Equal(t, "mine", string(got))
 	got, _ = os.ReadFile(path)
 	assert.Equal(t, "new", string(got))
+}
+
+func TestOverwriteKeepsAFilePrivateButNotExecutable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no Unix permissions")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.txt")
+	require.NoError(t, os.WriteFile(path, []byte("mine"), 0o700))
+
+	_, _, _, err := writeDownloadToFile(downloadOf("a.txt", strings.NewReader("new")), dir, "", true)
+	require.NoError(t, err)
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
 func TestFailedDownloadLeavesNothingBehind(t *testing.T) {

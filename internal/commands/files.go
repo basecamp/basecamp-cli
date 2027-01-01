@@ -2983,11 +2983,15 @@ func saveDownload(path string, body io.Reader, overwrite bool) (written int64, e
 		return 0, fmt.Errorf("failed to create output file: %w", err)
 	}
 
-	dest := path
+	dest, mode := path, os.FileMode(0o666)
 	if overwrite {
 		dest = filepath.Join(dir, ".basecamp-download-"+rand.Text())
+		// A private file stays private. An executable one doesn't pass that on.
+		if old, err := os.Lstat(path); err == nil && old.Mode().IsRegular() {
+			mode &= old.Mode().Perm()
+		}
 	}
-	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666) //nolint:gosec // G302: an ordinary user file, subject to umask
+	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // G304: the path the user asked to save to
 	if err != nil {
 		return 0, fmt.Errorf("failed to create output file: %w", err)
 	}
