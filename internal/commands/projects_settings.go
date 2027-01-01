@@ -207,8 +207,10 @@ func checkAdmissionsChange(ctx context.Context, app *appctx.App, want string, be
 		if me.Admin {
 			return "", nil
 		}
-		admitted := want == "team" || (want == "employee" && me.Employee)
-		if after != nil && admitted && !*after {
+		// An agent that isn't an administrator can never make it, whichever
+		// company it belongs to.
+		shows := want == "team" || (want == "employee" && (me.Employee || me.PersonableType == "Agent"))
+		if after != nil && shows && !*after {
 			return "", ignored
 		}
 	}

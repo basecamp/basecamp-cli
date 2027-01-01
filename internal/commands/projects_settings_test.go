@@ -56,6 +56,7 @@ const (
 	adminPerson       = `{"id":1,"name":"Admin","admin":true}`
 	memberPerson      = `{"id":2,"name":"Member","admin":false,"employee":true}`
 	outsidePerson     = `{"id":3,"name":"Vendor","admin":false,"employee":false}`
+	agentPerson       = `{"id":4,"name":"Agent","admin":false,"employee":false,"personable_type":"Agent"}`
 )
 
 func TestProjectsUpdateSendsOnlyTheSettingsGiven(t *testing.T) {
@@ -112,11 +113,15 @@ func TestProjectSettingsRefusedBeforeAnyRequest(t *testing.T) {
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			transport := &projectSettingsTransport{before: projectDated, after: projectDated}
-			app, _ := setupProjectsMockApp(t, transport)
+			app, out := setupProjectsMockApp(t, transport)
 
 			err := executeCommand(NewProjectsCmd(), app, args...)
 			require.Error(t, err)
-			assert.Equal(t, output.CodeUsage, output.AsError(err).Code)
+			require.NoError(t, app.Err(err))
+			var envelope struct{ Error, Code string }
+			require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+			assert.Equal(t, output.CodeUsage, envelope.Code)
+			assert.NotEmpty(t, envelope.Error)
 			assert.Empty(t, transport.requests)
 		})
 	}
@@ -152,6 +157,7 @@ func TestProjectsUpdateChecksTheAdmissionsChange(t *testing.T) {
 		{"close ignored", "invite", projectOpen, projectOpen, memberPerson, true, false},
 		{"open ignored", "team", projectInviteOnly, projectInviteOnly, memberPerson, true, false},
 		{"open to employees ignored", "employee", projectInviteOnly, projectInviteOnly, memberPerson, true, false},
+		{"open to employees ignored from an agent", "employee", projectInviteOnly, projectInviteOnly, agentPerson, true, false},
 		{"opened to employees by an outside creator", "employee", projectInviteOnly, projectInviteOnly, outsidePerson, false, true},
 		{"narrowed to employees by an outside creator", "employee", projectOpen, projectInviteOnly, outsidePerson, false, false},
 		{"narrowed by an admin", "employee", projectOpen, projectOpen, adminPerson, false, false},
@@ -166,6 +172,7 @@ func TestProjectsUpdateChecksTheAdmissionsChange(t *testing.T) {
 			app, out := setupProjectsMockApp(t, transport)
 
 			err := executeCommand(NewProjectsCmd(), app, "update", "123", "--name", "Plan", "--admissions", tc.want)
+			assert.Equal(t, tc.want, transport.body["admissions"])
 			if tc.fails {
 				require.Error(t, err)
 				assert.Equal(t, output.CodeForbidden, output.AsError(err).Code)

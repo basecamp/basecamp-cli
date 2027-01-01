@@ -30,18 +30,36 @@ setup_file() {
   assert_json_value '.ok' 'true'
 }
 
-@test "projects update sets dates, color and timesheet, and leaves who can join alone" {
+@test "projects update sets dates and color, and leaves who can join alone" {
   local id_file="$BATS_FILE_TMPDIR/created_project_id"
   [[ -f "$id_file" ]] || mark_unverifiable "No project created in prior test"
   local proj_id
   proj_id=$(<"$id_file")
 
-  run_smoke basecamp projects update "$proj_id" --color blue --timesheet off \
+  run_smoke basecamp projects update "$proj_id" --color blue \
     --start-date 2027-02-01 --end-date 2027-03-31 --json
   assert_success
   assert_json_value '.data.start_date' '2027-02-01'
   assert_json_value '.data.end_date' '2027-03-31'
   assert_json_value '.data.all_access' 'false'
+}
+
+@test "projects update turns the timesheet on and off" {
+  local id_file="$BATS_FILE_TMPDIR/created_project_id"
+  [[ -f "$id_file" ]] || mark_unverifiable "No project created in prior test"
+  local proj_id
+  proj_id=$(<"$id_file")
+
+  run_smoke basecamp projects update "$proj_id" --timesheet on --json
+  assert_success
+  if echo "$output" | grep -q 'ignored the timesheet setting'; then
+    mark_unverifiable "Account has no timesheets"
+  fi
+  assert_json_value '.data.timesheet_enabled' 'true'
+
+  run_smoke basecamp projects update "$proj_id" --timesheet off --json
+  assert_success
+  assert_json_value '.data.timesheet_enabled' 'false'
 }
 
 @test "projects wallpaper set uploads a tiled wallpaper" {
