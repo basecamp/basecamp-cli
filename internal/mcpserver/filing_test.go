@@ -55,6 +55,11 @@ type fakeBasecamp struct {
 	listsIn map[string][]basecamp.Todolist
 	// visibility says whether clients see the to-do list with that id.
 	visibility map[int]bool
+	// places answers generic reads of where things go and are. One left out
+	// is a hidden tool.
+	places map[int]map[string]any
+	// status is the source's: "trashed", say.
+	status string
 	// start answers the POST that starts the filing; nil starts it.
 	start http.HandlerFunc
 	// statuses are what GetFiling reports, one per poll, the last repeated.
@@ -105,6 +110,14 @@ func (f *fakeBasecamp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.json(w, http.StatusOK, []map[string]any{{"id": fakeQuestionID, "type": "Question", "title": "Only question"}})
 	case r.Method == http.MethodGet && trailingID.MatchString(path):
 		id, _ := strconv.Atoi(trailingID.FindStringSubmatch(path)[1])
+		if strings.HasPrefix(path, "/999/recordings/") && id != fakeSourceID {
+			place, ok := f.places[id]
+			if !ok {
+				place = map[string]any{"id": id, "type": "Kanban::Board", "title": "Hidden", "visible_to_clients": false}
+			}
+			f.json(w, http.StatusOK, place)
+			return
+		}
 		if list, ok := f.visibility[id]; ok || id == fakeListID || id == fakeHomeID {
 			f.json(w, http.StatusOK, map[string]any{
 				"id": id, "type": "Todolist", "title": "List", "visible_to_clients": list,
@@ -133,6 +146,7 @@ func (f *fakeBasecamp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"id":     id,
 			"type":   f.recordType,
 			"title":  "Thing",
+			"status": f.status,
 			"parent": map[string]any{"id": fakeHomeID, "type": f.parentType, "title": "Old home"},
 			"bucket": map[string]any{"id": fakeProjectID, "name": "Dest", "type": "Project"},
 		})

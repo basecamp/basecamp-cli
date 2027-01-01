@@ -247,6 +247,5 @@ func TestUngroupIntoAListClientsSeeNeedsAnOK(t *testing.T) {
 	}
 
 	_, err = runNesting(t, newNestingServer(), NewTodolistgroupsCmd, "ungroup", "3", "--visible-to-clients")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "applies only with --into")
+	require.NoError(t, err)
 }

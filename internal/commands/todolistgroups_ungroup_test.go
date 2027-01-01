@@ -40,8 +40,10 @@ func TestTodolistgroupsUngroupMovesTheTodosIntoTheHoldingList(t *testing.T) {
 
 	assert.Equal(t, []string{
 		"GET /99999/todolists/456.json",
+		"GET /99999/todolists/321.json",
+		"GET /99999/todolists/321.json",
 		"DELETE /99999/todolists/321/groups/456.json?ungroup=true",
-	}, *calls)
+	}, *calls, "the group, whether clients see its list, then the change")
 	var env struct {
 		Data map[string]any `json:"data"`
 	}

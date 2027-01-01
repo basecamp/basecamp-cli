@@ -35,8 +35,8 @@ answers, and email forwards, plus whole tools from a project's dock.
 card table for a card. When it has several, name one with the flag for that
 kind of place: --to-card-table, --to-list and so on.
 
-A to-do or group hidden from clients goes into a list they can see only with
---visible-to-clients.
+An item hidden from clients goes where they can see it, such as into a folder,
+list or card table visible to them, only with --visible-to-clients.
 
 To reorder an item, or move it within its project and keep its ID, use its own
 command, such as basecamp cards move --to or basecamp files move --to.
@@ -50,7 +50,7 @@ landed, under a new ID.`,
 			"--to-project <project> (ID or name) is usually enough; an ambiguous error lists the places to choose from and the flag that names one. A --to-<place> flag of another kind than the item's is refused before anything moves. " +
 			"Output is the moved item: data.id is its NEW id and data.source_id the old one. Write to the new id; the old id stops taking changes, and moving it again answers not_found. " +
 			"Comments, card steps and replies move only with the item they are on. " +
-			groupVisibilityNotes + " The same goes for a to-do. " +
+			anyVisibilityNotes +
 			"A tool's ID or URL (a message board, a card table) moves the whole tool with everything in it. " +
 			"An in_progress error names its filing: do not move it again; basecamp filings show <filing id> gives its new id once it lands."},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -85,8 +85,8 @@ answers, and email forwards. Whole tools cannot be copied.
 card table for a card. When it has several, name one with the flag for that
 kind of place: --to-card-table, --to-list and so on.
 
-A to-do or group hidden from clients is copied into a list they can see only with
---visible-to-clients.
+An item hidden from clients is copied to where they can see it, such as into a
+folder, list or card table visible to them, only with --visible-to-clients.
 
 Basecamp makes the copy in the background; the command waits for it and shows
 the new item.`,
@@ -96,7 +96,7 @@ the new item.`,
 		Annotations: map[string]string{"agent_notes": "Use it when you have an ID or URL but not the item's type; it behaves as that type's own copy does with the same flags. " +
 			"With no destination the copy goes next to the original. An ambiguous error lists the places to choose from and the flag that names one. A --to-<place> flag of another kind than the item's is refused before anything is copied. " +
 			"Output is the new item; its id is data.id and the original's is data.source_id. " +
-			groupVisibilityNotes + " The same goes for a to-do. " +
+			anyVisibilityNotes +
 			"Comments, card steps and replies are not copied on their own, and neither are whole tools. " +
 			"Never re-run a copy that reported in_progress or a may-have-started error: each run makes another copy; check an in_progress one with basecamp filings show <filing id>."},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -128,8 +128,13 @@ func addAnyDestinationFlags(cmd *cobra.Command, verb string) {
 	for _, d := range anyDestinations {
 		cmd.Flags().String(d.flag, "", fmt.Sprintf("For %s: the %s to %s it into (ID, URL, or a name with --to-project)", d.items, d.place, strings.ToLower(verb)))
 	}
-	cmd.Flags().Bool(visibleToClientsFlag, false, "For a to-do or group: allow one hidden from clients to become visible to them")
+	cmd.Flags().Bool(visibleToClientsFlag, false, "For a card, column, file, folder, to-do, group or check-in answer: allow one hidden from clients to become visible to them")
 }
+
+const anyVisibilityNotes = "A card or column takes on its card table's visibility to clients, a document, file or folder its folder's, a to-do or group its list's and a check-in answer its question's, " +
+	"so one hidden from clients is refused when it would go where they can see it. " +
+	"Never add --visible-to-clients on your own: it shows the item, its comments and everything in it to clients, so ask the person first. " +
+	"A public link on a destination list shows a to-do or group to anyone who has the link, and nothing here detects one. "
 
 // todoGroupNoun names a to-do list group in messages.
 const todoGroupNoun = "to-do group"
@@ -139,7 +144,9 @@ const todoGroupNoun = "to-do group"
 type anyFiling struct {
 	noun string
 	flag string
-	run  func(cmd *cobra.Command, kind basecamp.FilingType, id, toProject, toPlace string, includeComments bool) error
+	// shows is set when it takes on the visibility to clients of where it goes.
+	shows bool
+	run   func(cmd *cobra.Command, kind basecamp.FilingType, id, toProject, toPlace string, includeComments bool) error
 }
 
 // anyFilingFor picks how a recording is filed from its type and parent. It
@@ -150,13 +157,13 @@ func anyFilingFor(recording *basecamp.Recording) (anyFiling, bool) {
 	case recording.Parent == nil && (slices.Contains(movableToolTypes, typ) || typ == "Door"):
 		return anyFiling{noun: "tool", run: fileAnyTool}, true
 	case typ == "Kanban::Card":
-		return anyFiling{noun: "card", flag: "to-card-table", run: fileAnyCard}, true
+		return anyFiling{noun: "card", flag: "to-card-table", shows: true, run: fileAnyCard}, true
 	case typ == "Todo":
-		return anyFiling{noun: "to-do", flag: "to-list", run: func(cmd *cobra.Command, kind basecamp.FilingType, id, toProject, toList string, includeComments bool) error {
+		return anyFiling{noun: "to-do", flag: "to-list", shows: true, run: func(cmd *cobra.Command, kind basecamp.FilingType, id, toProject, toList string, includeComments bool) error {
 			return fileTodos(cmd, kind, []string{id}, toProject, toList, includeComments)
 		}}, true
 	case typ == "Todolist" && recording.Parent != nil && recording.Parent.Type == "Todolist":
-		return anyFiling{noun: todoGroupNoun, flag: "to-list", run: func(cmd *cobra.Command, kind basecamp.FilingType, id, toProject, toList string, includeComments bool) error {
+		return anyFiling{noun: todoGroupNoun, flag: "to-list", shows: true, run: func(cmd *cobra.Command, kind basecamp.FilingType, id, toProject, toList string, includeComments bool) error {
 			return fileTodolist(cmd, kind, id, "", todolistDestination{toProject: toProject, toList: toList, visibleToClients: flagValue(cmd, visibleToClientsFlag) == "true"}, includeComments)
 		}}, true
 	case typ == "Todolist":
@@ -166,7 +173,7 @@ func anyFilingFor(recording *basecamp.Recording) (anyFiling, bool) {
 	}
 	for _, fam := range []filingFamily{messageFamily(), filesFamily(), columnFamily(), scheduleEntryFamily(), questionFamily(), answerFamily(), forwardFamily()} {
 		if slices.Contains(fam.types, typ) {
-			return anyFiling{noun: fam.noun, flag: fam.into.flag[len("--"):], run: func(cmd *cobra.Command, kind basecamp.FilingType, id, toProject, toPlace string, includeComments bool) error {
+			return anyFiling{noun: fam.noun, flag: fam.into.flag[len("--"):], shows: fam.follows != "", run: func(cmd *cobra.Command, kind basecamp.FilingType, id, toProject, toPlace string, includeComments bool) error {
 				return runFamilyFiling(cmd, fam, kind, []string{id}, toProject, toPlace, includeComments)
 			}}, true
 		}
@@ -280,8 +287,8 @@ func fileAnything(cmd *cobra.Command, kind basecamp.FilingType, arg string, incl
 		}
 		return output.ErrUsageHint(fmt.Sprintf("#%s is a %s, which --%s does not apply to", id, filing.noun, places[0]), hint)
 	}
-	if cmd.Flags().Changed(visibleToClientsFlag) && filing.noun != todoGroupNoun && filing.noun != "to-do" {
-		return output.ErrUsage(fmt.Sprintf("#%s is a %s, which --visible-to-clients does not apply to: it is for a to-do or a to-do group", id, filing.noun))
+	if cmd.Flags().Changed(visibleToClientsFlag) && !filing.shows {
+		return output.ErrUsage(fmt.Sprintf("#%s is a %s, which keeps its own visibility to clients, so --visible-to-clients does not apply to it", id, filing.noun))
 	}
 	if ref.project != "" && recording.Bucket != nil {
 		if err := rejectProjectConflict(cmd, app, filing.noun, "", ref.project, recording.Bucket.ID); err != nil {

@@ -104,6 +104,9 @@ func runFiling(cmd *cobra.Command, app *appctx.App, scope followUpScope, f recor
 // confirmed.
 func fileRecording(ctx context.Context, app *appctx.App, f recordingFiling) (filedRecording, filingOutcome, error) {
 	filed, outcome, err := startAndReadFiling(ctx, app, f)
+	if err == nil && f.exposes {
+		filed.note = clientsSeeItNow
+	}
 	if err != nil && f.exposes && outcome != filingRefused {
 		what := "it"
 		if f.kind == basecamp.FilingCopy {

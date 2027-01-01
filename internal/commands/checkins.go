@@ -1866,7 +1866,10 @@ the web's Move… does. It keeps its author, its date and its comments.
 
 --to-project alone needs a project with one check-in question. The command
 waits for Basecamp to finish the move and shows the answer where it landed,
-under a new ID.`,
+under a new ID.
+
+An answer hidden from clients goes to a question they can see only with
+--visible-to-clients.`,
 	notes: "--to-question <id|url> names the question; with --to-project it can be the question's text. --to-project alone works when that project has one question. " +
 		"Output is the moved answer: data.id is its NEW id and data.source_id the old one. Write to the new id. " +
 		"Moving onto the question it already answers is refused. To change an answer's date instead, use checkins answer update --date. " +
@@ -1884,7 +1887,10 @@ With no destination, the copy goes under the answer's own question:
   basecamp checkins answer copy 789 --to-question 1069479999 --include-comments
 
 Basecamp makes the copy in the background; the command waits for it and shows
-the new answer.`,
+the new answer.
+
+An answer hidden from clients is copied to a question they can see only with
+--visible-to-clients.`,
 	notes: "Without --to-project/--to-question the copy goes under the answer's own question. " +
 		"Output is the new answer; its id is data.id and the original's is data.source_id. " +
 		"Never re-run a copy that reported in_progress or a may-have-started error: each run makes another copy; check an in_progress one with basecamp filings show <filing id>.",
@@ -1913,6 +1919,7 @@ func answerFamily() filingFamily {
 		urlKinds: []string{"question_answers"},
 		urlShape: "…/question_answers/<id>",
 		into:     question,
+		follows:  "question",
 		get: func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error) {
 			a, err := app.Account().Checkins().GetAnswer(ctx, id)
 			if err != nil {

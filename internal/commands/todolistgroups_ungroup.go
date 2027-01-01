@@ -10,6 +10,7 @@ import (
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/exposure"
 	"github.com/basecamp/basecamp-cli/internal/output"
 )
 
@@ -26,7 +27,7 @@ is trashed. A group with comments is left in place, empty.
 
 To-dos take on their list's visibility to clients. A group hidden from clients
 is therefore refused when --into is visible to them, unless you pass
---visible-to-clients.
+--visible-to-clients. So is one hidden in the trash when its list is visible.
 
   basecamp todolistgroups ungroup 456
   basecamp todolistgroups ungroup 456 --into 789`,
@@ -41,9 +42,6 @@ is therefore refused when --into is visible to them, unless you pass
 			app := appctx.FromContext(cmd.Context())
 			if app == nil {
 				return fmt.Errorf("app not initialized")
-			}
-			if cmd.Flags().Changed(visibleToClientsFlag) && into == "" {
-				return output.ErrUsage("--visible-to-clients applies only with --into: the group's own list keeps its to-dos as visible as they are")
 			}
 
 			scope := newFollowUpScope(app)
@@ -100,11 +98,9 @@ is therefore refused when --into is visible to them, unless you pass
 			if intoID != 0 {
 				opts = &basecamp.UngroupOptions{ParentID: intoID}
 			}
-			exposes := false
-			if intoID != 0 {
-				if exposes, err = ungroupShowsClients(cmd, app, groupID, intoID, visibleToClients); err != nil {
-					return err
-				}
+			exposes, err := ungroupShowsClients(cmd, app, groupID, cmp.Or(intoID, holderID), visibleToClients)
+			if err != nil {
+				return err
 			}
 			if err := groups.Ungroup(cmd.Context(), holderID, groupID, opts); err != nil {
 				err = convertSDKError(err)
@@ -152,13 +148,13 @@ is therefore refused when --into is visible to them, unless you pass
 		},
 	}
 
-	cmd.Flags().BoolVar(&visibleToClients, visibleToClientsFlag, false, "With --into: allow to-dos hidden from clients to become visible to them")
+	cmd.Flags().BoolVar(&visibleToClients, visibleToClientsFlag, false, "Allow to-dos hidden from clients to become visible to them")
 	cmd.Flags().StringVar(&into, "into", "", "To-do list or group ID to move the to-dos into (default: the list holding the group)")
 
 	return cmd
 }
 
-// ungroupShowsClients reports whether ungrouping into another list makes the
+// ungroupShowsClients reports whether ungrouping into a list makes the
 // group's to-dos visible to clients when they were hidden, and refuses it
 // unless allowed.
 func ungroupShowsClients(cmd *cobra.Command, app *appctx.App, groupID, intoID int64, allowed bool) (bool, error) {
@@ -175,7 +171,7 @@ func ungroupShowsClients(cmd *cobra.Command, app *appctx.App, groupID, intoID in
 	if err != nil {
 		return false, convertSDKError(err)
 	}
-	if seen, err = clientsSee(cmd.Context(), app, group); err != nil || seen {
+	if seen, err = clientsSee(cmd.Context(), app, group); err != nil || (seen && !exposure.KeptHidden(group.Status, group.VisibleToClients)) {
 		return false, err
 	}
 	if !allowed {

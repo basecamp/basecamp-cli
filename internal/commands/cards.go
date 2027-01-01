@@ -15,6 +15,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/completion"
 	"github.com/basecamp/basecamp-cli/internal/dateparse"
+	"github.com/basecamp/basecamp-cli/internal/exposure"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
 	"github.com/basecamp/basecamp-cli/internal/urlarg"
@@ -1366,7 +1367,10 @@ if it is completed, under a new id; move it on with --to afterward:
   basecamp cards move 789 --to-project "Marketing" --to-card-table "Roadmap"
   basecamp cards move 789 --to-card-table https://3.basecamp.com/0000123/buckets/456/card_tables/999
 --to-project alone needs a project with one card table. The command waits for
-Basecamp to finish the move and shows the card where it landed.`,
+Basecamp to finish the move and shows the card where it landed.
+
+A card hidden from clients goes onto a card table they can see only with
+--visible-to-clients.`,
 		Args:    cobra.ExactArgs(1),
 		Aliases: []string{"mv"},
 		Annotations: map[string]string{
@@ -1407,6 +1411,9 @@ Basecamp to finish the move and shows the card where it landed.`,
 			} else {
 				if targetColumn == "" && !onHold {
 					return missingArg(cmd, "--to")
+				}
+				if targetColumn == "" && cmd.Flags().Changed(visibleToClientsFlag) {
+					return visibleToClientsNeedsDestination("--to")
 				}
 				if positionSet && position <= 0 {
 					return output.ErrUsage("--position must be a positive integer (1-indexed)")
@@ -1519,6 +1526,14 @@ Basecamp to finish the move and shows the card where it landed.`,
 				}
 			}
 
+			exposes, err := checkShowsClients(cmd, app, cardID, columnID, "the card and its comments")
+			if err != nil {
+				if isNumericColumn && httpStatus(err) == http.StatusNotFound {
+					return cardOrColumnNotFound(cardIDStr, targetColumn)
+				}
+				return convertSDKError(err)
+			}
+
 			if positionSet && position > 0 {
 				cardTableIDInt, parseErr := strconv.ParseInt(cardTableIDVal, 10, 64)
 				if parseErr != nil {
@@ -1535,12 +1550,10 @@ Basecamp to finish the move and shows the card where it landed.`,
 			if isNumericColumn && httpStatus(err) == http.StatusNotFound {
 				// Basecamp looks the column up in the card's project only, so a
 				// column from another project is indistinguishable from a typo.
-				return output.ErrNotFoundHint("card or column", fmt.Sprintf("card %s, column %s", cardIDStr, targetColumn), fmt.Sprintf(
-					"--to takes a column in the card's own project. To send the card to another project, use: basecamp cards move %s --to-project <project> (or --to-wormhole)",
-					cardIDStr))
+				return cardOrColumnNotFound(cardIDStr, targetColumn)
 			}
 			if err != nil {
-				return convertSDKError(err)
+				return mayShowClients(convertSDKError(err), exposes)
 			}
 
 			breadcrumbs := []output.Breadcrumb{
@@ -1568,6 +1581,9 @@ Basecamp to finish the move and shows the card where it landed.`,
 				result["position"] = position
 				summary = fmt.Sprintf("Moved card #%s to '%s' at position %d", cardIDStr, targetColumn, position)
 			}
+			if exposes {
+				summary += "; " + clientsSeeItNow
+			}
 
 			return app.OK(result,
 				output.WithSummary(summary),
@@ -1584,6 +1600,12 @@ Basecamp to finish the move and shows the card where it landed.`,
 	addFilingDestinationFlags(cmd, &toProject, &toCardTable, "Move")
 
 	return guardFilingFlags(cmd, "card-table")
+}
+
+func cardOrColumnNotFound(card, column string) error {
+	return output.ErrNotFoundHint("card or column", fmt.Sprintf("card %s, column %s", card, column), fmt.Sprintf(
+		"--to takes a column in the card's own project. To send the card to another project, use: basecamp cards move %s --to-project <project> (or --to-wormhole)",
+		card))
 }
 
 // moveCardThroughWormhole teleports a card across projects through a wormhole to
@@ -1670,8 +1692,13 @@ func moveCardThroughWormhole(cmd *cobra.Command, app *appctx.App, cardID int64, 
 		)
 	}
 
-	if err := app.Account().Cards().Move(cmd.Context(), cardID, wormhole.ID, nil); err != nil {
+	exposes, err := checkShowsClients(cmd, app, cardID, wormhole.ID, "the card and its comments")
+	if err != nil {
 		return convertSDKError(err)
+	}
+
+	if err := app.Account().Cards().Move(cmd.Context(), cardID, wormhole.ID, nil); err != nil {
+		return mayShowClients(convertSDKError(err), exposes)
 	}
 
 	var landed *basecamp.Card
@@ -1686,7 +1713,11 @@ func moveCardThroughWormhole(cmd *cobra.Command, app *appctx.App, cardID int64, 
 		landed = card
 		return card.ID != cardID, nil
 	}); moved {
-		return filedOK(app, "card", "Teleported", cardID, filedCard(landed, cardID))
+		filed := filedCard(landed, cardID)
+		if exposes {
+			filed.note = clientsSeeItNow
+		}
+		return filedOK(app, "card", "Teleported", cardID, filed)
 	}
 
 	result := map[string]any{
@@ -1696,6 +1727,9 @@ func moveCardThroughWormhole(cmd *cobra.Command, app *appctx.App, cardID int64, 
 		"destination": wormhole.Title,
 	}
 	summary := fmt.Sprintf("Teleporting card #%s through wormhole %d (%s) — still in progress; once it lands, basecamp cards show %s returns the card at its new id", cardIDStr, wormhole.ID, wormhole.Title, cardIDStr)
+	if exposes {
+		summary += ", where clients can see it"
+	}
 
 	return app.OK(result,
 		output.WithSummary(summary),
@@ -1836,7 +1870,10 @@ With no destination, the copy goes onto the card's own card table:
   basecamp cards copy 789 --to-card-table 1069479999 --include-comments
 
 Basecamp makes the copy in the background; the command waits for it and shows
-the new card.`,
+the new card.
+
+A card hidden from clients is copied onto a card table they can see only with
+--visible-to-clients.`,
 		Args: cobra.ExactArgs(1),
 		Annotations: map[string]string{
 			"agent_notes": "Without --to-project/--to-card-table the copy goes onto the card's own card table. " +
@@ -1864,6 +1901,8 @@ func copyCardToCardTable(cmd *cobra.Command, arg, flagProject, toProject, toCard
 		if err := validateFilingFlags(toProject, toCardTable); err != nil {
 			return err
 		}
+	} else if cmd.Flags().Changed(visibleToClientsFlag) {
+		return visibleToClientsNeedsDestination("--to-project", "--to-card-table")
 	}
 
 	app := appctx.FromContext(cmd.Context())
@@ -1901,7 +1940,13 @@ func copyCardToCardTable(cmd *cobra.Command, arg, flagProject, toProject, toCard
 		}
 	}
 
-	return runFiling(cmd, app, scope, cardFiling(app, basecamp.FilingCopy, card, table, includeComments))
+	filing := cardFiling(app, basecamp.FilingCopy, card, table, includeComments)
+	if table.VisibleToClients && (filingSet || exposure.KeptHidden(card.Status, card.VisibleToClients)) {
+		if filing.exposes, err = checkShowsClients(cmd, app, card.ID, table.ID, shownBy(basecamp.FilingCopy, "card")); err != nil {
+			return convertSDKError(err)
+		}
+	}
+	return runFiling(cmd, app, scope, filing)
 }
 
 // addFilingDestinationFlags adds --to-project and --to-card-table, which name
@@ -1909,6 +1954,8 @@ func copyCardToCardTable(cmd *cobra.Command, arg, flagProject, toProject, toCard
 func addFilingDestinationFlags(cmd *cobra.Command, toProject, toCardTable *string, verb string) {
 	cmd.Flags().StringVar(toProject, "to-project", "", verb+" the card into this project's card table (ID or name); it lands in Triage, or Done if completed")
 	cmd.Flags().StringVar(toCardTable, "to-card-table", "", verb+" the card into this card table (ID, URL, or a name with --to-project)")
+	addVisibleToClientsFlag(cmd, "card")
+	cmd.Annotations["agent_notes"] += " " + clientVisibilityNotes("card", "card table")
 }
 
 // refuseOwnCardTable refuses the group's --card-table on a move to another
@@ -1977,7 +2024,13 @@ func moveCardToCardTable(cmd *cobra.Command, app *appctx.App, scope followUpScop
 			fmt.Sprintf("Move it between that table's columns with: basecamp cards move %d --to <column> --card-table %d --in %d", cardID, table.ID, cardTableProjectID(table)),
 		)
 	}
-	return runFiling(cmd, app, scope, cardFiling(app, basecamp.FilingMove, card, table, false))
+	filing := cardFiling(app, basecamp.FilingMove, card, table, false)
+	if table.VisibleToClients {
+		if filing.exposes, err = checkShowsClients(cmd, app, card.ID, table.ID, shownBy(basecamp.FilingMove, "card")); err != nil {
+			return convertSDKError(err)
+		}
+	}
+	return runFiling(cmd, app, scope, filing)
 }
 
 // resolveFilingTable finds the card table that --to-project and
@@ -2146,6 +2199,13 @@ You can pass either a card ID or a Basecamp URL:
 				)
 			}
 
+			// --card-table can name another card table than the card's own, and
+			// a card in the trash comes out of it.
+			if *cardTable != "" || exposure.KeptHidden(card.Status, card.VisibleToClients) {
+				if err := refuseDoneShowingClients(cmd, app, cardID, doneColumn.ID); err != nil {
+					return convertSDKError(err)
+				}
+			}
 			if err := app.Account().Cards().Move(cmd.Context(), cardID, doneColumn.ID, nil); err != nil {
 				return convertSDKError(err)
 			}
@@ -2194,6 +2254,7 @@ func cardDoneBreadcrumbs(cardIDStr, projectID, cardTableID, doneColumn string) [
 
 func moveCardOnHold(cmd *cobra.Command, app *appctx.App, cardID int64, cardIDStr, projectID, targetColumn, cardTableFlag string) error {
 	var column *basecamp.CardColumn
+	checked := targetColumn != ""
 
 	if targetColumn != "" && isNumericID(targetColumn) {
 		columnID, err := strconv.ParseInt(targetColumn, 10, 64)
@@ -2210,6 +2271,7 @@ func moveCardOnHold(cmd *cobra.Command, app *appctx.App, cardID int64, cardIDStr
 		if err != nil {
 			return convertSDKError(err)
 		}
+		checked = exposure.KeptHidden(card.Status, card.VisibleToClients)
 		if card.Parent == nil {
 			return output.ErrUsageHint(
 				"Card has no parent column",
@@ -2256,9 +2318,17 @@ func moveCardOnHold(cmd *cobra.Command, app *appctx.App, cardID int64, cardIDStr
 		)
 	}
 
+	var exposes bool
+	if checked {
+		var err error
+		if exposes, err = checkShowsClients(cmd, app, cardID, column.ID, "the card and its comments"); err != nil {
+			return convertSDKError(err)
+		}
+	}
+
 	err := app.Account().Cards().Move(cmd.Context(), cardID, column.OnHold.ID, nil)
 	if err != nil {
-		return convertSDKError(err)
+		return mayShowClients(convertSDKError(err), exposes)
 	}
 
 	result := map[string]any{
@@ -2268,6 +2338,9 @@ func moveCardOnHold(cmd *cobra.Command, app *appctx.App, cardID int64, cardIDStr
 		"on_hold": true,
 	}
 	summary := fmt.Sprintf("Moved card #%s to on-hold in '%s'", cardIDStr, column.Title)
+	if exposes {
+		summary += "; " + clientsSeeItNow
+	}
 
 	return app.OK(result,
 		output.WithSummary(summary),
@@ -2608,7 +2681,10 @@ table, as the web's Move… does. It lands under a new ID:
   basecamp cards column move 789 --to-project "Marketing" --to-card-table "Roadmap"
   basecamp cards column move 789 --to-card-table https://3.basecamp.com/0000123/buckets/999/card_tables/555
 Only the columns you add move this way; Basecamp refuses Triage, Not now, Done
-and On hold, which every card table has.`,
+and On hold, which every card table has.
+
+A column hidden from clients goes onto a card table they can see only with
+--visible-to-clients.`,
 		Args: cobra.ExactArgs(1),
 		Annotations: map[string]string{"agent_notes": "--position repositions the column within its card table and keeps its ID. " +
 			"--to-project/--to-card-table move the column with its cards onto another card table (usually in another project) under a NEW id: output data.id is the new id and data.source_id the old. " +
@@ -2686,7 +2762,10 @@ and On hold, which every card table has.`,
 				Position: position,
 			}
 
-			err = app.Account().CardColumns().Move(cmd.Context(), cardTableIDInt, req)
+			exposes, err := checkShowsClients(cmd, app, columnID, cardTableIDInt, "the column and everything in it")
+			if err == nil {
+				err = mayShowClients(app.Account().CardColumns().Move(cmd.Context(), cardTableIDInt, req), exposes)
+			}
 			if err != nil {
 				e := output.AsError(convertSDKError(err))
 				if e.Code == output.CodeNotFound {
@@ -2697,17 +2776,23 @@ and On hold, which every card table has.`,
 				return e
 			}
 
+			summary := fmt.Sprintf("Moved column #%s to position %d", columnIDStr, position)
+			if exposes {
+				summary += "; " + clientsSeeItNow
+			}
 			return app.OK(map[string]any{
 				"moved":    true,
 				"id":       columnIDStr,
 				"position": position,
-			}, output.WithSummary(fmt.Sprintf("Moved column #%s to position %d", columnIDStr, position)))
+			}, output.WithSummary(summary))
 		},
 	}
 
 	cmd.Flags().IntVar(&position, "position", 0, "Target position (1-indexed)")
 	cmd.Flags().IntVar(&position, "pos", 0, "Target position (alias for --position)")
 	addFamilyFilingFlags(cmd, columnFamily(), "Move", &toProject, &toCardTable)
+	addVisibleToClientsFlag(cmd, "column")
+	cmd.Annotations["agent_notes"] += " " + columnFamily().visibilityNotes()
 
 	return guardFilingFlags(cmd, "card-table")
 }
@@ -2724,7 +2809,10 @@ With no destination, the copy goes onto the column's own card table:
   basecamp cards column copy 789 --to-project "Marketing" --to-card-table "Roadmap" --include-comments
 
 Only the columns you add copy this way; Basecamp refuses Triage, Not now, Done
-and On hold. The command waits for Basecamp to make the copy and shows it.`,
+and On hold. The command waits for Basecamp to make the copy and shows it.
+
+A column hidden from clients is copied onto a card table they can see only with
+--visible-to-clients.`,
 	notes: "Without --to-project/--to-card-table the copy goes onto the column's own card table. " +
 		"--to-project alone uses that project's only card table and fails as ambiguous when it has several; add --to-card-table. " +
 		"Output is the new column; its id is data.id and the original's is data.source_id. Triage, Not now, Done and On hold columns cannot be copied. " +
@@ -2763,6 +2851,7 @@ func columnFamily() filingFamily {
 		urlKinds: []string{"columns"},
 		urlShape: "…/card_tables/columns/<id>",
 		into:     cardTableContainer,
+		follows:  "card table",
 		get: func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error) {
 			c, err := app.Account().CardColumns().Get(ctx, id)
 			if err != nil {

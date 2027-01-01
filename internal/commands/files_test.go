@@ -1713,6 +1713,10 @@ func (t *mockFilesMoveTransport) RoundTrip(req *http.Request) (*http.Response, e
 		return respond(200, `{"id":123,"filename":"spec.pdf","bucket":{"id":77,"name":"Launch","type":"Project"}}`)
 	case req.Method == http.MethodGet && strings.Contains(path, "/documents/123"):
 		return respond(200, `{"id":123,"title":"Spec","bucket":{"id":77,"name":"Launch","type":"Project"}}`)
+	case req.Method == http.MethodGet && (strings.HasSuffix(path, "/recordings/456.json") || strings.HasSuffix(path, "/recordings/654.json")):
+		return respond(200, `{"id":456,"type":"Vault","parent":{"id":400,"type":"Vault"}}`)
+	case req.Method == http.MethodGet && strings.HasSuffix(path, "/recordings/400.json"):
+		return respond(200, `{"id":400,"type":"Vault"}`)
 	case req.Method == http.MethodGet:
 		return respond(404, `{"error":"Not found"}`)
 	default:
@@ -1797,7 +1801,7 @@ func TestFilesMoveAcceptsURLsAndOmitsAnUnsetPosition(t *testing.T) {
 	// The URL says it is an upload, so the title comes from the one upload
 	// lookup, not from probing documents first (the mock has a document 123 too).
 	assert.Equal(t, "Moved spec.pdf into Designs", envelope["summary"])
-	assert.Len(t, transport.getPaths, 3, "the item's type, then one lookup for the item and one for the folder: %v", transport.getPaths)
+	assert.Len(t, transport.getPaths, 5, "the item's type, whether clients see the folder (itself and Docs & Files), then one lookup for the item and one for the folder: %v", transport.getPaths)
 }
 
 // An account ID is a number, so a zero-padded spelling of the session's

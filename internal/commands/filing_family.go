@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/exposure"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/urlarg"
 )
@@ -246,6 +248,9 @@ type filingFamily struct {
 	urlKinds []string
 	urlShape string
 	into     filingContainer
+	// follows names the place whose visibility to clients one takes on, such
+	// as "card table"; empty when it keeps its own.
+	follows string
 	// get reads one by ID: the record to output, and what filing needs.
 	get func(ctx context.Context, app *appctx.App, id int64) (any, filingSource, error)
 	// check refuses a recording Basecamp will not file; nil checks the type.
@@ -296,6 +301,10 @@ func newFilingCmd(fam filingFamily, kind basecamp.FilingType, help filingHelp, b
 		},
 	}
 	addFamilyFilingFlags(cmd, fam, verb, &toProject, &toContainer)
+	if fam.follows != "" {
+		addVisibleToClientsFlag(cmd, fam.noun)
+		cmd.Annotations["agent_notes"] += " " + fam.visibilityNotes()
+	}
 	if kind == basecamp.FilingCopy {
 		cmd.Flags().BoolVar(&includeComments, "include-comments", false, "Copy the "+fam.noun+"'s comments too")
 	}
@@ -331,6 +340,10 @@ func runFamilyFiling(cmd *cobra.Command, fam filingFamily, kind basecamp.FilingT
 				fmt.Sprintf("Add --to-project <project>, or pass the %s's ID or URL", fam.into.noun),
 			)
 		}
+	}
+
+	if !filingSet && cmd.Flags().Changed(visibleToClientsFlag) {
+		return visibleToClientsNeedsDestination("--to-project", fam.into.flag)
 	}
 
 	app := appctx.FromContext(cmd.Context())
@@ -388,7 +401,13 @@ func runFamilyFiling(cmd *cobra.Command, fam filingFamily, kind basecamp.FilingT
 				return err
 			}
 		}
-		filings = append(filings, fam.filing(app, kind, src, dest, includeComments))
+		filing := fam.filing(app, kind, src, dest, includeComments)
+		if fam.follows != "" && (filingSet || exposure.KeptHidden(basecamp.RecordingStatus(src.status), false)) {
+			if filing.exposes, err = checkShowsClients(cmd, app, src.id, cmp.Or(dest.parentID, dest.id), shownBy(kind, fam.noun)); err != nil {
+				return convertSDKError(err)
+			}
+		}
+		filings = append(filings, filing)
 	}
 	return runFilings(cmd, app, scope, filings)
 }

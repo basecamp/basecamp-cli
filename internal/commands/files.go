@@ -2661,7 +2661,10 @@ lands under a new ID; several IDs move one by one, as the web's bulk Move… doe
   basecamp files move 789 790 --to-folder https://3.basecamp.com/0000123/buckets/999/vaults/555
 --to-folder takes a folder ID or URL anywhere, or with --to-project the title of
 a folder at the top of that project's Docs & Files. The command waits for
-Basecamp to finish and shows each item where it landed.`,
+Basecamp to finish and shows each item where it landed.
+
+An item hidden from clients goes into a folder they can see only with
+--visible-to-clients.`,
 		Example: `  basecamp files move 789 --to 456
   basecamp files move 789 --to-project "Marketing" --to-folder "Contracts"`,
 		Annotations: map[string]string{"agent_notes": "--to moves within one project in place: the ID, URL, and comments stay the same; --position is 1-indexed (default: first). " +
@@ -2722,13 +2725,17 @@ Basecamp to finish and shows each item where it landed.`,
 			if err := refuseMovingAsFile(cmd.Context(), app, itemID); err != nil {
 				return err
 			}
+			exposes, err := checkShowsClients(cmd, app, itemID, folderID, "it and everything in it")
+			if err != nil {
+				return filesMoveError(err, itemID, folderID)
+			}
 
 			var opts *basecamp.MoveToVaultOptions
 			if positionSet {
 				opts = &basecamp.MoveToVaultOptions{Position: int32(position)} // #nosec G115 -- bounds checked above
 			}
 			if err := app.Account().Recordings().MoveToVault(cmd.Context(), itemID, folderID, opts); err != nil {
-				return filesMoveError(err, itemID, folderID)
+				return mayShowClients(filesMoveError(err, itemID, folderID), exposes)
 			}
 			itemName := fmt.Sprintf("#%d", itemID)
 			if title := fileItemTitle(cmd, app, itemID, itemKind); title != "" {
@@ -2751,6 +2758,9 @@ Basecamp to finish and shows each item where it landed.`,
 				result["position"] = position
 				summary += fmt.Sprintf(" at position %d", position)
 			}
+			if exposes {
+				summary += "; " + clientsSeeItNow
+			}
 
 			breadcrumbs := []output.Breadcrumb{{
 				Action:      "show",
@@ -2772,6 +2782,8 @@ Basecamp to finish and shows each item where it landed.`,
 	cmd.Flags().StringVar(&to, "to", "", "Destination folder ID or URL in the same project")
 	cmd.Flags().IntVar(&position, "position", 0, "Position in the folder (1-indexed, default: first; past the end means last)")
 	addFilesFilingFlags(cmd, "Move", &toProject, &toFolder)
+	addVisibleToClientsFlag(cmd, "file")
+	cmd.Annotations["agent_notes"] += " " + filesFamily().visibilityNotes()
 
 	return guardFilingFlags(cmd)
 }
@@ -3222,7 +3234,10 @@ With no destination, each copy goes into the folder its original is in:
 --to-folder takes a folder ID or URL anywhere, or with --to-project the title of
 a folder at the top of that project's Docs & Files. Several IDs are copied one
 by one, as the web's bulk Copy… does. Basecamp makes each copy in the
-background; the command waits and shows the new items.`,
+background; the command waits and shows the new items.
+
+An item hidden from clients is copied into a folder they can see only with
+--visible-to-clients.`,
 	notes: "Without --to-project/--to-folder each copy goes into its original's own folder. " +
 		"--to-project <project> (ID or name) copies into the top of that project's Docs & Files; --to-folder <id|url> picks any folder, nested ones included, and --to-folder <title> with --to-project a top-level folder. " +
 		"Output is the new item (several: a list); data.id is the copy and data.source_id the original. " +
@@ -3350,6 +3365,7 @@ func filesFamily() filingFamily {
 		urlKinds: []string{"documents", "uploads", "vaults", "cloud_files", "google_documents"},
 		urlShape: "…/documents/<id>, …/uploads/<id>, …/vaults/<id>, …/cloud_files/<id> or …/google_documents/<id>",
 		into:     docsAndFiles(),
+		follows:  "folder",
 		get:      getFileItem,
 		resolve:  resolveFilesTarget,
 		own: func(ctx context.Context, app *appctx.App, src filingSource) (filingTarget, error) {

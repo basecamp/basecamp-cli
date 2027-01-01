@@ -500,7 +500,7 @@ func (t *mockOnHoldTransport) RoundTrip(req *http.Request) (*http.Response, erro
 			body = `[{"id": 123, "name": "Test Project"}]`
 		case strings.Contains(req.URL.Path, "/card_tables/cards/456"):
 			body = `{"id": 456, "title": "Test Card", "parent": {"id": 777, "title": "Developing", "type": "Kanban::Column"}}`
-		case strings.Contains(req.URL.Path, "/card_tables/columns/777"):
+		case strings.Contains(req.URL.Path, "/card_tables/columns/777"), strings.Contains(req.URL.Path, "/recordings/"):
 			body = `{"id": 777, "title": "Developing", "on_hold": {"id": 888, "status": "active", "inherits_status": false, "title": "On hold", "cards_count": 0, "cards_url": "https://example.com/cards.json"}}`
 		default:
 			return nil, fmt.Errorf("unexpected GET request: %s", req.URL.Path)
@@ -644,7 +644,7 @@ func (t *mockOnHoldNamedColumnTransport) RoundTrip(req *http.Request) (*http.Res
 			body = `[{"id": 123, "name": "Test Project"}]`
 		case strings.Contains(req.URL.Path, "/projects/123"):
 			body = `{"id": 123, "dock": [{"name": "kanban_board", "id": 999, "title": "Board"}]}`
-		case strings.Contains(req.URL.Path, "/card_tables/999"):
+		case strings.Contains(req.URL.Path, "/card_tables/999"), strings.Contains(req.URL.Path, "/recordings/"):
 			body = `{"id": 999, "lists": [{"id": 777, "title": "Developing", "on_hold": {"id": 888, "status": "active", "inherits_status": false, "title": "On hold", "cards_count": 0, "cards_url": "https://example.com/cards.json"}}]}`
 		default:
 			return nil, fmt.Errorf("unexpected GET request: %s", req.URL.Path)
@@ -1261,6 +1261,9 @@ func (t *mockCardsDoneTransport) RoundTrip(req *http.Request) (*http.Response, e
 			body = t.updatedCard
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: header}, nil
+	case strings.Contains(req.URL.Path, "/recordings/"):
+		// A record with no parent decides nothing about what clients see.
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id": 1, "type": "Tool"}`)), Header: header}, nil
 	case strings.Contains(req.URL.Path, "/card_tables/columns/"):
 		for id, body := range t.columns {
 			if strings.Contains(req.URL.Path, "/card_tables/columns/"+id) {
