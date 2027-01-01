@@ -412,7 +412,11 @@ func refuseFilingWhereClientsSee(ctx context.Context, api API, container basecam
 	}
 	shown, err := exposure.Check(ctx, api, src.id, placeID)
 	if err != nil {
-		return unreadable("destination_unreadable", fmt.Sprintf("Could not check whether clients would see %d in %d", src.id, placeID), err)
+		unread := "destination_unreadable"
+		if _, ok := errors.AsType[*exposure.SourceError](err); ok {
+			unread = "recording_unreadable"
+		}
+		return unreadable(unread, fmt.Sprintf("Could not check whether clients would see %d in %d", src.id, placeID), err)
 	}
 	if shown == nil {
 		return nil

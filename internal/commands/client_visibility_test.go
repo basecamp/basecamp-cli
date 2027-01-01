@@ -287,3 +287,15 @@ func TestAGroupHiddenInTheTrashNeedsAnOKToUngroupIntoItsVisibleList(t *testing.T
 		assert.Contains(t, out, "clients can see them now")
 	}
 }
+
+func TestAFailedColumnMoveSaysClientsMaySeeIt(t *testing.T) {
+	transport := clientsTransport()
+	transport.refuse = map[int64]int{301: 500}
+	e := runClientsCommand(t, transport, "cards column move 310 --position 1 --card-table 301 --in 123 --visible-to-clients").failure(t)
+	assert.Contains(t, e.Hint, "Clients may be able to see it now")
+
+	transport.refuse[301] = 404
+	e = runClientsCommand(t, transport, "cards column move 310 --position 1 --card-table 301 --in 123 --visible-to-clients").failure(t)
+	assert.Equal(t, output.CodeNotFound, e.Code)
+	assert.NotContains(t, e.Hint, "Clients")
+}

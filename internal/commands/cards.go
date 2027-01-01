@@ -2764,10 +2764,10 @@ A column hidden from clients goes onto a card table they can see only with
 
 			exposes, err := checkShowsClients(cmd, app, columnID, cardTableIDInt, "the column and everything in it")
 			if err == nil {
-				err = mayShowClients(app.Account().CardColumns().Move(cmd.Context(), cardTableIDInt, req), exposes)
+				err = app.Account().CardColumns().Move(cmd.Context(), cardTableIDInt, req)
 			}
 			if err != nil {
-				e := output.AsError(convertSDKError(err))
+				e := output.AsError(mayShowClients(convertSDKError(err), exposes))
 				if e.Code == output.CodeNotFound {
 					notFound := *e
 					notFound.Hint = fmt.Sprintf("--position reorders a column within its own card table, which may not be card table %d. To move it to a card table in another project use: basecamp cards column move %d --to-card-table %d", cardTableIDInt, columnID, cardTableIDInt)

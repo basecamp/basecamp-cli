@@ -485,3 +485,16 @@ func TestFilingOutOfTheTrashWhereClientsWouldSeeNeedsAnOK(t *testing.T) {
 		}
 	}
 }
+
+func TestAFilingCheckNamesWhichReadFailed(t *testing.T) {
+	const visibleTable = 700
+	for id, want := range map[int]string{fakeHomeID: "recording_unreadable", visibleTable: "destination_unreadable"} {
+		fake := newFake(t, "Kanban::Card", "Kanban::Column")
+		fake.places = map[int]map[string]any{visibleTable: {"id": visibleTable, "type": "Kanban::Board", "title": "Place", "visible_to_clients": true}}
+		fake.unreadable = map[string]int{fmt.Sprintf("/999/recordings/%d.json", id): http.StatusForbidden}
+		answer, isError := file(t, filingSession(t, fake, Config{}), moveAction, map[string]any{"recording_id": fakeSourceID, "container_id": visibleTable})
+		require.True(t, isError)
+		assert.Equal(t, want, failureOf(t, answer)["type"])
+		assert.Zero(t, fake.starts)
+	}
+}

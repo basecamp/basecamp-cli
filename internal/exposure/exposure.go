@@ -24,6 +24,13 @@ type API interface {
 // as when the person can't see it.
 var ErrUnknownDestination = errors.New("the wormhole's destination can't be read")
 
+// SourceError is a failed read of the recording that would move, or of what it
+// is in, rather than of where it would go.
+type SourceError struct{ err error }
+
+func (e *SourceError) Error() string { return e.err.Error() }
+func (e *SourceError) Unwrap() error { return e.err }
+
 // maxDepth bounds the walk up to the place that decides.
 const maxDepth = 64
 
@@ -49,7 +56,7 @@ func Check(ctx context.Context, api API, sourceID, placeID int64) (*Exposure, er
 	}
 	source, err := w.get(ctx, sourceID)
 	if err != nil {
-		return nil, err
+		return nil, &SourceError{err}
 	}
 	kept := KeptHidden(source.Status, source.VisibleToClients)
 	if place == nil && !kept {
@@ -58,7 +65,7 @@ func Check(ctx context.Context, api API, sourceID, placeID int64) (*Exposure, er
 	var home *basecamp.Recording
 	if source.Parent != nil {
 		if home, err = w.decider(ctx, source.Parent.ID); err != nil {
-			return nil, err
+			return nil, &SourceError{err}
 		}
 	}
 	if place == nil {
