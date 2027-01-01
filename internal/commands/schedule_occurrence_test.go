@@ -325,6 +325,7 @@ func TestScheduleUpdateOccurrenceNeedsTheZoneWhenItDecidesTheDay(t *testing.T) {
 	}{
 		"not named":                  {weeklyOccurrenceJSON, "", chicagoDecember, "Can't tell whether it would start on 2027-12-04 or 2027-12-03"},
 		"named":                      {weeklyOccurrenceJSON, "America/Chicago", chicagoDecember, ""},
+		"named, starts at seconds":   {strings.Replace(weeklyOccurrenceJSON, "14:00:00Z", "14:00:42.5Z", 1), "America/Chicago", chicagoDecember, ""},
 		"not named, no change":       {phoenix, "", phoenixDecember, "Can't tell whether it would start on 2027-12-03 or 2027-12-02"},
 		"named, no change":           {phoenix, "America/Phoenix", phoenixDecember, ""},
 		"two-hour change":            {troll, "", trollDecember, "Can't tell"},

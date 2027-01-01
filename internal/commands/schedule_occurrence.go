@@ -222,7 +222,7 @@ func (f *occurrenceFlags) startDate(read *basecamp.ScheduleEntry, req *basecamp.
 
 	repeat := read.RecurrenceSchedule
 	local := f.on.Add(time.Duration(repeat.Hour)*time.Hour + time.Duration(repeat.Minute)*time.Minute)
-	offset := local.Sub(read.StartsAt.Time)
+	offset := local.Sub(read.StartsAt.Truncate(time.Minute)) // the repeat has no seconds
 	if f.zone != nil {
 		if offset != utcOffset(read.StartsAt.Time, f.zone) {
 			return time.Time{}, output.ErrUsage(fmt.Sprintf("--time-zone %s isn't the event's: it repeats at %02d:%02d, which is another time there", f.timeZone, repeat.Hour, repeat.Minute))
