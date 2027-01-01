@@ -273,6 +273,10 @@ func TestStdinResolvesBeforeAccountAndProject(t *testing.T) {
 	}{
 		{"cards update --body", NewCardsCmd, []string{"update", "1", "--body", "-"}},
 		{"docs create [content]", NewDocsCmd, []string{"documents", "create", "Title", "-"}},
+		{"files cloud-files create --description", NewFilesCmd, []string{"cloud-files", "create", "--url", "https://example.com/plan", "--description", "-"}},
+		{"files cloud-files update --description", NewFilesCmd, []string{"cloud-files", "update", "1", "--description", "-"}},
+		{"files google-docs create --description", NewFilesCmd, []string{"google-docs", "create", "--url", "https://docs.google.com/document/d/abc/edit", "--description", "-"}},
+		{"files google-docs update --description", NewFilesCmd, []string{"google-docs", "update", "1", "--description", "-"}},
 		{"gauges create --description", NewGaugesCmd, []string{"create", "--position", "50", "--description", "-"}},
 		{"gauges update --description", NewGaugesCmd, []string{"update", "1", "--description", "-"}},
 		{"schedule create --description", NewScheduleCmd, []string{
@@ -338,6 +342,8 @@ func TestMalformedIDRejectedBeforeReadingStdin(t *testing.T) {
 		args []string
 	}{
 		{"cards update", NewCardsCmd, []string{"update", "nope", "--body", "-"}},
+		{"files cloud-files update", NewFilesCmd, []string{"cloud-files", "update", "nope", "--description", "-"}},
+		{"files google-docs update", NewFilesCmd, []string{"google-docs", "update", "nope", "--description", "-"}},
 		{"cards column update", NewCardsCmd, []string{"column", "update", "nope", "--description", "-"}},
 		{"gauges update", NewGaugesCmd, []string{"update", "nope", "--description", "-"}},
 		{"templates update", NewTemplatesCmd, []string{"update", "nope", "--description", "-"}},

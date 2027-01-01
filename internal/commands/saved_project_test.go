@@ -24,6 +24,8 @@ type savedProjectTransport struct {
 	// pings answers a Ping lookup with this status and body instead of a 404.
 	pingStatus int
 	pingBody   string
+	// vault gives project 200 a Docs & Files folder.
+	vault bool
 }
 
 func (s *savedProjectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -35,6 +37,9 @@ func (s *savedProjectTransport) RoundTrip(req *http.Request) (*http.Response, er
 			{"name":"todoset","id":202,"enabled":true},
 			{"name":"kanban_board","id":203,"enabled":true},
 			{"name":"chat","id":204,"enabled":true}]}`
+	}
+	if status == http.StatusOK && s.vault {
+		body = strings.Replace(body, `"dock":[`, `"dock":[{"name":"vault","id":205,"enabled":true},`, 1)
 	}
 	if strings.Contains(req.URL.Path, "/circles/") && s.pingStatus != 0 {
 		status, body = s.pingStatus, s.pingBody
@@ -183,6 +188,21 @@ func TestMissingSavedProjectForgetsItsSavedTodolist(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, todolist)
 	assert.Equal(t, "200", projectID)
+	assert.Equal(t, []string{"100"}, *asked)
+}
+
+// The project a cloud file or Google document is created in must be the picked
+// one, as its folder is.
+func TestMissingSavedProjectCreatesLinksInThePickedOne(t *testing.T) {
+	cmd, app, _, asked := savedProjectSetup(t, "100", "local")
+	app.SDK = newDockTestApp(t, &savedProjectTransport{vault: true}).SDK
+	app.Names = names.NewResolver(app.SDK, nil, app.Config.AccountID)
+
+	projectID, bucketID, vaultID, err := linkFolder(cmd, app, "", "")
+	require.NoError(t, err)
+	assert.Equal(t, "200", projectID)
+	assert.Equal(t, int64(200), bucketID)
+	assert.Equal(t, int64(205), vaultID)
 	assert.Equal(t, []string{"100"}, *asked)
 }
 
