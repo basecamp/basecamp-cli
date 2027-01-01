@@ -98,7 +98,10 @@ func refuseShowingClients(ctx context.Context, api API, op *catalog.Operation, p
 	if err != nil {
 		return err
 	}
-	if allowed || params["parent_id"] == nil {
+	if params["parent_id"] == nil {
+		if allowed {
+			return fmt.Errorf("nothing was changed: %s applies only with a parent_id to move it to", allowClientsParam)
+		}
 		return nil
 	}
 	// Basecamp reads an ID leniently ("456x"), so one that isn't plain is
@@ -110,6 +113,9 @@ func refuseShowingClients(ctx context.Context, api API, op *catalog.Operation, p
 	sourceID, err := recordID(params[name])
 	if err != nil {
 		return fmt.Errorf("parameter %q: %w", name, err)
+	}
+	if allowed {
+		return nil
 	}
 
 	dest, visible, err := clientsSeeInto(ctx, api, parentID)

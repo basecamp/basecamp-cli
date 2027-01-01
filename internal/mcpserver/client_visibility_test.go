@@ -146,6 +146,12 @@ func TestParentMovesThatWouldShowClientsNeedAnOK(t *testing.T) {
 			sent := maps.Clone(tc.params)
 			sent[allowClientsParam] = true
 			text, isError := moveTodos(t, fake, tc.action, sent)
+			if tc.params["parent_id"] == nil {
+				assert.True(t, isError)
+				assert.Contains(t, text, "applies only with a parent_id")
+				assert.Empty(t, fake.writes)
+				return
+			}
 			require.False(t, isError, text)
 			require.Len(t, fake.writes, 1)
 			assert.NotContains(t, fake.writes[0], "allow")
@@ -160,14 +166,16 @@ func TestParentMovesRefuseWhatTheyCannotCheck(t *testing.T) {
 		failed map[string]int
 		says   string
 	}{
-		"allowed in words":      {map[string]any{"todoId": 111, "parent_id": 2, allowClientsParam: "true"}, nil, "must be a boolean"},
-		"lenient parent":        {map[string]any{"todoId": 111, "parent_id": "2x"}, nil, `"parent_id": must be an ID`},
-		"parent in a list":      {map[string]any{"todoId": 111, "parent_id": []any{2}}, nil, `"parent_id"`},
-		"lenient to-do":         {map[string]any{"todoId": "111x", "parent_id": 2}, nil, `"todoId": must be an ID`},
-		"unreadable to-do":      {map[string]any{"todoId": 5, "parent_id": 2}, nil, "nothing was changed"},
-		"destination forbidden": {map[string]any{"todoId": 111, "parent_id": 2}, map[string]int{"/todolists/2": 403}, "nothing was changed"},
-		"its list forbidden":    {map[string]any{"todoId": 111, "parent_id": 2}, map[string]int{"/todolists/1": 403}, "nothing was changed"},
-		"group's list missing":  {map[string]any{"todoId": 111, "parent_id": 23}, map[string]int{"/todolists/2": 404}, "nothing was changed"},
+		"allowed in words":        {map[string]any{"todoId": 111, "parent_id": 2, allowClientsParam: "true"}, nil, "must be a boolean"},
+		"lenient parent":          {map[string]any{"todoId": 111, "parent_id": "2x"}, nil, `"parent_id": must be an ID`},
+		"parent in a list":        {map[string]any{"todoId": 111, "parent_id": []any{2}}, nil, `"parent_id"`},
+		"lenient to-do":           {map[string]any{"todoId": "111x", "parent_id": 2}, nil, `"todoId": must be an ID`},
+		"lenient to-do, allowed":  {map[string]any{"todoId": "111x", "parent_id": 2, allowClientsParam: true}, nil, `"todoId": must be an ID`},
+		"lenient parent, allowed": {map[string]any{"todoId": 111, "parent_id": "2x", allowClientsParam: true}, nil, `"parent_id": must be an ID`},
+		"unreadable to-do":        {map[string]any{"todoId": 5, "parent_id": 2}, nil, "nothing was changed"},
+		"destination forbidden":   {map[string]any{"todoId": 111, "parent_id": 2}, map[string]int{"/todolists/2": 403}, "nothing was changed"},
+		"its list forbidden":      {map[string]any{"todoId": 111, "parent_id": 2}, map[string]int{"/todolists/1": 403}, "nothing was changed"},
+		"group's list missing":    {map[string]any{"todoId": 111, "parent_id": 23}, map[string]int{"/todolists/2": 404}, "nothing was changed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := &visibilityFake{failed: tc.failed}
