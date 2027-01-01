@@ -210,20 +210,19 @@ func TestTodolistNestingReportsAMoveThatDidNotHappen(t *testing.T) {
 	s.stuck = true
 	_, err := runNesting(t, s, NewTodolistsCmd, "to-group", "1", "--into", "2")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "still shows it where it was")
+	assert.Contains(t, err.Error(), "doesn't show it there yet")
 	assert.Len(t, s.writes, 1)
 }
 
 func TestTodolistNestingSaysWhenTheReadBackFails(t *testing.T) {
-	for status, hint := range map[int]string{http.StatusNotFound: "", http.StatusUnauthorized: output.DefaultAuthHint} {
+	for status, hint := range map[int]string{http.StatusNotFound: "", http.StatusUnauthorized: output.DefaultAuthHint + " "} {
 		s := newNestingServer()
 		s.unread = status
 		_, err := runNesting(t, s, NewTodolistsCmd, "to-group", "1", "--into", "2")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "accepted the change to #1, but reading it back failed")
 		got := output.AsError(err).Hint
-		assert.True(t, strings.HasPrefix(got, hint), got)
-		assert.Contains(t, got, "basecamp todolists show 1 --in 777")
+		assert.Equal(t, hint+"Check where it is with: basecamp todolists show 1 --in 777", got)
 	}
 }
 

@@ -259,7 +259,7 @@ func (n todolistNesting) finish(cmd *cobra.Command, parentID int64, summary stri
 	if now.Parent == nil || now.Parent.ID != parentID {
 		return &output.Error{
 			Code:    output.CodeAPI,
-			Message: fmt.Sprintf("Basecamp accepted the change to #%d (%s), but still shows it where it was", now.ID, now.Name),
+			Message: fmt.Sprintf("Basecamp accepted the change to #%d (%s), but doesn't show it there yet", now.ID, now.Name),
 			Hint:    "It or its destination may have been archived or moved meanwhile, or this answer may be out of date. Check again in a moment with: " + show,
 		}
 	}
