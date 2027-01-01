@@ -133,6 +133,7 @@ func TestTodolistsToGroup(t *testing.T) {
 			assert.Equal(t, tc.summary, env.Summary)
 			assert.Equal(t, "Todolist", env.Data["parent"].(map[string]any)["type"])
 			assert.Contains(t, out, "basecamp todolistgroups to-list "+tc.args[1])
+			assert.Equal(t, strings.Contains(tc.summary, "can see it"), strings.Contains(out, "basecamp recordings visibility 1 --hidden"))
 		})
 	}
 }
@@ -154,20 +155,21 @@ func TestTodolistNestingRefusesBeforeSendingAnything(t *testing.T) {
 		args   []string
 		want   string
 	}{
-		"no destination":             {NewTodolistsCmd, []string{"to-group", "1"}, "--into is required"},
-		"a position below 1":         {NewTodolistsCmd, []string{"to-group", "1", "--into", "2", "--position", "0"}, "at least 1"},
-		"itself":                     {NewTodolistsCmd, []string{"to-group", "1", "--into", "1"}, "the list itself"},
-		"already a group":            {NewTodolistsCmd, []string{"to-group", "3", "--into", "1"}, "already a group"},
-		"into a group":               {NewTodolistsCmd, []string{"to-group", "1", "--into", "3"}, "can't hold another"},
-		"into an archived list":      {NewTodolistsCmd, []string{"to-group", "1", "--into", "5"}, "is archived"},
-		"an archived list":           {NewTodolistsCmd, []string{"to-group", "5", "--into", "1"}, "is archived"},
-		"another project":            {NewTodolistsCmd, []string{"to-group", "1", "--into", "6"}, "only within its project"},
-		"hidden into visible":        {NewTodolistsCmd, []string{"to-group", "1", "--into", "4"}, "hidden from clients"},
-		"another account's list URL": {NewTodolistsCmd, []string{"to-group", "1", "--into", "https://3.basecamp.com/1/buckets/777/todolists/2"}, "Expected a to-do list"},
-		"another site's list URL":    {NewTodolistsCmd, []string{"to-group", "https://example.com/99999/buckets/777/todolists/1", "--into", "2"}, "Expected a to-do list"},
-		"a list that is not a group": {NewTodolistgroupsCmd, []string{"to-list", "1"}, "already a to-do list"},
-		"an archived group":          {NewTodolistgroupsCmd, []string{"to-list", "7"}, "is archived"},
-		"a group position below 1":   {NewTodolistgroupsCmd, []string{"to-list", "3", "--position", "0"}, "at least 1"},
+		"no destination":               {NewTodolistsCmd, []string{"to-group", "1"}, "--into is required"},
+		"a position below 1":           {NewTodolistsCmd, []string{"to-group", "1", "--into", "2", "--position", "0"}, "at least 1"},
+		"itself":                       {NewTodolistsCmd, []string{"to-group", "1", "--into", "1"}, "the list itself"},
+		"already a group":              {NewTodolistsCmd, []string{"to-group", "3", "--into", "1"}, "already a group"},
+		"into a group":                 {NewTodolistsCmd, []string{"to-group", "1", "--into", "3"}, "can't hold another"},
+		"into an archived list":        {NewTodolistsCmd, []string{"to-group", "1", "--into", "5"}, "is archived"},
+		"an archived list":             {NewTodolistsCmd, []string{"to-group", "5", "--into", "1"}, "is archived"},
+		"another project":              {NewTodolistsCmd, []string{"to-group", "1", "--into", "6"}, "only within its project"},
+		"hidden into visible":          {NewTodolistsCmd, []string{"to-group", "1", "--into", "4"}, "hidden from clients"},
+		"a URL naming another project": {NewTodolistsCmd, []string{"to-group", "1", "--into", "https://3.basecamp.com/0099999/buckets/888/todolists/2"}, "names project 888"},
+		"another account's list URL":   {NewTodolistsCmd, []string{"to-group", "1", "--into", "https://3.basecamp.com/0011111/buckets/777/todolists/2"}, "URL is for account 0011111"},
+		"another site's list URL":      {NewTodolistsCmd, []string{"to-group", "https://example.com/99999/buckets/777/todolists/1", "--into", "2"}, "Expected a to-do list"},
+		"a list that is not a group":   {NewTodolistgroupsCmd, []string{"to-list", "1"}, "already a to-do list"},
+		"an archived group":            {NewTodolistgroupsCmd, []string{"to-list", "7"}, "is archived"},
+		"a group position below 1":     {NewTodolistgroupsCmd, []string{"to-list", "3", "--position", "0"}, "at least 1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newNestingServer()

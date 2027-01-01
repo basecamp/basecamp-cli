@@ -36,11 +36,15 @@ and a group can't hold one. Turn it back with: basecamp todolistgroups to-list
 A group takes on its list's visibility to clients. A list hidden from clients
 is therefore refused when --into is visible to them, unless you pass
 --visible-to-clients. Turning it back does not hide it again; recordings
-visibility does.`,
+visibility does.
+
+If --into has a public link, anyone with that link sees the group too. Basecamp
+doesn't tell the CLI that a list has one, so check first.`,
 		Args: cobra.ExactArgs(1),
 		Annotations: map[string]string{
 			"agent_notes": "Stays in the project and keeps the id, unlike todolists move --to-project, which makes a new id. " +
-				"Never add --visible-to-clients on your own: it shows the list's to-dos and comments to clients, so ask the person first.",
+				"Never add --visible-to-clients on your own: it shows the list's to-dos and comments to clients, so ask the person first. " +
+				"A public link on the destination shows the group to anyone who has the link, and nothing here detects one.",
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if into == "" {
@@ -72,13 +76,16 @@ visibility does.`,
 			if err != nil {
 				return convertSDKError(err)
 			}
-			if err := checkGroupDestination(list, dest); err != nil {
+			if ref.project != "" && !sameNumericID(ref.project, strconv.FormatInt(todolistProjectID(dest), 10)) {
+				return output.ErrUsage(fmt.Sprintf("The --into URL names project %s, but to-do list %d is in project %d", ref.project, dest.ID, todolistProjectID(dest)))
+			}
+			if err := n.checkGroupDestination(dest); err != nil {
 				return err
 			}
 			if dest.VisibleToClients && !list.VisibleToClients && !visibleToClients {
 				return output.ErrUsageHint(
 					fmt.Sprintf("%d (%s) is hidden from clients, and %d (%s) is visible to them, so the group and everything in it would be too", list.ID, list.Name, dest.ID, dest.Name),
-					"Pass --visible-to-clients if clients may see it, or pick a list hidden from clients",
+					"Pick a list hidden from clients. Pass --visible-to-clients only once the person you work for has agreed that clients may see it",
 				)
 			}
 			if position == 0 {
@@ -207,8 +214,9 @@ func readNesting(cmd *cobra.Command, arg, flagProject string) (todolistNesting, 
 
 func (n todolistNesting) projectID() int64 { return n.source.Bucket.ID }
 
-// checkGroupDestination refuses a list that can't take list as a group.
-func checkGroupDestination(list, dest *basecamp.Todolist) error {
+// checkGroupDestination refuses a list that can't take the source as a group.
+func (n todolistNesting) checkGroupDestination(dest *basecamp.Todolist) error {
+	list := n.source
 	if isTodolistGroup(dest) {
 		return output.ErrUsageHint(
 			fmt.Sprintf("%d (%s) is a group, and a group can't hold another", dest.ID, dest.Name),
@@ -218,7 +226,7 @@ func checkGroupDestination(list, dest *basecamp.Todolist) error {
 	if destProject := todolistProjectID(dest); destProject != list.Bucket.ID {
 		return output.ErrUsageHint(
 			fmt.Sprintf("To-do list %d is in project %d, and %d is in project %d; a list becomes a group only within its project", dest.ID, destProject, list.ID, list.Bucket.ID),
-			fmt.Sprintf("Move it there first with: basecamp todolists move %d --to-project %d. It gets a new ID", list.ID, destProject),
+			fmt.Sprintf("Move it there first with: basecamp todolists move %d --to-project %d%s (it gets a new ID)", list.ID, destProject, n.scope),
 		)
 	}
 	// Basecamp answers success for an archived list and moves nothing.
@@ -252,19 +260,18 @@ func (n todolistNesting) finish(cmd *cobra.Command, parentID int64, summary stri
 			Hint:    "It or its destination may have been archived or moved meanwhile. Check with: " + show,
 		}
 	}
+	undo.Cmd += n.scope
+	breadcrumbs := []output.Breadcrumb{{Action: "show", Cmd: show, Description: "View it"}, undo}
 	if now.VisibleToClients != n.source.VisibleToClients {
 		if now.VisibleToClients {
 			summary += "; clients can see it now"
+			breadcrumbs = append(breadcrumbs, output.Breadcrumb{
+				Action: "hide", Cmd: fmt.Sprintf("basecamp recordings visibility %d --hidden%s", now.ID, n.scope),
+				Description: "Hide it from clients again, once it's a list of its own",
+			})
 		} else {
 			summary += "; clients can't see it now"
 		}
 	}
-	undo.Cmd += n.scope
-	return n.app.OK(now,
-		output.WithSummary(summary),
-		output.WithBreadcrumbs(
-			output.Breadcrumb{Action: "show", Cmd: show, Description: "View it"},
-			undo,
-		),
-	)
+	return n.app.OK(now, output.WithSummary(summary), output.WithBreadcrumbs(breadcrumbs...))
 }
