@@ -46,7 +46,7 @@ type mockTodoFilingTransport struct {
 	drop          map[string]bool
 	stuck         map[string]bool
 	unreadable    map[string]bool
-	visible       []int // to-do lists that clients can see
+	visible       []int // to-do lists and to-dos that clients can see
 
 	mu       sync.Mutex
 	requests []string
@@ -63,7 +63,7 @@ func (m *mockTodoFilingTransport) RoundTrip(req *http.Request) (*http.Response, 
 	m.requests = append(m.requests, req.Method+" "+path)
 	respond := func(status int, body string) (*http.Response, error) {
 		for _, id := range m.visible {
-			body = strings.ReplaceAll(body, fmt.Sprintf(`{"id":%d,"name"`, id), fmt.Sprintf(`{"id":%d,"visible_to_clients":true,"name"`, id))
+			body = strings.ReplaceAll(body, fmt.Sprintf(`{"id":%d,`, id), fmt.Sprintf(`{"id":%d,"visible_to_clients":true,`, id))
 		}
 		header := make(http.Header)
 		header.Set("Content-Type", "application/json")
@@ -162,13 +162,13 @@ func (m *mockTodoFilingTransport) RoundTrip(req *http.Request) (*http.Response, 
 		return respond(200, filingListJSON(920, "Phase 2", 999, "Todolist", 901))
 	case "/todolists/930":
 		return respond(200, strings.Replace(filingListJSON(930, "Old", 999, "Todoset", 900), `"active"`, `"archived"`, 1))
-	case "/todos/456", "/todos/457", "/todos/459":
+	case "/todos/456", "/todos/457", "/todos/459", "/recordings/456":
 		return respond(200, filingTodoJSON(parts[1], 123, 310, "Backlog"))
 	case "/todos/111":
 		return respond(200, filingTodoJSON("457", 123, 310, "Backlog"))
-	case "/todos/458":
+	case "/todos/458", "/recordings/458":
 		return respond(200, filingTodoJSON("458", 123, 311, "Ideas"))
-	case "/todos/460":
+	case "/todos/460", "/recordings/460":
 		return respond(200, strings.Replace(filingTodoJSON("460", 123, 300, "To-dos"), `"type":"Todolist"`, `"type":"Todoset"`, 1))
 	}
 

@@ -65,7 +65,7 @@ type filedRecording struct {
 	bucket      *basecamp.Bucket
 	parent      *basecamp.Parent
 	breadcrumbs []output.Breadcrumb
-	// note ends the summary, when there is more to say than where it landed.
+	// note is what the summary adds to where it landed, if anything.
 	note string
 }
 
@@ -91,33 +91,47 @@ const (
 // before the command resolved its account, as newFollowUpScope requires.
 func runFiling(cmd *cobra.Command, app *appctx.App, scope followUpScope, f recordingFiling) error {
 	f.scope = scope.args(app.Config.AccountID)
-	filed, outcome, err := fileRecording(cmd.Context(), app, f)
+	filed, _, err := fileRecording(cmd.Context(), app, f)
 	if err != nil {
-		if f.exposes && outcome != filingRefused {
-			unsure := *output.AsError(err)
-			what := "it"
-			if f.kind == basecamp.FilingCopy {
-				what = "the copy"
-			}
-			exposure := fmt.Sprintf("Clients may be able to see %s now.", what)
-			if unsure.Code == output.CodeAuth {
-				// Kept in front: the login advice replaces only its own start.
-				unsure.Hint = strings.TrimSpace(unsure.Hint + " " + exposure)
-			} else {
-				unsure.Hint = strings.TrimSpace(exposure + " " + unsure.Hint)
-			}
-			return &unsure
-		}
 		return err
 	}
 	_, _, past := f.verbs()
 	return filedOK(app, f.noun, past, f.sourceID, filed)
 }
 
-// fileRecording starts the filing once, never retrying it (each copy request
+// fileRecording files one recording and, when one hidden from clients may have
+// landed where they can see it, says so in the error of a filing that wasn't
+// confirmed.
+func fileRecording(ctx context.Context, app *appctx.App, f recordingFiling) (filedRecording, filingOutcome, error) {
+	filed, outcome, err := startAndReadFiling(ctx, app, f)
+	if err != nil && f.exposes && outcome != filingRefused {
+		what := "it"
+		if f.kind == basecamp.FilingCopy {
+			what = "the copy"
+		}
+		err = sayClientsMaySee(err, what)
+	}
+	return filed, outcome, err
+}
+
+// sayClientsMaySee adds to an error's hint that clients may be able to see what
+// now.
+func sayClientsMaySee(err error, what string) error {
+	unsure := *output.AsError(err)
+	exposure := fmt.Sprintf("Clients may be able to see %s now.", what)
+	if unsure.Code == output.CodeAuth {
+		// Kept in front: the login advice replaces only its own start.
+		unsure.Hint = strings.TrimSpace(unsure.Hint + " " + exposure)
+	} else {
+		unsure.Hint = strings.TrimSpace(exposure + " " + unsure.Hint)
+	}
+	return &unsure
+}
+
+// startAndReadFiling starts the filing once, never retrying it (each copy request
 // makes another copy), waits for Basecamp to finish it, and reads back what it
 // made.
-func fileRecording(ctx context.Context, app *appctx.App, f recordingFiling) (filedRecording, filingOutcome, error) {
+func startAndReadFiling(ctx context.Context, app *appctx.App, f recordingFiling) (filedRecording, filingOutcome, error) {
 	filing, err := f.start(ctx, app)
 	if err != nil {
 		err = copyStartError(f, convertSDKError(err))
@@ -260,7 +274,10 @@ func textCause(err error) error {
 // filedOK outputs a recording that a move, copy or teleport made, with a
 // summary naming the one it came from and where it landed.
 func filedOK(app *appctx.App, noun, past string, sourceID int64, filed filedRecording) error {
-	summary := fmt.Sprintf("%s %s #%d to %s as %s #%d", past, noun, sourceID, filed.place(), noun, filed.id) + filed.note
+	summary := fmt.Sprintf("%s %s #%d to %s as %s #%d", past, noun, sourceID, filed.place(), noun, filed.id)
+	if filed.note != "" {
+		summary += "; " + filed.note
+	}
 	return app.OK(filed.result, output.WithSummary(summary), output.WithBreadcrumbs(filed.breadcrumbs...))
 }
 
@@ -321,7 +338,11 @@ func runFilings(cmd *cobra.Command, app *appctx.App, scope followUpScope, filing
 		switch outcome {
 		case filingDone:
 			results = append(results, filed.result)
-			done = append(done, fmt.Sprintf("#%d as #%d in %s", f.sourceID, filed.id, filed.place()))
+			landed := fmt.Sprintf("#%d as #%d in %s", f.sourceID, filed.id, filed.place())
+			if filed.note != "" {
+				landed += " (" + filed.note + ")"
+			}
+			done = append(done, landed)
 			for _, crumb := range filed.breadcrumbs {
 				if !slices.ContainsFunc(breadcrumbs, func(b output.Breadcrumb) bool { return b.Cmd == crumb.Cmd }) {
 					breadcrumbs = append(breadcrumbs, crumb)
@@ -334,7 +355,11 @@ func runFilings(cmd *cobra.Command, app *appctx.App, scope followUpScope, filing
 			}
 			report = append(report, fmt.Sprintf("#%d refused: %s", f.sourceID, e.Message))
 		case filingUnread:
-			unread = append(unread, fmt.Sprintf("#%d is #%d now (%s)", f.sourceID, filed.id, f.show(filed.id)))
+			moved := fmt.Sprintf("#%d is #%d now (%s)", f.sourceID, filed.id, f.show(filed.id))
+			if f.exposes {
+				moved += ", and clients may be able to see it"
+			}
+			unread = append(unread, moved)
 			report = append(report, fmt.Sprintf("#%d %s as #%d, not read back", f.sourceID, strings.ToLower(past), filed.id))
 		case filingUnsettled:
 			check := e.Hint

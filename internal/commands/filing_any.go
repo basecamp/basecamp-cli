@@ -35,7 +35,7 @@ answers, and email forwards, plus whole tools from a project's dock.
 card table for a card. When it has several, name one with the flag for that
 kind of place: --to-card-table, --to-list and so on.
 
-A to-do group hidden from clients goes into a list they can see only with
+A to-do or group hidden from clients goes into a list they can see only with
 --visible-to-clients.
 
 To reorder an item, or move it within its project and keep its ID, use its own
@@ -50,7 +50,7 @@ landed, under a new ID.`,
 			"--to-project <project> (ID or name) is usually enough; an ambiguous error lists the places to choose from and the flag that names one. A --to-<place> flag of another kind than the item's is refused before anything moves. " +
 			"Output is the moved item: data.id is its NEW id and data.source_id the old one. Write to the new id; the old id stops taking changes, and moving it again answers not_found. " +
 			"Comments, card steps and replies move only with the item they are on. " +
-			groupVisibilityNotes + " " +
+			groupVisibilityNotes + " The same goes for a to-do. " +
 			"A tool's ID or URL (a message board, a card table) moves the whole tool with everything in it. " +
 			"An in_progress error names its filing: do not move it again; basecamp filings show <filing id> gives its new id once it lands."},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -85,7 +85,7 @@ answers, and email forwards. Whole tools cannot be copied.
 card table for a card. When it has several, name one with the flag for that
 kind of place: --to-card-table, --to-list and so on.
 
-A to-do group hidden from clients is copied into a list they can see only with
+A to-do or group hidden from clients is copied into a list they can see only with
 --visible-to-clients.
 
 Basecamp makes the copy in the background; the command waits for it and shows
@@ -96,7 +96,7 @@ the new item.`,
 		Annotations: map[string]string{"agent_notes": "Use it when you have an ID or URL but not the item's type; it behaves as that type's own copy does with the same flags. " +
 			"With no destination the copy goes next to the original. An ambiguous error lists the places to choose from and the flag that names one. A --to-<place> flag of another kind than the item's is refused before anything is copied. " +
 			"Output is the new item; its id is data.id and the original's is data.source_id. " +
-			groupVisibilityNotes + " " +
+			groupVisibilityNotes + " The same goes for a to-do. " +
 			"Comments, card steps and replies are not copied on their own, and neither are whole tools. " +
 			"Never re-run a copy that reported in_progress or a may-have-started error: each run makes another copy; check an in_progress one with basecamp filings show <filing id>."},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -128,7 +128,7 @@ func addAnyDestinationFlags(cmd *cobra.Command, verb string) {
 	for _, d := range anyDestinations {
 		cmd.Flags().String(d.flag, "", fmt.Sprintf("For %s: the %s to %s it into (ID, URL, or a name with --to-project)", d.items, d.place, strings.ToLower(verb)))
 	}
-	cmd.Flags().Bool(visibleToClientsFlag, false, visibleToClientsUsage)
+	cmd.Flags().Bool(visibleToClientsFlag, false, "For a to-do or group: allow one hidden from clients to become visible to them")
 }
 
 // todoGroupNoun names a to-do list group in messages.
@@ -280,8 +280,8 @@ func fileAnything(cmd *cobra.Command, kind basecamp.FilingType, arg string, incl
 		}
 		return output.ErrUsageHint(fmt.Sprintf("#%s is a %s, which --%s does not apply to", id, filing.noun, places[0]), hint)
 	}
-	if cmd.Flags().Changed(visibleToClientsFlag) && filing.noun != todoGroupNoun {
-		return output.ErrUsage(fmt.Sprintf("#%s is a %s, which --visible-to-clients does not apply to: it is for a to-do group", id, filing.noun))
+	if cmd.Flags().Changed(visibleToClientsFlag) && filing.noun != todoGroupNoun && filing.noun != "to-do" {
+		return output.ErrUsage(fmt.Sprintf("#%s is a %s, which --visible-to-clients does not apply to: it is for a to-do or a to-do group", id, filing.noun))
 	}
 	if ref.project != "" && recording.Bucket != nil {
 		if err := rejectProjectConflict(cmd, app, filing.noun, "", ref.project, recording.Bucket.ID); err != nil {
