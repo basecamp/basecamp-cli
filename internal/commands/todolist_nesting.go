@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -243,21 +244,23 @@ func (n todolistNesting) reparent(cmd *cobra.Command, parentID int64, position i
 
 // finish reads the list or group back. Basecamp answers success even when it
 // moved nothing, because a list was archived meanwhile, so only the parent it
-// has now says that it moved.
+// has now says that it moved. A lagging replica can still answer with the old one,
+// so a mismatch is reported as unconfirmed.
 func (n todolistNesting) finish(cmd *cobra.Command, parentID int64, summary string, undo output.Breadcrumb) error {
 	show := fmt.Sprintf("basecamp todolists show %d --in %d%s", n.source.ID, n.projectID(), n.scope)
 	now, err := n.app.Account().Todolists().Get(cmd.Context(), n.source.ID)
 	if err != nil {
 		unread := *output.AsError(convertSDKError(err))
 		unread.Message = fmt.Sprintf("Basecamp accepted the change to #%d, but reading it back failed: %s", n.source.ID, unread.Message)
-		unread.Hint = "Check where it is with: " + show
+		// Kept in front: the login advice for a 401 replaces only its own start.
+		unread.Hint = strings.TrimSpace(unread.Hint + " Check where it is with: " + show)
 		return &unread
 	}
 	if now.Parent == nil || now.Parent.ID != parentID {
 		return &output.Error{
 			Code:    output.CodeAPI,
-			Message: fmt.Sprintf("Basecamp left #%d (%s) where it was", now.ID, now.Name),
-			Hint:    "It or its destination may have been archived or moved meanwhile. Check with: " + show,
+			Message: fmt.Sprintf("Basecamp accepted the change to #%d (%s), but still shows it where it was", now.ID, now.Name),
+			Hint:    "It or its destination may have been archived or moved meanwhile, or this answer may be out of date. Check again in a moment with: " + show,
 		}
 	}
 	undo.Cmd += n.scope

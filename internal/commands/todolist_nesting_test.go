@@ -23,7 +23,7 @@ type nestingServer struct {
 	writes []string
 	stuck  bool
 	status int // a write's status when not 204
-	unread bool
+	unread int // status of a read after the write, when not 200
 }
 
 func nestingList(id int, name, parentType string, parent, project int, extra map[string]any) map[string]any {
@@ -55,8 +55,12 @@ func (s *nestingServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/99999/todolists/"), ".json")
 		list, ok := s.lists[id]
-		if !ok || (s.unread && len(s.writes) > 0) {
+		if !ok {
 			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if s.unread != 0 && len(s.writes) > 0 {
+			w.WriteHeader(s.unread)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(list)
@@ -206,17 +210,21 @@ func TestTodolistNestingReportsAMoveThatDidNotHappen(t *testing.T) {
 	s.stuck = true
 	_, err := runNesting(t, s, NewTodolistsCmd, "to-group", "1", "--into", "2")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "left #1 (Launch) where it was")
+	assert.Contains(t, err.Error(), "still shows it where it was")
 	assert.Len(t, s.writes, 1)
 }
 
 func TestTodolistNestingSaysWhenTheReadBackFails(t *testing.T) {
-	s := newNestingServer()
-	s.unread = true
-	_, err := runNesting(t, s, NewTodolistsCmd, "to-group", "1", "--into", "2")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "accepted the change to #1, but reading it back failed")
-	assert.Contains(t, output.AsError(err).Hint, "basecamp todolists show 1 --in 777")
+	for status, hint := range map[int]string{http.StatusNotFound: "", http.StatusUnauthorized: output.DefaultAuthHint} {
+		s := newNestingServer()
+		s.unread = status
+		_, err := runNesting(t, s, NewTodolistsCmd, "to-group", "1", "--into", "2")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "accepted the change to #1, but reading it back failed")
+		got := output.AsError(err).Hint
+		assert.True(t, strings.HasPrefix(got, hint), got)
+		assert.Contains(t, got, "basecamp todolists show 1 --in 777")
+	}
 }
 
 func TestTodolistsToGroupExplainsAListWithGroups(t *testing.T) {
