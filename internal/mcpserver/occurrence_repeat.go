@@ -22,17 +22,17 @@ var repeatFrequencies = []basecamp.RecurrenceFrequency{
 	basecamp.RecurrenceFrequencyCustomMonth,
 }
 
-// refuseDiscardedRepeat stops a change to every later date of a recurring event
-// whose pattern Basecamp would discard: it saves the change all the same, as an
-// event that no longer repeats. A null pattern asks for just that. What doesn't
+// refuseUnusableRepeat stops a change to every later date of a recurring event
+// whose pattern Basecamp can't use: it saves the change all the same, most often
+// as an event that no longer repeats. A null pattern asks for just that. What doesn't
 // apply to the frequency is let through, as Basecamp ignores it and the pattern
 // it gives back has it.
-func refuseDiscardedRepeat(params map[string]any) error {
+func refuseUnusableRepeat(params map[string]any) error {
 	if !appliesToFuture(params) || params["recurrence_schedule"] == nil {
 		return nil
 	}
 	if err := checkRepeat(params["recurrence_schedule"], params["recurs_until"]); err != nil {
-		return fmt.Errorf("nothing was changed: %w. Basecamp would drop the repeat and end the event there; to end it, send null for recurrence_schedule", err)
+		return fmt.Errorf("nothing was changed: %w. Basecamp wouldn't repeat the event as asked, and may end it there; to end it, send null for recurrence_schedule", err)
 	}
 	return nil
 }
@@ -58,8 +58,9 @@ func checkRepeat(schedule, until any) error {
 	case (monthly || repeat.Frequency == basecamp.RecurrenceFrequencyEveryMonth) && repeat.WeekInstance != nil &&
 		!slices.Contains([]int{-1, 1, 2, 3, 4}, *repeat.WeekInstance):
 		return errors.New("recurrence_schedule needs a week_instance from 1 to 4, or -1 for the last week")
-	case monthly && repeat.WeekInstance == nil && !daysBetween(repeat.Days, 1, 31):
-		return errors.New("recurrence_schedule needs days with a day of the month, 1 to 31, for custom_month without a week_instance")
+	case monthly && repeat.WeekInstance == nil && (len(repeat.Days) != 1 || !daysBetween(repeat.Days, 1, 31)):
+		// Basecamp keeps several, and repeats on the first alone.
+		return errors.New("recurrence_schedule needs days with one day of the month, 1 to 31, for custom_month without a week_instance")
 	case (repeat.Frequency == basecamp.RecurrenceFrequencyEveryDay || repeat.Frequency == basecamp.RecurrenceFrequencyEveryWeekday) &&
 		repeat.Days != nil && !daysBetween(repeat.Days, 0, 6):
 		return fmt.Errorf("recurrence_schedule needs days of the week, 0 (Sunday) to 6, for %s, or no days", repeat.Frequency)

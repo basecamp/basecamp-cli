@@ -99,7 +99,7 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 	}
 	// Ahead of the rich text, whose embeds are made before the request is.
 	if op.Action == "replace_schedule_entry_occurrence" {
-		if err := cmp.Or(refuseUnnamedClears(params), refuseDiscardedRepeat(params)); err != nil {
+		if err := cmp.Or(refuseUnnamedClears(params), refuseUnusableRepeat(params)); err != nil {
 			return gateway.ErrorResult("%v", err), nil
 		}
 	}

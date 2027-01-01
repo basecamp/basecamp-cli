@@ -52,8 +52,8 @@ func TestReplaceScheduleEntryOccurrenceRefusesUnnamedClears(t *testing.T) {
 	assert.Len(t, seen.seen(), 1)
 }
 
-// Basecamp drops a pattern it can't use and saves the event without a repeat.
-func TestReplaceScheduleEntryOccurrenceRefusesARepeatBasecampWouldDrop(t *testing.T) {
+// Basecamp saves the event all the same, without the repeat or on other dates.
+func TestReplaceScheduleEntryOccurrenceRefusesARepeatBasecampCannotUse(t *testing.T) {
 	type object = map[string]any
 	week := object{"frequency": "every_week"}
 	for name, tt := range map[string]struct {
@@ -65,7 +65,8 @@ func TestReplaceScheduleEntryOccurrenceRefusesARepeatBasecampWouldDrop(t *testin
 		"every other month":           {object{"frequency": "custom_month", "month_interval": 2, "week_instance": -1}, nil, ""},
 		"no week interval":            {object{"frequency": "custom_week"}, nil, "week_interval from 2 to 12"},
 		"month interval out of range": {object{"frequency": "custom_month", "month_interval": 13, "days": []any{1}}, nil, "month_interval from 2 to 12"},
-		"no day of the month":         {object{"frequency": "custom_month", "month_interval": 2}, nil, "day of the month"},
+		"no day of the month":         {object{"frequency": "custom_month", "month_interval": 2}, nil, "one day of the month"},
+		"two days of the month":       {object{"frequency": "custom_month", "month_interval": 2, "days": []any{1, 19}}, nil, "one day of the month"},
 		"no such week":                {object{"frequency": "every_month", "week_instance": 5}, nil, "week_instance from 1 to 4"},
 		"no such weekday":             {object{"frequency": "every_day", "days": []any{7}}, nil, "days of the week"},
 		"unknown frequency":           {object{"frequency": "weekly"}, nil, "no frequency Basecamp knows"},
