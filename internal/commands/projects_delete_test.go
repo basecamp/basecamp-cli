@@ -100,9 +100,10 @@ func assertProjectDeleted(t *testing.T, out []byte, summary, status string) {
 // A plan that couldn't be read this time says nothing about the project, so
 // nothing is changed.
 func TestProjectsDeleteStopsWhenThePlanCheckFails(t *testing.T) {
-	for _, status := range []int{http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusServiceUnavailable, http.StatusInternalServerError} {
 		api := &projectDeleteAPI{project: `{"id": 123, "status": "active"}`, accountStatus: status}
 		app, _ := setupMessagesMockApp(t, api)
+		app.Config.BaseURL = "https://3.basecampapi.com"
 		require.Error(t, executeMessagesCommand(NewProjectsCmd(), app, "delete", "123"), status)
 		assert.Empty(t, api.changes, status)
 	}
@@ -127,6 +128,7 @@ func TestProjectsDeleteArchivesFirstWhenThePlanCannotBeRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			app, out := setupMessagesMockApp(t, &tt.api)
+			app.Config.BaseURL = "https://basecamp.example.com"
 			err := executeMessagesCommand(NewProjectsCmd(), app, "delete", "123")
 			assert.Equal(t, tt.changes, tt.api.changes)
 			if tt.refusal != "" {

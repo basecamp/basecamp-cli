@@ -257,3 +257,20 @@ func TestHeadlessReason(t *testing.T) {
 		assert.Empty(t, HeadlessReason(), "a Wayland display is a display")
 	})
 }
+
+func TestIsHostedBasecamp(t *testing.T) {
+	for baseURL, hosted := range map[string]bool{
+		"https://3.basecampapi.com":           true,
+		"https://API.basecamp.com/":           true,
+		"https://3.beta1.basecamp.com":        true,
+		"https://basecamp.example.com":        false,
+		"https://3.basecamp.com.evil.example": false,
+		"https://notbasecamp.com":             false,
+		"http://3.basecampapi.localhost:4001": false,
+		"":                                    false,
+	} {
+		if got := IsHostedBasecamp(baseURL); got != hosted {
+			t.Errorf("IsHostedBasecamp(%q) = %v, want %v", baseURL, got, hosted)
+		}
+	}
+}

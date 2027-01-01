@@ -66,6 +66,17 @@ var trustedBasecampHosts = map[string]bool{
 	"api.basecamp.com":  true,
 }
 
+// IsHostedBasecamp reports whether baseURL is the Basecamp that 37signals
+// runs, its beta hosts included, and not a self-hosted one.
+func IsHostedBasecamp(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return strings.HasSuffix(host, ".basecamp.com") || strings.HasSuffix(host, ".basecampapi.com")
+}
+
 // IsTrustedBasecampHost reports whether rawURL points at a host the CLI trusts
 // for resolving Basecamp resource URLs. Trusted hosts are the production
 // Basecamp 3 domains, any localhost host (covers *.localhost dev domains), and

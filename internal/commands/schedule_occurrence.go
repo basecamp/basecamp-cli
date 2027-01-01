@@ -330,7 +330,9 @@ func (f *occurrenceFlags) apply(cmd *cobra.Command, app *appctx.App, entryID int
 		if len(series)+len(occurrence) > 0 {
 			kept := map[int64][]int64{entry.ID: series}
 			if entry.RecurrenceSchedule != nil {
-				kept[read.ID] = occurrence
+				if failed := keepOnFirstDate(cmd.Context(), app, entry, occurrence, kept, scopeArgs); failed != "" {
+					diagnostic = strings.TrimSpace(diagnostic + " " + failed)
+				}
 			} else {
 				// What was the date's own is now the event's.
 				all := slices.Concat(series, occurrence)
@@ -410,6 +412,26 @@ func subscribersExcept(ctx context.Context, app *appctx.App, recordingID int64, 
 	}
 }
 
+// keepOnFirstDate adds to kept the people subscribed to the date changed, under
+// the ID it has now: a change of day makes it another recording.
+func keepOnFirstDate(ctx context.Context, app *appctx.App, entry *basecamp.ScheduleEntry, people []int64, kept map[int64][]int64, scopeArgs string) string {
+	if len(people) == 0 {
+		return ""
+	}
+	date := entry.RecurrenceSchedule.StartDate
+	first, err := app.Account().Schedules().GetEntryOccurrence(ctx, entry.ID, date)
+	if err != nil {
+		return fmt.Sprintf("The change is saved, but people who were subscribed to the date itself (%s) no longer are. To subscribe them again, get its ID with basecamp schedule show %d --date %s%s and pass it to basecamp subscriptions add.",
+			idList(people), entry.ID, date, scopeArgs)
+	}
+	kept[first.ID] = people
+	return ""
+}
+
+func idList(ids []int64) string {
+	return strings.Trim(strings.Join(strings.Fields(fmt.Sprint(ids)), ","), "[]")
+}
+
 // resubscribe subscribes people again, by recording, which notifies nobody. The
 // change is saved by then, so a failure is told with the command that repairs it.
 func resubscribe(ctx context.Context, app *appctx.App, people map[int64][]int64, scopeArgs string) string {
@@ -419,11 +441,8 @@ func resubscribe(ctx context.Context, app *appctx.App, people map[int64][]int64,
 		if len(ids) == 0 {
 			continue
 		}
-		_, err := app.Account().Subscriptions().Update(ctx, recordingID, &basecamp.UpdateSubscriptionRequest{Subscriptions: ids})
-		// A date the change moved away from is no longer there to subscribe to.
-		if err != nil && basecamp.AsError(err).Code != basecamp.CodeNotFound {
-			list := strings.Trim(strings.Join(strings.Fields(fmt.Sprint(ids)), ","), "[]")
-			failed = append(failed, fmt.Sprintf("basecamp subscriptions add %d %s%s", recordingID, list, scopeArgs))
+		if _, err := app.Account().Subscriptions().Update(ctx, recordingID, &basecamp.UpdateSubscriptionRequest{Subscriptions: ids}); err != nil {
+			failed = append(failed, fmt.Sprintf("basecamp subscriptions add %d %s%s", recordingID, idList(ids), scopeArgs))
 		}
 	}
 	if failed == nil {

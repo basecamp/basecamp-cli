@@ -18,6 +18,7 @@ import (
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/completion"
+	"github.com/basecamp/basecamp-cli/internal/hostutil"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
 )
@@ -472,7 +473,7 @@ plans that have no trash. Nothing is deleted if it does.`,
 
 			hasTrash, err := planHasProjectTrash(cmd.Context(), app)
 			if err != nil && !permanent {
-				if !planIsUnreadable(err) {
+				if !planIsUnreadable(err, app.Config.BaseURL) {
 					return convertSDKError(err)
 				}
 				return trashProjectByWayOfArchive(cmd.Context(), app, projectID)
@@ -566,12 +567,13 @@ var errPlanUnstated = errors.New("the account doesn't say whether projects have 
 // same way: the person isn't an administrator, the account leaves the limit
 // out, or it is a self-hosted Basecamp, which answers 500. Any other failure
 // may pass, so the command stops there with the project untouched.
-func planIsUnreadable(err error) bool {
+func planIsUnreadable(err error, baseURL string) bool {
 	if errors.Is(err, errPlanUnstated) {
 		return true
 	}
 	status := basecamp.AsError(err).HTTPStatus
-	return status == http.StatusForbidden || status == http.StatusInternalServerError
+	return status == http.StatusForbidden ||
+		status == http.StatusInternalServerError && !hostutil.IsHostedBasecamp(baseURL)
 }
 
 // projectImageFormats match the server's shared image validation, not the narrower web picker.

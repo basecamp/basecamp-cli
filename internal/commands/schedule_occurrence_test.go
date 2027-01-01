@@ -47,6 +47,8 @@ type occurrenceChangeAPI struct {
 	// unwritable make a request for them fail.
 	subscribers, onDate    []int64
 	unreadable, unwritable bool
+	// first answers a read of the changed event's first date; empty is a 404.
+	first string
 
 	puts       []map[string]any
 	subscribed []string
@@ -64,6 +66,9 @@ func (a *occurrenceChangeAPI) RoundTrip(req *http.Request) (*http.Response, erro
 			a.puts = append(a.puts, sent)
 			status, body = a.status, a.answer
 		}
+	}
+	if strings.HasPrefix(req.URL.Path, "/99999/schedule_entries/2000/occurrences/2027-06-07") && a.first != "" {
+		status, body = http.StatusOK, a.first
 	}
 	if recording, ok := strings.CutSuffix(strings.TrimPrefix(req.URL.Path, "/99999/recordings/"), "/subscription.json"); ok {
 		switch {
@@ -100,7 +105,7 @@ func changeOccurrence(t *testing.T, api *occurrenceChangeAPI, args ...string) (s
 		api.status = http.StatusOK
 	}
 	if api.answer == "" {
-		api.answer = `{"id": 2000, "type": "Schedule::Entry", "summary": "Standup", "recurrence_schedule": {"frequency": "every_week"}, "bucket": {"id": 123, "name": "Source"}, "parent": {"id": 55, "type": "Schedule"}}`
+		api.answer = `{"id": 2000, "type": "Schedule::Entry", "summary": "Standup", "recurrence_schedule": {"frequency": "every_week", "start_date": "2027-06-07"}, "bucket": {"id": 123, "name": "Source"}, "parent": {"id": 55, "type": "Schedule"}}`
 	}
 	app, out := setupMessagesMockApp(t, api)
 	err := executeMessagesCommand(NewScheduleCmd(), app, append([]string{"update"}, args...)...)
@@ -219,16 +224,24 @@ func TestScheduleUpdateFutureKeepsTheOtherSubscribers(t *testing.T) {
 	future := []string{"789", "--date", "2027-06-04", "--future", "--summary", "X", "--participants", "11,13"}
 	subscribers := []int64{11, 12, 13, 21, 22}
 
-	api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers}
+	// The date has the ID it got from the change, which 1001 may no longer be.
+	const first = `{"id": 1500, "type": "Schedule::Entry::Occurrence"}`
+	api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers, first: first}
 	out, err := changeOccurrence(t, api, future...)
 	require.NoError(t, err)
-	assert.Equal(t, []string{`1001 {"subscriptions":[21,22]}`, `2000 {"subscriptions":[21,22]}`}, api.subscribed)
+	assert.Equal(t, []string{`1500 {"subscriptions":[21,22]}`, `2000 {"subscriptions":[21,22]}`}, api.subscribed)
 	assert.Contains(t, occurrenceNotice(t, out), "Later dates someone has already opened keep only the participants")
 
-	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers, unwritable: true}
+	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers, first: first, unwritable: true}
 	out, err = changeOccurrence(t, api, future...)
 	require.NoError(t, err)
 	assert.Contains(t, occurrenceNotice(t, out), "basecamp subscriptions add 2000 21,22")
+
+	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers}
+	out, err = changeOccurrence(t, api, future...)
+	require.NoError(t, err)
+	assert.Contains(t, occurrenceNotice(t, out), "subscribed to the date itself (21,22) no longer are. To subscribe them again, get its ID with basecamp schedule show 2000 --date 2027-06-07")
+	assert.Equal(t, []string{`2000 {"subscriptions":[21,22]}`}, api.subscribed)
 
 	// With no later date left, the date's own subscribers are the event's.
 	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers, onDate: []int64{23, 21},
