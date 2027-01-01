@@ -2797,10 +2797,11 @@ func fileTodos(cmd *cobra.Command, kind basecamp.FilingType, args []string, toPr
 				fmt.Sprintf("Reorder it there with: basecamp todos move %d --to <position>", todo.ID),
 			)
 		}
+		// A to-do follows the list it is in, a moment later; a loose one is
+		// always hidden.
+		todo.VisibleToClients = home != nil && home.VisibleToClients
 		filing := todoFiling(app, kind, todo, into, includeComments)
-		// A to-do follows the list it is in; a loose one is always hidden.
-		hidden := home == nil || !home.VisibleToClients
-		if filing.exposes = hidden && into.VisibleToClients; filing.exposes && flagValue(cmd, visibleToClientsFlag) != "true" {
+		if filing.exposes = into.VisibleToClients && !todo.VisibleToClients; filing.exposes && flagValue(cmd, visibleToClientsFlag) != "true" {
 			what := "the to-do and its comments"
 			if kind == basecamp.FilingCopy {
 				what = "the copy"

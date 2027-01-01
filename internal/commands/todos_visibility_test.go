@@ -104,6 +104,54 @@ func TestSeveralTodosSayWhichClientsCanSee(t *testing.T) {
 	run = runTodoFilingCommand(t, transport, NewTodosCmd(), args...)
 	require.Error(t, run.err)
 	assert.Contains(t, output.AsError(run.err).Hint, "#457: Clients may be able to see it now.")
+
+	transport = &mockTodoFilingTransport{visible: []int{901, 4561}, drop: map[string]bool{"457": true}}
+	run = runTodoFilingCommand(t, transport, NewTodosCmd(), args...)
+	require.Error(t, run.err)
+	assert.Contains(t, output.AsError(run.err).Hint, "Do not move #457 again yet. Clients may be able to see it now. Check it with: basecamp todos show 457")
+}
+
+func TestATodoStillReadingVisibleIsReportedAsShown(t *testing.T) {
+	transport := &mockTodoFilingTransport{visible: []int{456, 901, 4561}}
+	run := runTodoFilingCommand(t, transport, NewTodosCmd(), "move", "456", "--to-list", "901", "--visible-to-clients")
+	require.NoError(t, run.err)
+	assert.Contains(t, run.summary, "; clients can see it now")
+}
+
+func TestAFailedMoveToAnotherListSaysClientsMaySeeTheTodo(t *testing.T) {
+	for status, says := range map[int]bool{502: true, 403: false} {
+		transport := &mockTodoFilingTransport{visible: []int{310}, putStatus: status}
+		run := runTodoFilingCommand(t, transport, NewTodosCmd(), "move", "460", "--to", "1", "--list", "310", "--visible-to-clients")
+		require.Error(t, run.err)
+		assert.Equal(t, says, strings.Contains(output.AsError(run.err).Hint, "Clients may be able to see it now"), status)
+	}
+}
+
+func TestAFailedUngroupSaysClientsMaySeeTheTodos(t *testing.T) {
+	for status, says := range map[int]bool{502: true, 403: false} {
+		s := newNestingServer()
+		s.status = status
+		_, err := runNesting(t, s, NewTodolistgroupsCmd, "ungroup", "3", "--into", "4", "--visible-to-clients")
+		require.Error(t, err)
+		assert.Equal(t, says, strings.Contains(output.AsError(err).Hint, "Clients may be able to see the group's to-dos now"), status)
+	}
+}
+
+// Basecamp updates a list's groups a moment after the list, so the list
+// answers for its groups.
+func TestUngroupAsksTheListsOfGroups(t *testing.T) {
+	s := newNestingServer()
+	s.lists["3"]["visible_to_clients"] = true // its list 2 is hidden
+	_, err := runNesting(t, s, NewTodolistgroupsCmd, "ungroup", "3", "--into", "4")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "3 (Phase) is hidden from clients")
+
+	s = newNestingServer()
+	s.lists["8"] = nestingList(8, "Shared phase", "Todolist", 4, 777, nil) // its list 4 is visible
+	_, err = runNesting(t, s, NewTodolistgroupsCmd, "ungroup", "3", "--into", "8")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "3 (Phase) is hidden from clients")
+	assert.Empty(t, s.writes)
 }
 
 func TestTodosMoveIntoAnotherListOfTheProjectNeedsAnOK(t *testing.T) {
@@ -115,14 +163,14 @@ func TestTodosMoveIntoAnotherListOfTheProjectNeedsAnOK(t *testing.T) {
 		"a loose to-do into a list":              {"460", "310", []int{310}, true},
 		"a loose to-do into a group":             {"460", "311", []int{310, 311}, true},
 		"a group its list has not reached yet":   {"460", "311", []int{310}, true},
+		"a group still visible after its list":   {"458", "312", []int{311, 312, 458}, true},
 		"a loose to-do into a hidden list":       {"460", "310", nil, false},
 		"into the list clients see it in":        {"458", "310", []int{310, 311, 458}, false},
 		"out of a list clients see, into To-dos": {"456", "300", []int{310, 456}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			args := []string{"move", tc.todo, "--to", "1", "--list", tc.list}
 			transport := &mockTodoFilingTransport{visible: tc.visible}
-			run := runTodoFilingCommand(t, transport, NewTodosCmd(), args...)
+			run := runTodoFilingCommand(t, transport, NewTodosCmd(), "move", tc.todo, "--to", "1", "--list", tc.list)
 			if !tc.refused {
 				require.NoError(t, run.err)
 				assert.Len(t, transport.puts, 1)
@@ -130,7 +178,7 @@ func TestTodosMoveIntoAnotherListOfTheProjectNeedsAnOK(t *testing.T) {
 				return
 			}
 			assert.Contains(t, requireUsageRefusal(t, run, transport).Message, "hidden from clients")
-			run = runTodoFilingCommand(t, transport, NewTodosCmd(), append(args, "--visible-to-clients")...)
+			run = runTodoFilingCommand(t, transport, NewTodosCmd(), "move", tc.todo, "--to", "1", "--list", tc.list, "--visible-to-clients")
 			require.NoError(t, run.err)
 			assert.Len(t, transport.puts, 1)
 			assert.Contains(t, run.summary, "; clients can see it now")

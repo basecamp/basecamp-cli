@@ -42,6 +42,7 @@ type mockTodoFilingTransport struct {
 	twoTodosets   bool
 	duplicateName bool
 	postStatus    int
+	putStatus     int
 	refuse        map[string]bool
 	drop          map[string]bool
 	stuck         map[string]bool
@@ -105,6 +106,9 @@ func (m *mockTodoFilingTransport) RoundTrip(req *http.Request) (*http.Response, 
 			_ = json.Unmarshal(raw, &body)
 		}
 		m.puts = append(m.puts, body)
+		if m.putStatus != 0 {
+			return respond(m.putStatus, `{"error":"upstream"}`)
+		}
 		return respond(204, ``)
 	}
 
@@ -156,6 +160,8 @@ func (m *mockTodoFilingTransport) RoundTrip(req *http.Request) (*http.Response, 
 		return respond(200, filingListJSON(310, "Backlog", 123, "Todoset", 300))
 	case "/todolists/311", "/recordings/311":
 		return respond(200, filingListJSON(311, "Ideas", 123, "Todolist", 310))
+	case "/todolists/312":
+		return respond(200, filingListJSON(312, "Shared", 123, "Todoset", 300))
 	case "/todolists/901":
 		return respond(200, filingListJSON(901, "Launch", 999, "Todoset", 900))
 	case "/todolists/920":

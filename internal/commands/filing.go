@@ -109,7 +109,11 @@ func fileRecording(ctx context.Context, app *appctx.App, f recordingFiling) (fil
 		if f.kind == basecamp.FilingCopy {
 			what = "the copy"
 		}
-		err = sayClientsMaySee(err, what)
+		e := *output.AsError(err)
+		if e.Hint == "" {
+			e.Hint = "Check it with: " + f.show(f.sourceID)
+		}
+		err = sayClientsMaySee(&e, what)
 	}
 	return filed, outcome, err
 }
