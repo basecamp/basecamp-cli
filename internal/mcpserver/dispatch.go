@@ -103,7 +103,7 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 			return gateway.ErrorResult("%v", err), nil
 		}
 	}
-	if err := refuseShowingClients(ctx, d.api, full, params); err != nil {
+	if err := cmp.Or(refuseMovingAsFile(ctx, d.api, full, params), refuseShowingClients(ctx, d.api, full, params)); err != nil {
 		return gateway.ErrorResult("%v", err), nil
 	}
 	// Rich text becomes HTML before mentions are folded into it: the mention

@@ -90,7 +90,7 @@ func takeAllowClients(params map[string]any) (bool, error) {
 // refuseShowingClients stops one of parentMoves that would show clients what is
 // hidden from them, unless the call allows it.
 func refuseShowingClients(ctx context.Context, api API, op *catalog.Operation, params map[string]any) error {
-	source, ok := parentMoves[op.ID]
+	name, ok := parentMoves[op.ID]
 	if !ok {
 		return nil
 	}
@@ -107,9 +107,9 @@ func refuseShowingClients(ctx context.Context, api API, op *catalog.Operation, p
 	if err != nil {
 		return fmt.Errorf("parameter \"parent_id\": %w", err)
 	}
-	sourceID, err := recordID(params[source])
+	sourceID, err := recordID(params[name])
 	if err != nil {
-		return fmt.Errorf("parameter %q: %w", source, err)
+		return fmt.Errorf("parameter %q: %w", name, err)
 	}
 
 	dest, visible, err := clientsSeeInto(ctx, api, parentID)
@@ -119,27 +119,44 @@ func refuseShowingClients(ctx context.Context, api API, op *catalog.Operation, p
 	if !visible {
 		return nil
 	}
-	var title string
-	if op.ID == "RepositionTodo" {
-		var todo *basecamp.Todo
-		if todo, err = api.Todos().Get(ctx, sourceID); err == nil {
-			title = todo.Title
-			visible, err = clientsSeeUnder(ctx, api, todo.Parent)
-		}
-	} else {
-		var list *basecamp.Todolist
-		if list, err = api.Todolists().Get(ctx, sourceID); err == nil {
-			title = list.Title
-			visible, err = clientsSeeList(ctx, api, list)
-		}
+	source, err := api.Recordings().Get(ctx, sourceID)
+	if err == nil {
+		visible, err = clientsSeeRecording(ctx, api, source)
 	}
 	if err != nil {
-		return fmt.Errorf("nothing was changed: could not read %s %d to check whether clients can see it: %w", source, sourceID, err)
+		return fmt.Errorf("nothing was changed: could not read %s %d to check whether clients can see it (a move gives a recording a new ID): %w", name, sourceID, err)
 	}
 	if visible {
 		return nil
 	}
-	return errors.New(wouldShowClients(sourceID, title, dest))
+	return errors.New(wouldShowClients(source.ID, source.Title, dest))
+}
+
+// refuseMovingAsFile stops move_recording_to_vault from moving anything but a
+// document, file or folder. Basecamp would: a to-do goes into another list this
+// way, and clients may see it there, unchecked. What can't be found is left to
+// Basecamp's answer.
+func refuseMovingAsFile(ctx context.Context, api API, op *catalog.Operation, params map[string]any) error {
+	if op.ID != "MoveRecordingToVault" {
+		return nil
+	}
+	id, err := recordID(params["recordingId"])
+	if err != nil {
+		return fmt.Errorf("parameter \"recordingId\": %w", err)
+	}
+	recording, err := api.Recordings().Get(ctx, id)
+	if apiErr, ok := errors.AsType[*basecamp.Error](err); ok && apiErr.Code == basecamp.CodeNotFound {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("nothing was changed: could not read recordingId %d: %w", id, err)
+	}
+	switch recording.Type {
+	case "Document", "Upload", "Vault", "CloudFile", "GoogleDocument":
+		return nil
+	}
+	return fmt.Errorf("nothing was changed: %d is a %s, and this action moves only documents, files and folders. "+
+		"Use basecamp_recordings move, or for a to-do, to-do list or group within its project, the reposition actions of basecamp_todos", id, recording.Type)
 }
 
 func wouldShowClients(id int64, title string, dest *basecamp.Todolist) string {
@@ -171,6 +188,15 @@ func clientsSeeList(ctx context.Context, api API, list *basecamp.Todolist) (bool
 		return clientsSeeUnder(ctx, api, list.Parent)
 	}
 	return list.VisibleToClients, nil
+}
+
+// clientsSeeRecording reports whether clients can see a to-do, to-do list or
+// group.
+func clientsSeeRecording(ctx context.Context, api API, recording *basecamp.Recording) (bool, error) {
+	if recording.Type == "Todolist" && (recording.Parent == nil || recording.Parent.Type != "Todolist") {
+		return recording.VisibleToClients, nil
+	}
+	return clientsSeeUnder(ctx, api, recording.Parent)
 }
 
 // clientsSeeUnder reports whether clients can see what is under a to-do's or

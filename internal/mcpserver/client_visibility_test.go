@@ -55,16 +55,20 @@ func (f *visibilityFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	records := map[string]map[string]any{
-		"/todolists/1":  record(1, "Todolist", 9, "Todoset", false),
-		"/todolists/2":  record(2, "Todolist", 9, "Todoset", true),
-		"/todolists/11": record(11, "Todolist", 1, "Todolist", false),
-		"/todolists/12": record(12, "Todolist", 1, "Todolist", true),
-		"/todolists/22": record(22, "Todolist", 2, "Todolist", true),
-		"/todolists/23": record(23, "Todolist", 2, "Todolist", false),
-		"/todos/111":    record(111, "Todo", 1, "Todolist", false),
-		"/todos/121":    record(121, "Todo", 12, "Todolist", true),
-		"/todos/222":    record(222, "Todo", 2, "Todolist", true),
-		"/todos/99":     record(99, "Todo", 9, "Todoset", false),
+		"/todolists/1":    record(1, "Todolist", 9, "Todoset", false),
+		"/todolists/2":    record(2, "Todolist", 9, "Todoset", true),
+		"/todolists/11":   record(11, "Todolist", 1, "Todolist", false),
+		"/todolists/12":   record(12, "Todolist", 1, "Todolist", true),
+		"/todolists/22":   record(22, "Todolist", 2, "Todolist", true),
+		"/todolists/23":   record(23, "Todolist", 2, "Todolist", false),
+		"/recordings/111": record(111, "Todo", 1, "Todolist", false),
+		"/recordings/121": record(121, "Todo", 12, "Todolist", true),
+		"/recordings/222": record(222, "Todo", 2, "Todolist", true),
+		"/recordings/99":  record(99, "Todo", 9, "Todoset", false),
+		"/recordings/50":  record(50, "Document", 40, "Vault", false),
+	}
+	if id, ok := strings.CutPrefix(path, "/recordings/"); ok && records[path] == nil {
+		path = "/todolists/" + id
 	}
 	found, ok := records[path]
 	if !ok {
@@ -255,4 +259,28 @@ func TestEveryTodoParentMoveIsChecked(t *testing.T) {
 
 func TestACatalogMissingACheckedMoveIsRefused(t *testing.T) {
 	assert.ErrorContains(t, installAllowClientsParam(&catalog.Catalog{}), "serves 0 of the 4")
+}
+
+// Basecamp takes a to-do or group for a file here, and puts it in another list.
+func TestMovingToAVaultTakesOnlyFiles(t *testing.T) {
+	for id, moves := range map[any]bool{111: false, 11: false, 1: false, "111": false, "111x": false, 50: true, 404: true} {
+		fake := &visibilityFake{}
+		text, isError := mcptest.CallText(t, visibilitySession(t, fake), "basecamp_automation", map[string]any{
+			"action": "move_recording_to_vault", "params": map[string]any{"recordingId": id, "parent_id": 2},
+		})
+		assert.Equal(t, !moves, isError, text)
+		if moves {
+			assert.Len(t, fake.writes, 1)
+		} else {
+			assert.Empty(t, fake.writes)
+		}
+	}
+
+	fake := &visibilityFake{failed: map[string]int{"/recordings/111": 403}}
+	text, isError := mcptest.CallText(t, visibilitySession(t, fake), "basecamp_automation", map[string]any{
+		"action": "move_recording_to_vault", "params": map[string]any{"recordingId": 111, "parent_id": 2},
+	})
+	assert.True(t, isError)
+	assert.Contains(t, text, "nothing was changed")
+	assert.Empty(t, fake.writes)
 }
