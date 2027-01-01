@@ -62,7 +62,7 @@ func TestGroupsHiddenFromClientsNeedAnOKToGoWhereClientsSeeThem(t *testing.T) {
 func TestGroupsMoveFreelyWhenClientsSeeNoMore(t *testing.T) {
 	for name, visible := range map[string][]int{
 		"hidden to hidden":   nil,
-		"visible to visible": {311, 901, 3111},
+		"visible to visible": {310, 311, 901, 3111},
 		"visible to hidden":  {311},
 	} {
 		for command, c := range groupFilings {
@@ -74,6 +74,25 @@ func TestGroupsMoveFreelyWhenClientsSeeNoMore(t *testing.T) {
 			})
 		}
 	}
+}
+
+// Basecamp hides a list's groups a moment after the list.
+func TestAGroupCountsAsHiddenOnceItsListIs(t *testing.T) {
+	for command, c := range groupFilings {
+		t.Run(command, func(t *testing.T) {
+			transport := &mockTodoFilingTransport{visible: []int{311, 901}}
+			run := runTodoFilingCommand(t, transport, c.newCmd(), groupFilingArgs(c.verb, "--to-list", "901")...)
+			assert.Contains(t, requireUsageRefusal(t, run, transport).Message, "hidden from clients")
+		})
+	}
+}
+
+func TestAGroupCopiedInPlaceNeedsNoOK(t *testing.T) {
+	transport := &mockTodoFilingTransport{}
+	run := runTodoFilingCommand(t, transport, NewTodolistgroupsCmd(), "copy", "311")
+	require.NoError(t, run.err)
+	assert.Equal(t, float64(310), transport.bodies[0]["filing_destination_id"])
+	assert.NotContains(t, run.summary, "clients")
 }
 
 // A move that isn't confirmed may still have shown the group to clients; one

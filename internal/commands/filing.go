@@ -99,7 +99,13 @@ func runFiling(cmd *cobra.Command, app *appctx.App, scope followUpScope, f recor
 			if f.kind == basecamp.FilingCopy {
 				what = "the copy"
 			}
-			unsure.Hint = strings.TrimSpace(fmt.Sprintf("Clients may be able to see %s now. %s", what, unsure.Hint))
+			exposure := fmt.Sprintf("Clients may be able to see %s now.", what)
+			if unsure.Code == output.CodeAuth {
+				// Kept in front: the login advice replaces only its own start.
+				unsure.Hint = strings.TrimSpace(unsure.Hint + " " + exposure)
+			} else {
+				unsure.Hint = strings.TrimSpace(exposure + " " + unsure.Hint)
+			}
 			return &unsure
 		}
 		return err
