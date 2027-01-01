@@ -512,7 +512,7 @@ type copyCheck struct {
 // copyLookFor says where to find a copy of src that lands in t: its listing
 // in copyListings, or else the destination's page in Basecamp. A copy keeps
 // its original's title, created_at and updated_at, so no sort puts it first;
-// it is told apart by its title in the destination.
+// it is told apart in the destination as copyMatch says.
 func copyLookFor(src filingSource, t filingTarget) copyCheck {
 	place := copyPlace{typ: src.typ, status: cmp.Or(src.status, "active"), calendar: t.calendar}
 	check := copyCheck{page: cmp.Or(t.appURL, t.describe("destination")), match: copyMatch(src, t)}
@@ -536,8 +536,8 @@ func (c copyCheck) text(scope string) string {
 	return text
 }
 
-// copyMatch says what tells a copy of src apart in t: its title, in the
-// container it lands in.
+// copyMatch says what tells a copy of src apart in the container it lands in:
+// its title, or src.known where the title can't.
 func copyMatch(src filingSource, t filingTarget) string {
 	name := fmt.Sprintf("the copy of #%d", src.id)
 	if src.title != "" {

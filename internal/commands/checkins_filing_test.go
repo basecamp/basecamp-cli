@@ -123,7 +123,11 @@ func TestCheckinsAnswerCopyWithoutDestinationGoesUnderItsOwnQuestion(t *testing.
 // Every answer under a question has the question's title, so a copy is told
 // apart by who wrote the original, and when.
 func TestAnAnswersCopyIsLookedForByItsAuthorAndDate(t *testing.T) {
-	src := filingSource{id: 789, typ: "Question::Answer", title: "What did you work on?", known: `the answer created at 2026-03-25T10:00:00Z by "Ann"`}
-	assert.Equal(t, `basecamp recordings list Question::Answer --in 999 --status active --all, then look for the answer created at 2026-03-25T10:00:00Z by "Ann" in Any news? (#901); a copy has its original's author and dates`,
-		copyLookFor(src, filingTarget{id: 901, title: "Any news?", projectID: 999}).text(""))
+	transport := answerFilingTransport()
+	transport.gets["/question_answers/789"] = `{"id":789,"type":"Question::Answer","status":"active","title":"What did you work on?","created_at":"2026-03-25T10:00:00.000Z","creator":{"id":7,"name":"Ann"},"bucket":{"id":123,"name":"Source"},"parent":{"id":456,"title":"What did you work on?","type":"Question"}}`
+	transport.refuse = map[int64]int{789: 502}
+	e := runFamilyCommand(t, transport, NewCheckinsCmd(), "answer", "copy", "789", "--to-question", "901").failure(t)
+	assert.Equal(t, []string{"/99999/recordings/789/copies"}, transport.posts)
+	assert.Contains(t, e.Hint, `basecamp recordings list Question::Answer --in 999 --status active --all`)
+	assert.Contains(t, e.Hint, `then look for the answer created at 2026-03-25T10:00:00Z by "Ann" in Any news? (#901); a copy has its original's author and dates`)
 }

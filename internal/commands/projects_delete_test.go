@@ -149,4 +149,9 @@ func TestProjectsDeleteReadsWhatBecameOfTheProject(t *testing.T) {
 	app, out = setupMessagesMockApp(t, &projectDeleteAPI{project: `{"id": 123, "status": "active"}`})
 	require.NoError(t, executeMessagesCommand(NewProjectsCmd(), app, "delete", "123", "--permanent"))
 	assertProjectDeleted(t, out.Bytes(), "Project deleted", "unknown")
+	var envelope struct {
+		Notice string `json:"notice"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+	assert.Contains(t, envelope.Notice, "Couldn't check whether the project went to the trash")
 }
