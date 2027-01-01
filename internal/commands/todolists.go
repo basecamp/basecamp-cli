@@ -1171,7 +1171,7 @@ func listFiling(cmd *cobra.Command, app *appctx.App, kind basecamp.FilingType, l
 		destination:   fmt.Sprintf("To-dos %d in project %d", todoset.ID, projectID),
 		showCmd:       "basecamp todolists show",
 		lookFor:       copyLookFor(filingSource{id: list.ID, typ: "Todolist", status: string(list.Status), title: list.Name}, filingTarget{id: todoset.ID, title: todoset.Title, appURL: todoset.AppURL, projectID: projectID}),
-		read:          readFiledTodolist(app, list),
+		read:          readFiledTodolist(app, list, false),
 	}, nil
 }
 
@@ -1224,7 +1224,7 @@ func groupFiling(cmd *cobra.Command, app *appctx.App, kind basecamp.FilingType, 
 		destination:   fmt.Sprintf("to-do list %d (%s)", into.ID, into.Name),
 		showCmd:       "basecamp todolists show",
 		lookFor:       copyLookFor(filingSource{id: group.ID, typ: "Todolist", status: string(group.Status), title: group.Name}, filingTarget{id: into.ID, title: into.Name, appURL: into.AppURL, projectID: todolistProjectID(into)}),
-		read:          readFiledTodolist(app, group),
+		read:          readFiledTodolist(app, group, showsClients(group, into)),
 	}, nil
 }
 
@@ -1235,7 +1235,9 @@ type filedTodolistResult struct {
 	SourceID int64 `json:"source_id"`
 }
 
-func readFiledTodolist(app *appctx.App, source *basecamp.Todolist) func(context.Context, int64) (filedRecording, error) {
+// readFiledTodolist reads the list or group a filing made. exposed says that it
+// was hidden from clients and is not any more.
+func readFiledTodolist(app *appctx.App, source *basecamp.Todolist, exposed bool) func(context.Context, int64) (filedRecording, error) {
 	return func(ctx context.Context, id int64) (filedRecording, error) {
 		list, err := app.Account().Todolists().Get(ctx, id)
 		if err != nil {
@@ -1246,7 +1248,7 @@ func readFiledTodolist(app *appctx.App, source *basecamp.Todolist) func(context.
 			in = fmt.Sprintf(" --in %d", list.Bucket.ID)
 		}
 		note := ""
-		if showsClients(source, list) {
+		if exposed {
 			note = "; clients can see it now"
 		}
 		return filedRecording{

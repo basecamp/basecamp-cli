@@ -90,7 +90,7 @@ func TestAGroupCountsAsHiddenOnceItsListIs(t *testing.T) {
 // A copy next to the original shows clients nothing they can't see already,
 // even while a group hasn't caught up with its list.
 func TestAGroupCopiedIntoItsOwnListNeedsNoOK(t *testing.T) {
-	for name, visible := range map[string][]int{"hidden": nil, "visible": {310, 311}, "list just shared": {310}} {
+	for name, visible := range map[string][]int{"hidden": nil, "visible": {310, 311}, "list just shared": {310, 3111}} {
 		for _, flags := range [][]string{nil, {"--to-list", "310"}} {
 			t.Run(name+" "+strings.Join(flags, " "), func(t *testing.T) {
 				transport := &mockTodoFilingTransport{visible: visible}
