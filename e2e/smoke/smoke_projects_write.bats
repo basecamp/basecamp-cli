@@ -52,7 +52,7 @@ setup_file() {
 
   run_smoke basecamp projects update "$proj_id" --timesheet on --json
   assert_success
-  if echo "$output" | grep -q 'ignored the timesheet setting'; then
+  if echo "$output" | jq -e '.notice // "" | contains("ignored the timesheet setting")' >/dev/null; then
     mark_unverifiable "Account has no timesheets"
   fi
   assert_json_value '.data.timesheet_enabled' 'true'
