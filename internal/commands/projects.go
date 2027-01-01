@@ -475,11 +475,17 @@ command fails when the change wasn't made and warns when it can't tell.`,
 				project = freshProject
 			}
 
-			if settings.timesheetIgnored(project) {
-				warnings = append(warnings, "Project updated, but "+timesheetIgnoredMessage)
+			// The update's own answer can predate the change, so only a fresh read
+			// shows what Basecamp ignored.
+			var allAccessAfter *bool
+			if freshProject != nil {
+				allAccessAfter = freshProject.AllAccess
+				if settings.timesheetIgnored(freshProject) {
+					warnings = append(warnings, "Project updated, but "+timesheetIgnoredMessage)
+				}
 			}
 			if settings.admissions != "" {
-				warning, err := checkAdmissionsChange(cmd.Context(), app, settings.admissions, allAccessBefore, project.AllAccess)
+				warning, err := checkAdmissionsChange(cmd.Context(), app, settings.admissions, allAccessBefore, allAccessAfter)
 				if err != nil {
 					ignored := output.AsError(err)
 					rest := "Other changes in this update were saved"

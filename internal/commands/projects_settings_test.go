@@ -17,6 +17,7 @@ import (
 // from then on. It keeps the body of the write.
 type projectSettingsTransport struct {
 	before, after, me string
+	failRefetch       bool
 	body              map[string]any
 	requests          []string
 }
@@ -32,6 +33,8 @@ func (t *projectSettingsTransport) RoundTrip(req *http.Request) (*http.Response,
 		return jsonResponse(http.StatusOK, t.me, header), nil
 	case req.Method == http.MethodGet && t.body == nil:
 		return jsonResponse(http.StatusOK, t.before, header), nil
+	case req.Method == http.MethodGet && t.failRefetch:
+		return jsonResponse(http.StatusBadRequest, `{"error":"boom"}`, header), nil
 	case req.Method == http.MethodGet:
 		return jsonResponse(http.StatusOK, t.after, header), nil
 	}
@@ -214,4 +217,17 @@ func TestProjectsUpdateSaysEverythingBasecampIgnored(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, output.AsError(err).Message, "Basecamp ignored --admissions")
 	assert.Contains(t, output.AsError(err).Hint, "ignored the timesheet setting")
+}
+
+// The update's answer can still show the project as it was.
+func TestProjectsUpdateDoesNotJudgeSettingsByTheUpdatesAnswer(t *testing.T) {
+	transport := &projectSettingsTransport{before: projectOpen, after: projectOpen, me: memberPerson, failRefetch: true}
+	app, out := setupProjectsMockApp(t, transport)
+	require.NoError(t, executeCommand(NewProjectsCmd(), app, "update", "123", "--admissions", "invite", "--timesheet", "on"))
+
+	var envelope projectUpdateEnvelope
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+	assert.Contains(t, envelope.Notice, "fetching the latest project state failed")
+	assert.Contains(t, envelope.Notice, "Couldn't confirm who can join")
+	assert.NotContains(t, envelope.Notice, "ignored the timesheet setting")
 }
