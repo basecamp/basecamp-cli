@@ -223,6 +223,7 @@ func TestTodolistsToGroupSaysClientsMaySeeAnUnconfirmedMove(t *testing.T) {
 			_, err := runNesting(t, s, NewTodolistsCmd, "to-group", "1", "--into", "4", "--visible-to-clients")
 			require.Error(t, err)
 			assert.Contains(t, output.AsError(err).Hint, "Clients may be able to see it now")
+			assert.True(t, strings.HasSuffix(output.AsError(err).Hint, "basecamp todolists show 1 --in 777"))
 		})
 	}
 }

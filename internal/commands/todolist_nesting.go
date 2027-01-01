@@ -250,9 +250,9 @@ func (n todolistNesting) reparent(cmd *cobra.Command, parentID int64, position i
 // so a mismatch is reported as unconfirmed.
 func (n todolistNesting) finish(cmd *cobra.Command, parentID int64, summary string, undo output.Breadcrumb) error {
 	show := fmt.Sprintf("basecamp todolists show %d --in %d%s", n.source.ID, n.projectID(), n.scope)
-	check := show
+	exposure := ""
 	if n.exposes {
-		check += ". Clients may be able to see it now, and turning it back into a list doesn't hide it"
+		exposure = "Clients may be able to see it now, and turning it back into a list doesn't hide it. "
 	}
 	now, err := n.app.Account().Todolists().Get(cmd.Context(), n.source.ID)
 	if err != nil {
@@ -260,7 +260,7 @@ func (n todolistNesting) finish(cmd *cobra.Command, parentID int64, summary stri
 		unread.Message = fmt.Sprintf("Basecamp accepted the change to #%d, but reading it back failed: %s", n.source.ID, unread.Message)
 		// The change is made, so advice to run the command again would mislead.
 		unread.Retryable = false
-		hint := "Check where it is with: " + check
+		hint := exposure + "Check where it is with: " + show
 		if unread.Code == output.CodeAuth {
 			// Kept in front: the login advice replaces only its own start.
 			hint = strings.TrimSpace(unread.Hint + " " + hint)
@@ -272,7 +272,7 @@ func (n todolistNesting) finish(cmd *cobra.Command, parentID int64, summary stri
 		return &output.Error{
 			Code:    output.CodeAPI,
 			Message: fmt.Sprintf("Basecamp accepted the change to #%d (%s), but doesn't show it there yet", now.ID, now.Name),
-			Hint:    "It or its destination may have been archived or moved meanwhile, or this answer may be out of date. Check again in a moment with: " + check,
+			Hint:    exposure + "It or its destination may have been archived or moved meanwhile, or this answer may be out of date. Check again in a moment with: " + show,
 		}
 	}
 	undo.Cmd += n.scope
