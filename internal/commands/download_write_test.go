@@ -1,8 +1,10 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
+
+	"github.com/basecamp/basecamp-cli/internal/richtext"
 )
 
 func downloadOf(name string, body io.Reader) *basecamp.DownloadResult {
@@ -60,10 +64,69 @@ func TestDownloadFilename(t *testing.T) {
 	assert.Equal(t, "_.hidden", uniqueFilename(t.TempDir(), map[string]bool{}, ".hidden"))
 }
 
-func TestFailedDownloadLeavesNothingBehind(t *testing.T) {
+func TestOverwriteReplacesASymlinkInsteadOfFollowingIt(t *testing.T) {
 	dir := t.TempDir()
-	broken := io.MultiReader(strings.NewReader("half"), iotest.ErrReader(errors.New("cut off")))
-	_, _, _, err := writeDownloadToFile(downloadOf("a.txt", broken), dir, "", false)
+	target := filepath.Join(t.TempDir(), "elsewhere")
+	require.NoError(t, os.WriteFile(target, []byte("mine"), 0o600))
+	path := filepath.Join(dir, "a.txt")
+	if err := os.Symlink(target, path); err != nil {
+		t.Skip(err)
+	}
+
+	_, _, _, err := writeDownloadToFile(downloadOf("a.txt", strings.NewReader("new")), dir, "", true)
+	require.NoError(t, err)
+	got, _ := os.ReadFile(target)
+	assert.Equal(t, "mine", string(got))
+	got, _ = os.ReadFile(path)
+	assert.Equal(t, "new", string(got))
+}
+
+func TestFailedDownloadLeavesNothingBehind(t *testing.T) {
+	broken := func() io.Reader {
+		return io.MultiReader(strings.NewReader("half"), iotest.ErrReader(errors.New("cut off")))
+	}
+	for _, overwrite := range []bool{false, true} {
+		dir := t.TempDir()
+		_, _, _, err := writeDownloadToFile(downloadOf("a.txt", broken()), dir, "", overwrite)
+		require.ErrorContains(t, err, "cut off")
+		left, err := os.ReadDir(dir)
+		require.NoError(t, err)
+		assert.Empty(t, left)
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.txt")
+	require.NoError(t, os.WriteFile(path, []byte("mine"), 0o600))
+	_, _, _, err := writeDownloadToFile(downloadOf("a.txt", broken()), dir, "", true)
 	require.Error(t, err)
-	assert.NoFileExists(t, filepath.Join(dir, "a.txt"))
+	got, _ := os.ReadFile(path)
+	assert.Equal(t, "mine", string(got), "a failed overwrite keeps the old file")
+}
+
+// takeNameTransport answers a download only after something else has taken the
+// name the download was going to use.
+type takeNameTransport struct{ path string }
+
+func (tr takeNameTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := os.WriteFile(tr.path, []byte("other"), 0o600); err != nil {
+		return nil, err
+	}
+	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("body")), Request: req}, nil
+}
+
+func TestAttachmentDownloadPicksAnotherNameWhenItsIsTaken(t *testing.T) {
+	dir := t.TempDir()
+	taken := filepath.Join(dir, "a.txt")
+	app := showTestApp(t, takeNameTransport{path: taken})
+	atts := []richtext.ParsedAttachment{{Href: "https://storage.3.basecamp.com/123/blobs/abc/download/a.txt", Filename: "a.txt"}}
+
+	results := downloadParsedAttachments(context.Background(), app, atts, dir, nil)
+
+	require.Len(t, results, 1)
+	require.Equal(t, "downloaded", results[0].Status, results[0].Error)
+	assert.Equal(t, "a-1.txt", results[0].Filename)
+	got, _ := os.ReadFile(taken)
+	assert.Equal(t, "other", string(got))
+	got, _ = os.ReadFile(filepath.Join(dir, "a-1.txt"))
+	assert.Equal(t, "body", string(got))
 }

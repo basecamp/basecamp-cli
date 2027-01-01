@@ -3,6 +3,7 @@ package commands
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -2972,20 +2973,37 @@ starts with a dot is saved with an underscore in front.`,
 	return cmd
 }
 
-// createFile creates a file for writing, creating parent directories if needed.
-// It refuses a path that already exists, symlinks included, unless overwrite is set.
-func createFile(path string, overwrite bool) (*os.File, error) {
-	// Create parent directories if they don't exist
+// saveDownload writes body to path, creating parent directories if needed. It
+// refuses a path that already exists, symlinks included, unless overwrite is
+// set; then the finished download takes the path's place, so a symlink is
+// replaced rather than followed. A download that fails leaves nothing behind.
+func saveDownload(path string, body io.Reader, overwrite bool) (written int64, err error) {
 	dir := filepath.Dir(path)
-	if dir != "." && dir != "" {
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			return nil, err
-		}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return 0, fmt.Errorf("failed to create output file: %w", err)
 	}
+
+	dest := path
 	if overwrite {
-		return os.Create(path)
+		dest = filepath.Join(dir, ".basecamp-download-"+rand.Text())
 	}
-	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666) //nolint:gosec // G302: an ordinary user file, subject to umask
+	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666) //nolint:gosec // G302: an ordinary user file, subject to umask
+	if err != nil {
+		return 0, fmt.Errorf("failed to create output file: %w", err)
+	}
+
+	written, err = io.Copy(f, body)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil && overwrite {
+		err = os.Rename(dest, path)
+	}
+	if err != nil {
+		_ = os.Remove(dest)
+		return 0, fmt.Errorf("failed to write file: %w", err)
+	}
+	return written, nil
 }
 
 // downloadFilename turns the name a file has in Basecamp into the name it is
@@ -3000,20 +3018,6 @@ func downloadFilename(name string) string {
 		return "_" + name
 	}
 	return name
-}
-
-// discardPartial removes a file this download created but couldn't finish, so
-// that trying again isn't refused.
-func discardPartial(f *os.File, overwrite bool) {
-	if !overwrite {
-		_ = f.Close()
-		_ = os.Remove(f.Name())
-	}
-}
-
-// copyFileContent copies from reader to writer and returns bytes written.
-func copyFileContent(dst *os.File, src io.Reader) (int64, error) {
-	return io.Copy(dst, src)
 }
 
 // writeDownloadToFile writes a DownloadResult to a file in outDir, using
@@ -3046,22 +3050,15 @@ func writeDownloadToFile(result *basecamp.DownloadResult, outDir, fallbackName s
 		return "", "", 0, output.ErrUsage("Invalid filename: path traversal detected")
 	}
 
-	outFile, err := createFile(outputPath, overwrite)
-	if errors.Is(err, fs.ErrExist) {
+	written, err = saveDownload(outputPath, result.Body, overwrite)
+	if !overwrite && errors.Is(err, fs.ErrExist) {
 		return "", "", 0, output.ErrUsageHint(
 			fmt.Sprintf("%s already exists", outputPath),
 			"Pass --overwrite to replace it, or --out <dir> to save somewhere else",
 		)
 	}
 	if err != nil {
-		return "", "", 0, fmt.Errorf("failed to create output file: %w", err)
-	}
-	defer outFile.Close()
-
-	written, err = copyFileContent(outFile, result.Body)
-	if err != nil {
-		discardPartial(outFile, overwrite)
-		return "", "", 0, fmt.Errorf("failed to write file: %w", err)
+		return "", "", 0, err
 	}
 	return filename, outputPath, written, nil
 }

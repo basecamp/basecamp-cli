@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -784,10 +785,14 @@ func downloadParsedAttachments(ctx context.Context, app *appctx.App, attachments
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			mu.Lock()
-			name := uniqueFilename(dir, used, fname)
-			used[name] = true
-			mu.Unlock()
+			pickName := func() string {
+				mu.Lock()
+				defer mu.Unlock()
+				name := uniqueFilename(dir, used, fname)
+				used[name] = true
+				return name
+			}
+			name := pickName()
 
 			dl, err := app.Account().DownloadURL(ctx, dlURL)
 			if err != nil {
@@ -802,6 +807,15 @@ func downloadParsedAttachments(ctx context.Context, app *appctx.App, attachments
 			defer dl.Body.Close()
 
 			path, bytes, writeErr := writeBodyToFile(dl.Body, dir, name)
+			// Another process can take the name first. Nothing of the body has
+			// been read then, so the next free name gets all of it.
+			for range 10 {
+				if !errors.Is(writeErr, fs.ErrExist) {
+					break
+				}
+				name = pickName()
+				path, bytes, writeErr = writeBodyToFile(dl.Body, dir, name)
+			}
 			if writeErr != nil {
 				seq := completed.Add(1)
 				results[i] = attachmentResult{URL: dlURL, Filename: name, Status: "error", Error: writeErr.Error()}
@@ -873,16 +887,9 @@ func writeBodyToFile(body io.Reader, dir, name string) (outputPath string, writt
 		return "", 0, output.ErrUsage("Invalid filename: path traversal detected")
 	}
 
-	outFile, err := createFile(outputPath, false)
+	written, err = saveDownload(outputPath, body, false)
 	if err != nil {
-		return "", 0, fmt.Errorf("failed to create output file: %w", err)
-	}
-	defer outFile.Close()
-
-	written, err = io.Copy(outFile, body)
-	if err != nil {
-		discardPartial(outFile, false)
-		return "", 0, fmt.Errorf("failed to write file: %w", err)
+		return "", 0, err
 	}
 	return outputPath, written, nil
 }
