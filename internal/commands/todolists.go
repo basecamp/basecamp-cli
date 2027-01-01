@@ -498,6 +498,9 @@ A group (a list inside a list) goes into a to-do list and stays a group there:
   basecamp todolists move 456 --to-project "Marketing" --to-list "Launch"
   basecamp todolists move 456 --to-list https://3.basecamp.com/0000001/buckets/2/todolists/321
 
+A group takes on its list's visibility to clients, so one hidden from clients
+goes into a list they can see only with --visible-to-clients.
+
 Reorder within its To-dos. Position is 1-based (1 = top).
 
   basecamp todolists position 789 --to 1
@@ -528,6 +531,9 @@ Confirm with ` + "`basecamp todolists list`" + `.`,
 					return output.ErrUsage("Move one to-do list or group at a time to another project")
 				}
 				return fileTodolist(cmd, basecamp.FilingMove, args[0], *project, dest, false)
+			}
+			if err := rejectVisibilityWithReposition(cmd); err != nil {
+				return err
 			}
 
 			app := appctx.FromContext(cmd.Context())
@@ -756,6 +762,15 @@ func rejectRepositionWithFiling(cmd *cobra.Command, reorderFlags string) error {
 	return nil
 }
 
+// rejectVisibilityWithReposition refuses --visible-to-clients on a reorder,
+// which changes nothing about who sees a list or group.
+func rejectVisibilityWithReposition(cmd *cobra.Command) error {
+	if cmd.Flags().Changed(visibleToClientsFlag) {
+		return output.ErrUsage("--visible-to-clients applies only to a group moved to another list with --to-list or --to-project")
+	}
+	return nil
+}
+
 // addToListFlags adds --to-project and --to-list, which name the to-do list a
 // to-do or a group is moved or copied into.
 func addToListFlags(cmd *cobra.Command, toProject, toList *string, verb string) {
@@ -977,13 +992,22 @@ func todolistProjectID(list *basecamp.Todolist) int64 {
 // group into a to-do list.
 type todolistDestination struct {
 	toProject, toTodoset, toList string
+	// visibleToClients allows a group hidden from clients into a list they see.
+	visibleToClients bool
 }
 
 func (d *todolistDestination) addFlags(cmd *cobra.Command, verb string) {
 	cmd.Flags().StringVar(&d.toProject, "to-project", "", verb+" into this project (ID or name): a list into its To-dos, a group into its only to-do list")
 	cmd.Flags().StringVar(&d.toTodoset, "to-todoset", "", "For a to-do list: the To-dos tool to "+strings.ToLower(verb)+" it into (ID, URL, or a name with --to-project)")
 	cmd.Flags().StringVar(&d.toList, "to-list", "", "For a group: the to-do list to "+strings.ToLower(verb)+" it into, where it stays a group (ID, URL, or a name with --to-project)")
+	cmd.Flags().BoolVar(&d.visibleToClients, visibleToClientsFlag, false, visibleToClientsUsage)
 }
+
+// visibleToClientsFlag lets a move or copy of a group show it to clients.
+const (
+	visibleToClientsFlag  = "visible-to-clients"
+	visibleToClientsUsage = "For a group: allow one hidden from clients to become visible to them"
+)
 
 func destinationFlagChanged(cmd *cobra.Command) bool {
 	return cmd.Flags().Changed("to-project") || cmd.Flags().Changed("to-todoset") || cmd.Flags().Changed("to-list")
@@ -993,7 +1017,12 @@ const todolistFilingNotes = "A top-level to-do list goes into a project's To-dos
 	"a group (a list inside a list) goes into a to-do list (--to-list, or --to-project when the project has one list) and stays a group there. " +
 	"--to-todoset for a group, or --to-list for a list, is refused: todolists to-group and todolistgroups to-list turn one into the other within a project, keeping the id. " +
 	"The new list or group comes with its to-dos and has a NEW id (data.id; the original's is data.source_id). " +
-	"Basecamp refuses a group as the destination and an archived list."
+	"Basecamp refuses a group as the destination and an archived list. " +
+	groupVisibilityNotes
+
+const groupVisibilityNotes = "A group takes on its list's visibility to clients, so one hidden from clients is refused when the destination list is visible to them. " +
+	"Never add --visible-to-clients on your own: it shows the group's to-dos and comments to clients, so ask the person first. " +
+	"A public link on the destination list shows the group to anyone who has the link, and nothing here detects one."
 
 func newTodolistsCopyCmd(project *string) *cobra.Command {
 	var dest todolistDestination
@@ -1014,6 +1043,9 @@ A group (a list inside a list) goes into a to-do list and stays a group there;
 with no destination, into its own list:
   basecamp todolistgroups copy 456 --to-project "Marketing" --to-list "Launch"
   basecamp todolistgroups copy 456 --to-list 1069479999 --include-comments
+
+A group takes on its list's visibility to clients, so one hidden from clients
+is copied into a list they can see only with --visible-to-clients.
 
 Basecamp makes the copy in the background; the command waits for it and shows
 the new list or group.`,
@@ -1111,6 +1143,12 @@ func listFiling(cmd *cobra.Command, app *appctx.App, kind basecamp.FilingType, l
 			fmt.Sprintf("Use --to-project <project>, and --to-todoset <id> when it has several To-dos. To make it a group in a list of its own project: basecamp todolists to-group %d --into <list>", list.ID),
 		)
 	}
+	if dest.visibleToClients {
+		return recordingFiling{}, output.ErrUsageHint(
+			fmt.Sprintf("--visible-to-clients is for a group, and %d (%s) is a to-do list", list.ID, list.Name),
+			"Drop it, and set who sees the list where it lands with: basecamp recordings visibility <new id> --visible or --hidden",
+		)
+	}
 	todoset := &basecamp.Todoset{ID: list.Parent.ID, Title: list.Parent.Title, Bucket: list.Bucket}
 	if destinationSet {
 		var err error
@@ -1133,7 +1171,7 @@ func listFiling(cmd *cobra.Command, app *appctx.App, kind basecamp.FilingType, l
 		destination:   fmt.Sprintf("To-dos %d in project %d", todoset.ID, projectID),
 		showCmd:       "basecamp todolists show",
 		lookFor:       copyLookFor(filingSource{id: list.ID, typ: "Todolist", status: string(list.Status), title: list.Name}, filingTarget{id: todoset.ID, title: todoset.Title, appURL: todoset.AppURL, projectID: projectID}),
-		read:          readFiledTodolist(app, list.ID),
+		read:          readFiledTodolist(app, list),
 	}, nil
 }
 
@@ -1158,15 +1196,23 @@ func groupFiling(cmd *cobra.Command, app *appctx.App, kind basecamp.FilingType, 
 			fmt.Sprintf("Reorder it there with: basecamp todolistgroups move %d --position <position>", group.ID),
 		)
 	}
+	what := "the group"
+	if kind == basecamp.FilingCopy {
+		what = "the copy"
+	}
+	if err := refuseShowingClients(group, into, what, dest.visibleToClients); err != nil {
+		return recordingFiling{}, err
+	}
 	return recordingFiling{
 		kind:          kind,
+		exposes:       showsClients(group, into),
 		sourceID:      group.ID,
-		noun:          "to-do group",
+		noun:          todoGroupNoun,
 		destinationID: into.ID,
 		destination:   fmt.Sprintf("to-do list %d (%s)", into.ID, into.Name),
 		showCmd:       "basecamp todolists show",
 		lookFor:       copyLookFor(filingSource{id: group.ID, typ: "Todolist", status: string(group.Status), title: group.Name}, filingTarget{id: into.ID, title: into.Name, appURL: into.AppURL, projectID: todolistProjectID(into)}),
-		read:          readFiledTodolist(app, group.ID),
+		read:          readFiledTodolist(app, group),
 	}, nil
 }
 
@@ -1177,7 +1223,7 @@ type filedTodolistResult struct {
 	SourceID int64 `json:"source_id"`
 }
 
-func readFiledTodolist(app *appctx.App, sourceID int64) func(context.Context, int64) (filedRecording, error) {
+func readFiledTodolist(app *appctx.App, source *basecamp.Todolist) func(context.Context, int64) (filedRecording, error) {
 	return func(ctx context.Context, id int64) (filedRecording, error) {
 		list, err := app.Account().Todolists().Get(ctx, id)
 		if err != nil {
@@ -1187,8 +1233,13 @@ func readFiledTodolist(app *appctx.App, sourceID int64) func(context.Context, in
 		if list.Bucket != nil {
 			in = fmt.Sprintf(" --in %d", list.Bucket.ID)
 		}
+		note := ""
+		if showsClients(source, list) {
+			note = "; clients can see it now"
+		}
 		return filedRecording{
-			result: filedTodolistResult{Todolist: list, SourceID: sourceID},
+			result: filedTodolistResult{Todolist: list, SourceID: source.ID},
+			note:   note,
 			id:     list.ID,
 			bucket: list.Bucket,
 			parent: list.Parent,
