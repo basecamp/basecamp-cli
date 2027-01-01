@@ -1,8 +1,10 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/completion"
+	"github.com/basecamp/basecamp-cli/internal/hostutil"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
 )
@@ -524,12 +527,23 @@ command fails when the change wasn't made and warns when it can't tell.`,
 }
 
 func newProjectsDeleteCmd() *cobra.Command {
-	return &cobra.Command{
+	var permanent bool
+
+	cmd := &cobra.Command{
 		Use:     "delete <id>",
 		Aliases: []string{"trash"},
 		Short:   "Delete (trash) a project",
-		Long:    "Move a project to the trash. Can be restored later.",
-		Args:    cobra.ExactArgs(1),
+		Long: `Move a project to the trash. Can be restored later.
+
+Some plans have no trash for projects: there, deleting one removes it for good.
+The command refuses on such a plan unless you pass --permanent.
+
+Only an administrator can see the plan. For anyone else the command archives
+the project on its way to the trash, since Basecamp refuses to archive on the
+plans that have no trash. Nothing is deleted if it does.`,
+		Annotations: map[string]string{"agent_notes": "Pass --permanent only when the person has agreed to lose the project for good. " +
+			"The plan's answer is limits.can_archive_and_trash_projects in basecamp accounts show."},
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 			if app == nil {
@@ -546,16 +560,109 @@ func newProjectsDeleteCmd() *cobra.Command {
 				return output.ErrUsage("Invalid project ID")
 			}
 
+			hasTrash, err := planHasProjectTrash(cmd.Context(), app)
+			if err != nil && !permanent {
+				if !planIsUnreadable(err, app.Config.BaseURL) {
+					return convertSDKError(err)
+				}
+				return trashProjectByWayOfArchive(cmd.Context(), app, projectID)
+			}
+			if err == nil && !hasTrash && !permanent {
+				return output.ErrUsageHint("This account's plan has no trash for projects, so deleting one removes it for good",
+					"To delete it permanently anyway, add --permanent")
+			}
+			planKnown := err == nil
+
 			if err := app.Account().Projects().Trash(cmd.Context(), projectID); err != nil {
 				return convertSDKError(err)
 			}
 
+			if !planKnown {
+				// A trashed project can still be read; one deleted for good can't.
+				project, err := app.Account().Projects().Get(cmd.Context(), projectID)
+				hasTrash = err == nil && project.Status == "trashed"
+				planKnown = hasTrash || (err != nil && basecamp.AsError(err).Code == basecamp.CodeNotFound)
+			}
+
+			status, summary := "trashed", "Project moved to trash"
+			if !hasTrash {
+				status, summary = "deleted", "Project permanently deleted"
+			}
+			var opts []output.ResponseOption
+			if !planKnown {
+				status, summary = "unknown", "Project deleted"
+				opts = append(opts, output.WithDiagnostic("Couldn't check whether the project went to the trash or is gone for good, which depends on the account's plan"))
+			}
+			opts = append(opts, output.WithSummary(summary))
 			return app.OK(map[string]any{
 				"id":     projectID,
-				"status": "trashed",
-			}, output.WithSummary("Project moved to trash"))
+				"status": status,
+			}, opts...)
 		},
 	}
+
+	cmd.Flags().BoolVar(&permanent, "permanent", false, "Delete it even if that is for good, because the plan has no trash for projects")
+	return cmd
+}
+
+// trashProjectByWayOfArchive trashes a project when the plan can't be read.
+// Basecamp refuses to archive a project on just the plans where trashing one
+// deletes it for good, and asks the same permission for both, so a project it
+// archives is safe to trash. Archiving first notifies nobody and changes
+// nothing about what a restore brings back.
+func trashProjectByWayOfArchive(ctx context.Context, app *appctx.App, projectID int64) error {
+	projects := app.Account().Projects()
+	project, err := projects.Get(ctx, projectID)
+	if err != nil {
+		return convertSDKError(err)
+	}
+
+	// Archiving a project in the trash would take it out of there.
+	if project.Status != "trashed" {
+		if err := projects.Archive(ctx, projectID); err != nil {
+			failure := output.AsError(convertSDKError(err))
+			if basecamp.AsError(err).Code == basecamp.CodeForbidden {
+				failure.Message = "Nothing was deleted: Basecamp refused to archive the project first. Either the account's plan has no trash for projects, so deleting this one would be for good, or you aren't allowed to delete it"
+				failure.Hint = "An administrator can see the plan. To delete the project even if that is for good, add --permanent"
+			}
+			return failure
+		}
+		if err := projects.Trash(ctx, projectID); err != nil {
+			failure := output.AsError(convertSDKError(err))
+			failure.Message = "The project was archived, on its way to the trash, but may not have got there: " + failure.Message
+			failure.Hint = "Run the same command again to trash it, or open the project in Basecamp to restore it"
+			return failure
+		}
+	}
+	return app.OK(map[string]any{"id": projectID, "status": "trashed"}, output.WithSummary("Project moved to trash"))
+}
+
+// planHasProjectTrash reports whether deleting a project puts it in the trash,
+// or an error when the account can't be read or doesn't say.
+func planHasProjectTrash(ctx context.Context, app *appctx.App) (bool, error) {
+	account, err := app.Account().Account().GetAccount(ctx)
+	if err != nil {
+		return false, err
+	}
+	if account.Limits.CanArchiveAndTrashProjects == nil {
+		return false, errPlanUnstated
+	}
+	return *account.Limits.CanArchiveAndTrashProjects, nil
+}
+
+var errPlanUnstated = errors.New("the account doesn't say whether projects have a trash")
+
+// planIsUnreadable reports whether asking for the plan again would fail the
+// same way: the person isn't an administrator, the account leaves the limit
+// out, or it is a self-hosted Basecamp, which answers 500. Any other failure
+// may pass, so the command stops there with the project untouched.
+func planIsUnreadable(err error, baseURL string) bool {
+	if errors.Is(err, errPlanUnstated) {
+		return true
+	}
+	status := basecamp.AsError(err).HTTPStatus
+	return status == http.StatusForbidden ||
+		status == http.StatusInternalServerError && !hostutil.IsHostedBasecamp(baseURL)
 }
 
 // projectImageFormats match the server's shared image validation, not the narrower web picker.

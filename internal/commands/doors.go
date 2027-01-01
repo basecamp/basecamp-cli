@@ -39,7 +39,7 @@ External links section. Basecamp's API calls them doors.
 				"create infers --service from the URL's host (figma, github, dropbox, ...) and falls back to other; pass --service to choose.\n" +
 				"A new door is private to the team unless --visible-to-clients is passed.\n" +
 				"update is partial: only the flags given change.\n" +
-				"delete does not use the trash: Basecamp destroys the door about five days later, and until then it can be restored in the web app.",
+				"delete does not use the trash: Basecamp destroys the door about 30 days later, and until then it can be restored in the web app.",
 		},
 	}
 
@@ -511,7 +511,7 @@ func newDoorsDeleteCmd(project *string) *cobra.Command {
 		Long: `Delete an external link from its project's External links section.
 
 The link does not go to the trash: its status becomes "deleted" and Basecamp
-permanently destroys it about five days later. Until then it can be restored
+permanently destroys it about 30 days later. Until then it can be restored
 in the Basecamp web app.
 
   basecamp doors delete 12345`,
@@ -548,7 +548,7 @@ in the Basecamp web app.
 			}
 
 			return app.OK(map[string]any{"deleted": true, "id": doorID},
-				output.WithSummary(fmt.Sprintf("Deleted external link %d (not in the trash; destroyed in about five days)", doorID)),
+				output.WithSummary(fmt.Sprintf("Deleted external link %d (not in the trash; destroyed in about 30 days)", doorID)),
 				output.WithBreadcrumbs(doorCrumbs(scope.args(app.Config.AccountID), crumbs...)...),
 			)
 		},

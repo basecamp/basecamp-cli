@@ -230,6 +230,8 @@ type filingSource struct {
 	typ    string
 	status string
 	title  string
+	// known tells a copy apart where its title can't, in place of it.
+	known  string
 	bucket *basecamp.Bucket
 	parent *basecamp.Parent
 }

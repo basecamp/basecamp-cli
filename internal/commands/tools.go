@@ -454,7 +454,7 @@ never goes to the trash. Basecamp either deletes it or disables it:
             still in place: items already in the trash don't count, archived
             and draft items do, and for a Card Table only cards count, not
             columns. Basecamp permanently destroys a deleted tool, with
-            everything inside it, about five days later. Until then, a
+            everything inside it, about 30 days later. Until then, a
             deleted external link can be restored in the Basecamp web app.
 
   Disabled  Every other tool, such as the only tool of its type or a tool

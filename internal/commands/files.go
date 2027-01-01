@@ -909,6 +909,7 @@ func runUploadsList(cmd *cobra.Command, project, vaultID string, limit, page int
 func newUploadsCreateCmd(project, vaultID *string) *cobra.Command {
 	var description string
 	var visibleToClients bool
+	var notify uploadNotifyFlags
 
 	cmd := &cobra.Command{
 		Use:   "create <file>",
@@ -928,15 +929,19 @@ as an upload in the target folder (vault).`,
 			if err := requireNumericID(*vaultID, "folder ID"); err != nil {
 				return err
 			}
+			if err := notify.validate(cmd); err != nil {
+				return err
+			}
 			description, err = resolveContentValue(cmd, description, -1, "--description")
 			if err != nil {
 				return err
 			}
-			return runUploadFile(cmd, *project, *vaultID, filePath, description, visibleToClients)
+			return runUploadFile(cmd, *project, *vaultID, filePath, description, visibleToClients, notify)
 		},
 	}
 
 	cmd.Flags().StringVar(&description, "description", "", "Upload description (Markdown); use - to read from stdin")
+	notify.register(cmd)
 	cmd.Flags().BoolVar(&visibleToClients, "visible-to-clients", false, "Make the upload visible to clients (root Docs & Files folder only; a nested folder inherits its folder's visibility). Omit for the server default.")
 
 	allowDash(cmd, "flag:description")
@@ -951,6 +956,7 @@ func NewUploadCmd() *cobra.Command {
 	var vaultID string
 	var description string
 	var visibleToClients bool
+	var notify uploadNotifyFlags
 
 	cmd := &cobra.Command{
 		Use:   "upload <file>",
@@ -958,7 +964,9 @@ func NewUploadCmd() *cobra.Command {
 		Long: `Upload a file to a project's Docs & Files area.
 
 Shortcut for 'basecamp uploads create'. The file is uploaded as an
-attachment and then created as an upload in the target folder.`,
+attachment and then created as an upload in the target folder.
+
+Nobody is notified unless you say who with --notify or --subscribe.`,
 		Example: `  basecamp upload ./report.pdf --in my-project
   basecamp upload ./photo.png --folder 123 --description "Site photo"`,
 		Args: cobra.ExactArgs(1),
@@ -970,11 +978,14 @@ attachment and then created as an upload in the target folder.`,
 			if err := requireNumericID(vaultID, "folder ID"); err != nil {
 				return err
 			}
+			if err := notify.validate(cmd); err != nil {
+				return err
+			}
 			description, err = resolveContentValue(cmd, description, -1, "--description")
 			if err != nil {
 				return err
 			}
-			return runUploadFile(cmd, project, vaultID, filePath, description, visibleToClients)
+			return runUploadFile(cmd, project, vaultID, filePath, description, visibleToClients, notify)
 		},
 	}
 
@@ -983,6 +994,7 @@ attachment and then created as an upload in the target folder.`,
 	cmd.Flags().StringVar(&vaultID, "vault", "", "Folder ID (default: root)")
 	cmd.Flags().StringVar(&vaultID, "folder", "", "Folder ID (alias for --vault)")
 	cmd.Flags().StringVar(&description, "description", "", "Upload description (Markdown); use - to read from stdin")
+	notify.register(cmd)
 	cmd.Flags().BoolVar(&visibleToClients, "visible-to-clients", false, "Make the upload visible to clients (root Docs & Files folder only; a nested folder inherits its folder's visibility). Omit for the server default.")
 
 	allowDash(cmd, "flag:description")
@@ -1031,7 +1043,37 @@ func validateUploadPath(filePath string) (string, error) {
 	return filePath, nil
 }
 
-func runUploadFile(cmd *cobra.Command, project, vaultID, filePath, description string, visibleToClients bool) error {
+// uploadNotifyFlags choose who hears about a new file. Without them Basecamp
+// tells nobody, unlike a new message or document.
+type uploadNotifyFlags struct {
+	notify      string
+	subscribe   string
+	noSubscribe bool
+}
+
+func (f *uploadNotifyFlags) register(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&f.notify, "notify", "", "Notify and subscribe a group: default (people subscribed to project notifications) or everyone (everyone on the project; clients only when they can see the file)")
+	cmd.Flags().StringVar(&f.subscribe, "subscribe", "", "Notify and subscribe specific people (comma-separated names, emails, IDs, or \"me\")")
+	cmd.Flags().BoolVar(&f.noSubscribe, "no-subscribe", false, "Notify nobody and subscribe only yourself (the default)")
+}
+
+func (f *uploadNotifyFlags) validate(cmd *cobra.Command) error {
+	if err := rejectSubscribeConflict(cmd.Flags().Changed("subscribe"), f.noSubscribe, f.subscribe); err != nil {
+		return err
+	}
+	if !cmd.Flags().Changed("notify") {
+		return nil
+	}
+	if f.notify != "default" && f.notify != "everyone" {
+		return output.ErrUsageHint(fmt.Sprintf("--notify must be default or everyone, not %q", f.notify), "To notify specific people, use --subscribe <people>")
+	}
+	if cmd.Flags().Changed("subscribe") || f.noSubscribe {
+		return output.ErrUsage("--notify cannot be combined with --subscribe or --no-subscribe")
+	}
+	return nil
+}
+
+func runUploadFile(cmd *cobra.Command, project, vaultID, filePath, description string, visibleToClients bool, notify uploadNotifyFlags) error {
 	app := appctx.FromContext(cmd.Context())
 
 	if err := ensureAccount(cmd, app); err != nil {
@@ -1087,6 +1129,11 @@ func runUploadFile(cmd *cobra.Command, project, vaultID, filePath, description s
 		return err
 	}
 
+	subscriptions, err := applySubscribeFlags(cmd.Context(), app.Names, notify.subscribe, cmd.Flags().Changed("subscribe"), notify.noSubscribe)
+	if err != nil {
+		return err
+	}
+
 	// Step 1: Upload attachment
 	contentType := richtext.DetectMIME(filePath)
 	filename := filepath.Base(filePath)
@@ -1116,6 +1163,10 @@ func runUploadFile(cmd *cobra.Command, project, vaultID, filePath, description s
 		AttachableSGID:   resp.AttachableSGID,
 		BaseName:         strings.TrimSuffix(filename, filepath.Ext(filename)),
 		VisibleToClients: vis,
+		Subscriptions:    subscriptions,
+	}
+	if notify.notify != "" {
+		req.Notify = &notify.notify
 	}
 	if description != "" {
 		descHTML, resolveErr := resolveLocalImages(cmd, app, descHTML)

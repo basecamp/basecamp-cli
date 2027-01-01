@@ -35,6 +35,8 @@ var filingReads = map[string][]string{
 	"basecamp cards column move":       {"card-table"},
 	"basecamp cards copy":              {},
 	"basecamp cards move":              {"card-table"},
+	"basecamp checkins answer copy":    {},
+	"basecamp checkins answer move":    {},
 	"basecamp checkins question copy":  {},
 	"basecamp checkins question move":  {},
 	"basecamp copy":                    {},

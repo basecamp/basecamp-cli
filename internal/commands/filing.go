@@ -419,7 +419,8 @@ type copyListing func(place copyPlace, t filingTarget) string
 // later included, is checked by opening the destination in Basecamp.
 //
 //   - recordings list serves these types in the active, archived and trashed
-//     statuses, in projects (bc3 doc/api/sections/recordings.md).
+//     statuses, in projects (bc3 doc/api/sections/recordings.md). A trashed
+//     answer has no listing, since Basecamp takes its copy out of the trash.
 //   - drafts list holds drafted messages, documents and uploads, and no
 //     other drafts (drafts.md). It holds only the 250 most recently updated,
 //     and a copy keeps its original's updated_at, so it is capped: a copy
@@ -434,6 +435,7 @@ type copyListing func(place copyPlace, t filingTarget) string
 //     drafted copy does not.
 var copyListings = copyTable([]copyRow{
 	{[]string{"Document", "Kanban::Card", "Message", "Schedule::Entry", "Todo", "Todolist", "Upload", "Vault"}, []string{"active", "archived", "trashed"}, false, listRecordings, false},
+	{[]string{"Question::Answer"}, []string{"active", "archived"}, false, listRecordings, false},
 	{[]string{"Message", "Document", "Upload"}, []string{"drafted"}, false, listDrafts, true},
 	{[]string{"Schedule::Entry"}, []string{"active", "archived", "trashed"}, true, listCalendarEntries, false},
 	{[]string{"CloudFile"}, []string{"active", "archived"}, false, listTimeline, false},
@@ -510,7 +512,7 @@ type copyCheck struct {
 // copyLookFor says where to find a copy of src that lands in t: its listing
 // in copyListings, or else the destination's page in Basecamp. A copy keeps
 // its original's title, created_at and updated_at, so no sort puts it first;
-// it is told apart by its title in the destination.
+// it is told apart in the destination as copyMatch says.
 func copyLookFor(src filingSource, t filingTarget) copyCheck {
 	place := copyPlace{typ: src.typ, status: cmp.Or(src.status, "active"), calendar: t.calendar}
 	check := copyCheck{page: cmp.Or(t.appURL, t.describe("destination")), match: copyMatch(src, t)}
@@ -534,8 +536,8 @@ func (c copyCheck) text(scope string) string {
 	return text
 }
 
-// copyMatch says what tells a copy of src apart in t: its title, in the
-// container it lands in.
+// copyMatch says what tells a copy of src apart in the container it lands in:
+// its title, or src.known where the title can't.
 func copyMatch(src filingSource, t filingTarget) string {
 	name := fmt.Sprintf("the copy of #%d", src.id)
 	if src.title != "" {
@@ -545,7 +547,11 @@ func copyMatch(src filingSource, t filingTarget) string {
 	if t.parentID != 0 {
 		container, id = t.parentTitle, t.parentID
 	}
-	return fmt.Sprintf("look for %s in %s (#%d); a copy has its original's title and dates", name, cmp.Or(container, "the destination"), id)
+	container = cmp.Or(container, "the destination")
+	if src.known != "" {
+		return fmt.Sprintf("look for %s in %s (#%d); a copy has its original's author and dates", src.known, container, id)
+	}
+	return fmt.Sprintf("look for %s in %s (#%d); a copy has its original's title and dates", name, container, id)
 }
 
 // pollUntil runs check, backing off between runs, until it reports done or
