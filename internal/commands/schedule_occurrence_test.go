@@ -122,7 +122,7 @@ func TestScheduleUpdateOneDateSendsBackWhatItDoesNotChange(t *testing.T) {
 				"description": "<div>Agenda</div>", "url": "https://meet.example.com/x", "highlighted": true,
 				"participant_ids": []any{float64(11), float64(12)},
 			}}, api.puts)
-			assert.Contains(t, out, "now an event of its own, #2000")
+			assert.Contains(t, occurrenceNotice(t, out), "now an event of its own, #2000")
 		})
 	}
 }
@@ -167,15 +167,16 @@ func TestScheduleUpdateOccurrenceRefusesBeforeItChangesAnything(t *testing.T) {
 		args    []string
 		message string
 	}{
-		"future without a date":     {"", []string{"789", "--future", "--summary", "X"}, "--future needs a date"},
-		"repeat without future":     {"", append(on[:3:3], "--repeat", "every week"), "--repeat needs --future"},
-		"bad date":                  {"", []string{"789", "--date", "whenever", "--summary", "X"}, "Invalid --date"},
-		"notify":                    {"", append(on[:3:3], "--notify", "--summary", "X"), "--notify doesn't apply"},
-		"no such date":              {"", []string{"789", "--date", "2027-06-05", "--summary", "X"}, "No date 2027-06-05 in schedule entry #789"},
-		"doesn't repeat":            {movedEntryJSON, append(on[:3:3], "--summary", "X"), "Schedule entry #789 doesn't repeat"},
-		"start after the end":       {weeklyOccurrenceJSON, append(on[:3:3], "--starts-at", "2027-06-04T15:00:00Z"), "before it starts"},
-		"all-day without its dates": {weeklyOccurrenceJSON, append(on[:3:3], "--all-day"), "--all-day needs --starts-at and --ends-at"},
-		"dates on a timed event":    {weeklyOccurrenceJSON, append(on[:3:3], "--starts-at", "2027-06-04", "--ends-at", "2027-06-04"), "needs times"},
+		"a zone for an all-day event": {allDayOccurrenceJSON, append(on[:3:3], "--future", "--summary", "X", "--time-zone", "America/Chicago"), "--time-zone doesn't apply to an all-day event"},
+		"future without a date":       {"", []string{"789", "--future", "--summary", "X"}, "--future needs a date"},
+		"repeat without future":       {"", append(on[:3:3], "--repeat", "every week"), "--repeat needs --future"},
+		"bad date":                    {"", []string{"789", "--date", "whenever", "--summary", "X"}, "Invalid --date"},
+		"notify":                      {"", append(on[:3:3], "--notify", "--summary", "X"), "--notify doesn't apply"},
+		"no such date":                {"", []string{"789", "--date", "2027-06-05", "--summary", "X"}, "No date 2027-06-05 in schedule entry #789"},
+		"doesn't repeat":              {movedEntryJSON, append(on[:3:3], "--summary", "X"), "Schedule entry #789 doesn't repeat"},
+		"start after the end":         {weeklyOccurrenceJSON, append(on[:3:3], "--starts-at", "2027-06-04T15:00:00Z"), "before it starts"},
+		"all-day without its dates":   {weeklyOccurrenceJSON, append(on[:3:3], "--all-day"), "--all-day needs --starts-at and --ends-at"},
+		"dates on a timed event":      {weeklyOccurrenceJSON, append(on[:3:3], "--starts-at", "2027-06-04", "--ends-at", "2027-06-04"), "needs times"},
 		"a day it doesn't repeat on": {allDayOccurrenceJSON, append(future[:4:4], "--starts-at", "2027-06-05", "--ends-at", "2027-06-05"),
 			"doesn't repeat on Saturday, 2027-06-05"},
 		"past its last date": {weeklyOccurrenceJSON, append(future[:4:4], "--repeat-until", "2027-06-01"), "after the last date"},
@@ -203,6 +204,15 @@ func TestScheduleUpdateOccurrenceRefusesAURLOfAnotherDate(t *testing.T) {
 	assert.Len(t, api.puts, 1)
 }
 
+func occurrenceNotice(t *testing.T, out string) string {
+	t.Helper()
+	var envelope struct {
+		Notice string `json:"notice"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &envelope), "output: %s", out)
+	return envelope.Notice
+}
+
 // Basecamp leaves only the participants subscribed after a change to every
 // later date. Someone taken off the participants goes with that, as asked.
 func TestScheduleUpdateFutureKeepsTheOtherSubscribers(t *testing.T) {
@@ -213,12 +223,12 @@ func TestScheduleUpdateFutureKeepsTheOtherSubscribers(t *testing.T) {
 	out, err := changeOccurrence(t, api, future...)
 	require.NoError(t, err)
 	assert.Equal(t, []string{`1001 {"subscriptions":[21,22]}`, `2000 {"subscriptions":[21,22]}`}, api.subscribed)
-	assert.Contains(t, out, "Later dates someone has already opened keep only the participants")
+	assert.Contains(t, occurrenceNotice(t, out), "Later dates someone has already opened keep only the participants")
 
 	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers, unwritable: true}
 	out, err = changeOccurrence(t, api, future...)
 	require.NoError(t, err)
-	assert.Contains(t, out, "basecamp subscriptions add 2000 21,22")
+	assert.Contains(t, occurrenceNotice(t, out), "basecamp subscriptions add 2000 21,22")
 
 	// With no later date left, the date's own subscribers are the event's.
 	api = &occurrenceChangeAPI{read: weeklyOccurrenceJSON, subscribers: subscribers, onDate: []int64{23, 21},
@@ -274,7 +284,7 @@ func TestScheduleUpdateOccurrenceSaysWhenItStoppedRepeating(t *testing.T) {
 	api := &occurrenceChangeAPI{read: weeklyOccurrenceJSON, answer: `{"id": 2000, "type": "Schedule::Entry", "summary": "Standup", "bucket": {"id": 123}}`}
 	out, err := changeOccurrence(t, api, "789", "--date", "2027-06-04", "--future", "--repeat-until", "2027-06-04")
 	require.NoError(t, err)
-	assert.Contains(t, out, "It no longer repeats")
+	assert.Contains(t, occurrenceNotice(t, out), "It no longer repeats")
 }
 
 func TestScheduleUpdateOccurrenceRefusesAnotherAccountsEvent(t *testing.T) {

@@ -434,5 +434,5 @@ and do not expand the user's requested scope.
 ## Schedule options
 
 `--highlight=false` / `--join-url=""` clears; update keeps omitted flags. Read
-join links as `join_url`. `create --draft` publishes via its link. Repeating:
-`create --repeat "every week"`; `update --date` for one date (`--future`: and on).
+join links as `join_url`. Publish a `create --draft` from its link. Repeating:
+`create --repeat "every week"`; `update --date` (`--future`: later dates too).

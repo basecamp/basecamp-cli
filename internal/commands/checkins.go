@@ -1918,7 +1918,12 @@ func answerFamily() filingFamily {
 			if err != nil {
 				return nil, filingSource{}, err
 			}
-			return a, filingSource{id: a.ID, typ: a.Type, status: string(a.Status), title: a.Title, bucket: a.Bucket, parent: a.Parent}, nil
+			// Every answer is titled after the question it is under.
+			known := "the answer created at " + a.CreatedAt.UTC().Format(time.RFC3339)
+			if a.Creator != nil {
+				known += fmt.Sprintf(" by %q", a.Creator.Name)
+			}
+			return a, filingSource{id: a.ID, typ: a.Type, status: string(a.Status), title: a.Title, known: known, bucket: a.Bucket, parent: a.Parent}, nil
 		},
 		resolve: func(cmd *cobra.Command, app *appctx.App, toProject, toQuestion string) (filingTarget, error) {
 			if toProject == "" {

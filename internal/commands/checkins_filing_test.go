@@ -119,3 +119,11 @@ func TestCheckinsAnswerCopyWithoutDestinationGoesUnderItsOwnQuestion(t *testing.
 	assert.Equal(t, []string{"/99999/recordings/789/copies"}, transport.posts)
 	assert.Equal(t, float64(456), transport.bodies[0]["filing_destination_id"])
 }
+
+// Every answer under a question has the question's title, so a copy is told
+// apart by who wrote the original, and when.
+func TestAnAnswersCopyIsLookedForByItsAuthorAndDate(t *testing.T) {
+	src := filingSource{id: 789, typ: "Question::Answer", title: "What did you work on?", known: `the answer created at 2026-03-25T10:00:00Z by "Ann"`}
+	assert.Equal(t, `basecamp recordings list Question::Answer --in 999 --status active --all, then look for the answer created at 2026-03-25T10:00:00Z by "Ann" in Any news? (#901); a copy has its original's author and dates`,
+		copyLookFor(src, filingTarget{id: 901, title: "Any news?", projectID: 999}).text(""))
+}

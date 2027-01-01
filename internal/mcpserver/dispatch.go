@@ -431,7 +431,7 @@ func refuseUnnamedClears(params map[string]any) error {
 		return nil
 	}
 	return fmt.Errorf("nothing was changed: the call leaves out %s, and Basecamp would clear that. "+
-		"Read the date with get_schedule_entry_occurrence and send every field: the current value to keep it (url is its join_url, participant_ids its participants' ids), or an empty one, or null, to clear it", strings.Join(missing, ", "))
+		"Read the date with get_schedule_entry_occurrence and send every field: the current value to keep it (url is its join_url, participant_ids its participants' ids), or to clear it \"\" for text, [] for participant_ids, false for all_day and highlighted, null for the recurrence", strings.Join(missing, ", "))
 }
 
 func recordID(value any) (int64, error) {

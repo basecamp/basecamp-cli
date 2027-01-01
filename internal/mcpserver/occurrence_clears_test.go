@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"encoding/json"
 	"maps"
 	"net/http"
 	"testing"
@@ -13,8 +14,11 @@ import (
 // Basecamp clears what a change to one date leaves out, so the tool sends
 // nothing until each of those fields is named.
 func TestReplaceScheduleEntryOccurrenceRefusesUnnamedClears(t *testing.T) {
+	var sent map[string]any
 	session, seen := compositeSession(t, map[string]http.HandlerFunc{
-		"/999/schedule_entries/789/occurrences/2026-12-01.json": func(w http.ResponseWriter, _ *http.Request) {
+		"/999/schedule_entries/789/occurrences/2026-12-01.json": func(w http.ResponseWriter, r *http.Request) {
+			assert.Equal(t, http.MethodPut, r.Method)
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&sent))
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"id": 790}`))
 		},
@@ -32,10 +36,14 @@ func TestReplaceScheduleEntryOccurrenceRefusesUnnamedClears(t *testing.T) {
 	assert.Contains(t, text, "leaves out participant_ids, all_day, url, highlighted, and Basecamp would clear that")
 	assert.Empty(t, seen.seen(), "no embed is made for a refused call")
 
-	named := map[string]any{"description": "", "participant_ids": []any{}, "all_day": false, "url": nil, "highlighted": false}
+	named := map[string]any{"description": "", "participant_ids": []any{}, "all_day": false, "url": "", "highlighted": false}
 	text, isError = call(named)
 	assert.False(t, isError, text)
 	assert.Len(t, seen.seen(), 1)
+	for field, value := range named {
+		assert.Contains(t, sent, field)
+		assert.Equal(t, value, sent[field], field)
+	}
 
 	named["apply_edits_to_future"] = true
 	text, isError = call(named)

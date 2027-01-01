@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -471,6 +472,9 @@ plans that have no trash. Nothing is deleted if it does.`,
 
 			hasTrash, err := planHasProjectTrash(cmd.Context(), app)
 			if err != nil && !permanent {
+				if !planIsUnreadable(err) {
+					return convertSDKError(err)
+				}
 				return trashProjectByWayOfArchive(cmd.Context(), app, projectID)
 			}
 			if err == nil && !hasTrash && !permanent {
@@ -551,9 +555,23 @@ func planHasProjectTrash(ctx context.Context, app *appctx.App) (bool, error) {
 		return false, err
 	}
 	if account.Limits.CanArchiveAndTrashProjects == nil {
-		return false, errors.New("the account doesn't say")
+		return false, errPlanUnstated
 	}
 	return *account.Limits.CanArchiveAndTrashProjects, nil
+}
+
+var errPlanUnstated = errors.New("the account doesn't say whether projects have a trash")
+
+// planIsUnreadable reports whether asking for the plan again would fail the
+// same way: the person isn't an administrator, the account leaves the limit
+// out, or it is a self-hosted Basecamp, which answers 500. Any other failure
+// may pass, so the command stops there with the project untouched.
+func planIsUnreadable(err error) bool {
+	if errors.Is(err, errPlanUnstated) {
+		return true
+	}
+	status := basecamp.AsError(err).HTTPStatus
+	return status == http.StatusForbidden || status == http.StatusInternalServerError
 }
 
 // projectImageFormats match the server's shared image validation, not the narrower web picker.

@@ -547,7 +547,11 @@ func copyMatch(src filingSource, t filingTarget) string {
 	if t.parentID != 0 {
 		container, id = t.parentTitle, t.parentID
 	}
-	return fmt.Sprintf("look for %s in %s (#%d); a copy has its original's title and dates", name, cmp.Or(container, "the destination"), id)
+	container = cmp.Or(container, "the destination")
+	if src.known != "" {
+		return fmt.Sprintf("look for %s in %s (#%d); a copy has its original's author and dates", src.known, container, id)
+	}
+	return fmt.Sprintf("look for %s in %s (#%d); a copy has its original's title and dates", name, container, id)
 }
 
 // pollUntil runs check, backing off between runs, until it reports done or

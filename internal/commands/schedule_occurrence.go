@@ -208,6 +208,9 @@ func (f *occurrenceFlags) request(read *basecamp.ScheduleEntry, update *basecamp
 // so a start near midnight whose day depends on it needs --time-zone.
 func (f *occurrenceFlags) startDate(read *basecamp.ScheduleEntry, req *basecamp.ReplaceScheduleEntryOccurrenceRequest, starts time.Time) (time.Time, error) {
 	if req.AllDay {
+		if f.zone != nil {
+			return time.Time{}, output.ErrUsage("--time-zone doesn't apply to an all-day event")
+		}
 		return calendarDate(starts), nil
 	}
 	if read.AllDay {

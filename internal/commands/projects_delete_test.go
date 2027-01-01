@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -16,6 +17,8 @@ import (
 // is empty, and records what changes the project.
 type projectDeleteAPI struct {
 	account string
+	// accountStatus is the status of the account's read, when set.
+	accountStatus int
 	// project answers a read of the project; empty is a 404.
 	project string
 	// noArchive and noTrash refuse those changes.
@@ -40,6 +43,8 @@ func (a *projectDeleteAPI) RoundTrip(req *http.Request) (*http.Response, error) 
 		if a.project != "" {
 			status, body = http.StatusOK, a.project
 		}
+	case a.accountStatus != 0:
+		status = a.accountStatus
 	case a.account != "":
 		status, body = http.StatusOK, a.account
 	}
@@ -57,11 +62,12 @@ func TestProjectsDeleteChecksThePlanHasATrash(t *testing.T) {
 		args    []string
 		refused bool
 		says    string
+		status  string
 	}{
-		"a trash":               {withTrash, nil, false, "Project moved to trash"},
-		"no trash":              {withoutTrash, nil, true, "no trash for projects"},
-		"no trash, permanently": {withoutTrash, []string{"--permanent"}, false, "Project permanently deleted"},
-		"unread, permanently":   {"", []string{"--permanent"}, false, "Project permanently deleted"},
+		"a trash":               {withTrash, nil, false, "Project moved to trash", "trashed"},
+		"no trash":              {withoutTrash, nil, true, "no trash for projects", ""},
+		"no trash, permanently": {withoutTrash, []string{"--permanent"}, false, "Project permanently deleted", "deleted"},
+		"unread, permanently":   {"", []string{"--permanent"}, false, "Project permanently deleted", "deleted"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := &projectDeleteAPI{account: tt.account}
@@ -74,9 +80,31 @@ func TestProjectsDeleteChecksThePlanHasATrash(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Contains(t, out.String(), tt.says)
+			assertProjectDeleted(t, out.Bytes(), tt.says, tt.status)
 			assert.Equal(t, []string{"DELETE "}, api.changes)
 		})
+	}
+}
+
+func assertProjectDeleted(t *testing.T, out []byte, summary, status string) {
+	t.Helper()
+	var envelope struct {
+		Summary string         `json:"summary"`
+		Data    map[string]any `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(out, &envelope), "output: %s", out)
+	assert.Equal(t, summary, envelope.Summary)
+	assert.Equal(t, map[string]any{"id": float64(123), "status": status}, envelope.Data)
+}
+
+// A plan that couldn't be read this time says nothing about the project, so
+// nothing is changed.
+func TestProjectsDeleteStopsWhenThePlanCheckFails(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		api := &projectDeleteAPI{project: `{"id": 123, "status": "active"}`, accountStatus: status}
+		app, _ := setupMessagesMockApp(t, api)
+		require.Error(t, executeMessagesCommand(NewProjectsCmd(), app, "delete", "123"), status)
+		assert.Empty(t, api.changes, status)
 	}
 }
 
@@ -91,6 +119,7 @@ func TestProjectsDeleteArchivesFirstWhenThePlanCannotBeRead(t *testing.T) {
 	}{
 		"archived, then trashed":     {projectDeleteAPI{project: active}, []string{"PUT /status/archived", "DELETE "}, ""},
 		"an answer that doesn't say": {projectDeleteAPI{project: active, account: `{"id": 99999, "limits": {}}`}, []string{"PUT /status/archived", "DELETE "}, ""},
+		"a self-hosted Basecamp":     {projectDeleteAPI{project: active, accountStatus: http.StatusInternalServerError}, []string{"PUT /status/archived", "DELETE "}, ""},
 		"already in the trash":       {projectDeleteAPI{project: trashed}, nil, ""},
 		"no such project":            {projectDeleteAPI{}, nil, "gone"},
 		"refused to archive":         {projectDeleteAPI{project: active, noArchive: true}, []string{"PUT /status/archived"}, "Nothing was deleted"},
@@ -106,20 +135,18 @@ func TestProjectsDeleteArchivesFirstWhenThePlanCannotBeRead(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Contains(t, out.String(), "Project moved to trash")
+			assertProjectDeleted(t, out.Bytes(), "Project moved to trash", "trashed")
 		})
 	}
 }
 
 // An account whose plan can't be read still says what became of the project.
 func TestProjectsDeleteReadsWhatBecameOfTheProject(t *testing.T) {
-	for after, says := range map[string]string{
-		`{"id": 123, "status": "trashed"}`: "Project moved to trash",
-		`{"id": 123, "status": "active"}`:  "Couldn't check whether the project went to the trash",
-	} {
-		app, out := setupMessagesMockApp(t, &projectDeleteAPI{project: after})
-		require.NoError(t, executeMessagesCommand(NewProjectsCmd(), app, "delete", "123", "--permanent"))
-		assert.Contains(t, out.String(), says)
-		assert.NotContains(t, out.String(), `"status": "deleted"`)
-	}
+	app, out := setupMessagesMockApp(t, &projectDeleteAPI{project: `{"id": 123, "status": "trashed"}`})
+	require.NoError(t, executeMessagesCommand(NewProjectsCmd(), app, "delete", "123", "--permanent"))
+	assertProjectDeleted(t, out.Bytes(), "Project moved to trash", "trashed")
+
+	app, out = setupMessagesMockApp(t, &projectDeleteAPI{project: `{"id": 123, "status": "active"}`})
+	require.NoError(t, executeMessagesCommand(NewProjectsCmd(), app, "delete", "123", "--permanent"))
+	assertProjectDeleted(t, out.Bytes(), "Project deleted", "unknown")
 }
