@@ -3305,6 +3305,18 @@
         ]
       }
     },
+    "ReplaceScheduleEntryOccurrence": {
+      "idempotent": true,
+      "retry": {
+        "max": 1,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "ReplaceTodo": {
       "idempotent": true,
       "write": {

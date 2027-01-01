@@ -83,3 +83,29 @@ setup_file() {
   assert_failure
   assert_json_value '.ok' 'false'
 }
+
+@test "checkins answer copy copies an answer onto its own question" {
+  local id_file="$BATS_FILE_TMPDIR/answer_id"
+  [[ -f "$id_file" ]] || mark_unverifiable "No answer created in prior test"
+  local aid
+  aid=$(<"$id_file")
+
+  run_smoke basecamp checkins answer copy "$aid" --json
+  assert_success
+  assert_json_value '.ok' 'true'
+  assert_json_value '.data.source_id' "$aid"
+  assert_json_not_null '.data.id'
+}
+
+@test "checkins answer move refuses the question the answer is under" {
+  local id_file="$BATS_FILE_TMPDIR/answer_id"
+  local question_file="$BATS_FILE_TMPDIR/question_id"
+  [[ -f "$id_file" && -f "$question_file" ]] || mark_unverifiable "No answer created in prior test"
+  local aid qid
+  aid=$(<"$id_file")
+  qid=$(<"$question_file")
+
+  run_smoke basecamp checkins answer move "$aid" --to-question "$qid" --json
+  assert_failure
+  assert_json_value '.ok' 'false'
+}

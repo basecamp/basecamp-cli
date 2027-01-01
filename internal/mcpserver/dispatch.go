@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -96,6 +97,12 @@ func (d dispatcher) handle(ctx context.Context, dom gateway.Domain, op gateway.O
 	if composite, ok := compositeHandlers[dom.Name()+"."+op.Action]; ok {
 		return composite(ctx, d.api, full, params)
 	}
+	// Ahead of the rich text, whose embeds are made before the request is.
+	if op.Action == "replace_schedule_entry_occurrence" {
+		if err := cmp.Or(refuseUnnamedClears(params), refuseUnusableRepeat(params)); err != nil {
+			return gateway.ErrorResult("%v", err), nil
+		}
+	}
 	// Rich text becomes HTML before mentions are folded into it: the mention
 	// markup goes inside the first block, which Markdown doesn't have yet.
 	notes, err := convertRichText(ctx, d.api, full, params)
@@ -134,7 +141,7 @@ func (d dispatcher) request(ctx context.Context, full *catalog.Operation, params
 			full.ID == "ReplaceScheduleEntry" && apiErr.HTTPStatus >= 300 && apiErr.HTTPStatus < 400 {
 			// Basecamp redirects a recurring event's update to one of its
 			// occurrences, and the SDK follows no redirect of a write.
-			return gateway.ErrorResult("%v. Nothing was changed. If the event recurs, that is why: this action can't update a recurring event, so edit it in Basecamp", err), nil
+			return gateway.ErrorResult("%v. Nothing was changed. If the event recurs, that is why: this action can't update a recurring event, so change it by date with replace_schedule_entry_occurrence", err), nil
 		}
 		return gateway.ErrorResult("%v%s", err, missingFieldsHint(full, params, err)), nil
 	}
@@ -403,6 +410,35 @@ func refuseUngroupIntoItself(params map[string]any) error {
 		return fmt.Errorf("parent_id names the group being ungrouped: name another to-do list or group, or leave it out to use the list that holds the group")
 	}
 	return nil
+}
+
+// refuseUnnamedClears stops a change to one date of a recurring event from
+// clearing what the caller didn't mention. Basecamp clears every field the
+// request leaves out, where updates elsewhere keep it, so each has to be named,
+// empty ones included.
+func refuseUnnamedClears(params map[string]any) error {
+	fields := []string{"starts_at", "ends_at", "summary", "description", "participant_ids", "all_day", "url", "highlighted"}
+	if appliesToFuture(params) {
+		fields = append(fields, "recurrence_schedule", "recurs_until")
+	}
+	var missing []string
+	for _, field := range fields {
+		if _, named := params[field]; !named {
+			missing = append(missing, field)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return fmt.Errorf("nothing was changed: the call leaves out %s, and Basecamp would clear that. "+
+		"Read the date with get_schedule_entry_occurrence and send every field: the current value to keep it (url is its join_url, participant_ids its participants' ids), or to clear it \"\" for text, [] for participant_ids, false for all_day and highlighted, null for the recurrence", strings.Join(missing, ", "))
+}
+
+// appliesToFuture reports whether the change is to every later date too.
+// Basecamp takes any value but these as yes, the string "false" included.
+func appliesToFuture(params map[string]any) bool {
+	future := params["apply_edits_to_future"]
+	return future != nil && future != false && future != ""
 }
 
 func recordID(value any) (int64, error) {

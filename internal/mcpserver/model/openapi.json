@@ -9789,7 +9789,7 @@
     },
     "/{accountId}/dock/doors/{doorId}.json": {
       "delete": {
-        "description": "Delete an external link (returns 204 No Content)\nIts status becomes \"deleted\" and it leaves the project's External links section. It does not\ngo to the trash: Basecamp permanently destroys it about five days later.\nNeeds permission to edit the project.",
+        "description": "Delete an external link (returns 204 No Content)\nIts status becomes \"deleted\" and it leaves the project's External links section. It does not\ngo to the trash: Basecamp permanently destroys it about 30 days later.\nNeeds permission to edit the project.",
         "operationId": "DeleteDoor",
         "parameters": [
           {
@@ -10105,7 +10105,7 @@
     },
     "/{accountId}/dock/tools/{toolId}.json": {
       "delete": {
-        "description": "Remove a tool from the dock: deletes an external link or an empty extra tool, and disables any other tool (returns 204 No Content either way).\nDeleted: an external link, or a tool that is empty while the project has another\ntool of the same type, enabled or disabled. Empty means nothing inside it at all,\nnot even in the trash; for a Card Table only cards count, not columns. A deleted\ntool does not go to the trash: Basecamp permanently destroys it, with everything\ninside it, about five days later. Until then, a deleted external link can be\nrestored in the Basecamp web app.\nDisabled: every other tool, such as the only tool of its type or a tool with\nanything inside it, archived, draft and trashed items included, exactly as\nDisableTool does. It keeps its content, and EnableTool restores it. Items already\nin the trash stay there and can still be restored for the rest of their 25 days.\nTo tell which happened, get the tool afterwards: a deleted tool has status \"deleted\",\nwhile a disabled one keeps its status and has no position.",
+        "description": "Remove a tool from the dock: deletes an external link or an empty extra tool, and disables any other tool (returns 204 No Content either way).\nDeleted: an external link, or a tool that is empty while the project has another\ntool of the same type, enabled or disabled. Empty means nothing inside it at all,\nnot even in the trash; for a Card Table only cards count, not columns. A deleted\ntool does not go to the trash: Basecamp permanently destroys it, with everything\ninside it, about 30 days later. Until then, a deleted external link can be\nrestored in the Basecamp web app.\nDisabled: every other tool, such as the only tool of its type or a tool with\nanything inside it, archived, draft and trashed items included, exactly as\nDisableTool does. It keeps its content, and EnableTool restores it. Items already\nin the trash stay there and can still be restored for the rest of their 25 days.\nTo tell which happened, get the tool afterwards: a deleted tool has status \"deleted\",\nwhile a disabled one keeps its status and has no position.",
         "operationId": "DeleteTool",
         "parameters": [
           {
@@ -17927,7 +17927,7 @@
     },
     "/{accountId}/projects/{projectId}.json": {
       "delete": {
-        "description": "Trash a project (returns 204 No Content)",
+        "description": "Trash a project (returns 204 No Content)\n\nOn a plan without archiving and trashing, this deletes the project\npermanently instead: it can't be restored from the trash. Check\n`limits.can_archive_and_trash_projects` with GetAccount first.",
         "operationId": "TrashProject",
         "parameters": [
           {
@@ -19170,7 +19170,7 @@
     },
     "/{accountId}/projects/{projectId}/people/users.json": {
       "put": {
-        "description": "Update project access (grant/revoke/create people)",
+        "description": "Update project access (grant/revoke/create people)\n\nGrants team members and agents only. A client, in `grant` or by address in\n`create`, is skipped without an error and appears in neither `granted` nor\n`revoked`. Add clients with UpdateProjectClientAccess.",
         "operationId": "UpdateProjectAccess",
         "requestBody": {
           "content": {
@@ -19603,7 +19603,7 @@
     },
     "/{accountId}/projects/{projectId}/status/archived.json": {
       "put": {
-        "description": "Archive a project, removing it from the active project list (returns 204 No Content).\nAccounts on the admin pro pack may restrict archiving to admins and the project's\ncreator, which answers 403.",
+        "description": "Archive a project, removing it from the active project list (returns 204 No Content).\nAccounts on the admin pro pack may restrict archiving to admins and the project's\ncreator, which answers 403. So does a plan without archiving: see\n`limits.can_archive_and_trash_projects` in GetAccount.",
         "operationId": "ArchiveProject",
         "parameters": [
           {
@@ -23085,7 +23085,7 @@
     },
     "/{accountId}/recordings/{recordingId}/copies.json": {
       "post": {
-        "description": "Start copying a recording into another project; poll GetFiling for the result.\n\nWorks like MoveRecording, and takes the same destinations, except the\noriginal stays where it is. Name the destination with\n`filing_destination_id`, a container of the kind the recording sits in now,\nchosen as for MoveRecording. A copied card lands in Triage, or in Done if it\nis completed, as a moved one does. A to-do or to-do list group copies into a\nto-do list in its own project or another one. A dock tool is copied by\n`destination_project_id`, or by naming the destination project's dock as\n`filing_destination_id`. Poll GetFiling with the returned filing's id until\n`status` leaves `pending` and `processing`; a completed filing's\n`destination_recording.id` is the copy.\n\nThe same recordings copy on their own as move on their own, except the\nEmail Forwards tool, which can't be copied. Everything else copies only\nalong with its parent and answers 403, as for MoveRecording: comments,\nattachments, card steps, check-in answers, hill chart updates, external\nlinks, the card table columns every card table has, and anything outside a\ntool, such as client correspondence and approvals.\n\nNot safe to retry blindly: each request makes another copy. Check the first\nfiling's status before trying again.\n\n400 when neither destination is given. 403 when the recording can't be\ncopied on its own. 404 when the destination is not one the caller can copy\nit into. 422 when the copy cannot start, such as when the recording is being\nmoved or the destination cannot take it.",
+        "description": "Start copying a recording into another project; poll GetFiling for the result.\n\nWorks like MoveRecording, and takes the same destinations, except the\noriginal stays where it is. Name the destination with\n`filing_destination_id`, a container of the kind the recording sits in now,\nchosen as for MoveRecording. A copied card lands in Triage, or in Done if it\nis completed, as a moved one does. A to-do or to-do list group copies into a\nto-do list, and a check-in answer into a question, in its own project or\nanother one. A dock tool is copied by\n`destination_project_id`, or by naming the destination project's dock as\n`filing_destination_id`. Poll GetFiling with the returned filing's id until\n`status` leaves `pending` and `processing`; a completed filing's\n`destination_recording.id` is the copy.\n\nThe same recordings copy on their own as move on their own, except the\nEmail Forwards tool, which can't be copied. Everything else copies only\nalong with its parent and answers 403, as for MoveRecording: comments,\nattachments, card steps, hill chart updates, external links, the card table\ncolumns every card table has, and anything outside a tool, such as client\ncorrespondence and approvals.\n\nNot safe to retry blindly: each request makes another copy. Check the first\nfiling's status before trying again.\n\n400 when neither destination is given. 403 when the recording can't be\ncopied on its own. 404 when the destination is not one the caller can copy\nit into. 422 when the copy cannot start, such as when the recording is being\nmoved or the destination cannot take it.",
         "operationId": "CopyRecording",
         "requestBody": {
           "content": {
@@ -23662,7 +23662,7 @@
     },
     "/{accountId}/recordings/{recordingId}/moves.json": {
       "post": {
-        "description": "Start moving a recording into another project; poll GetFiling for the result.\n\nThe move runs in the background and this answers 201 with a filing. Poll\nGetFiling with its id until `status` leaves `pending` and `processing`. Once\nthe move completes, the recording lives in the destination project under a\nnew id, the completed filing's `destination_recording.id`; its old id no\nlonger reaches it. A move always gives the recording a new id, even within\nits project. To move a to-do into another list in its own project and keep\nits id, use RepositionTodo with `parent_id` instead.\n\nName the destination with `filing_destination_id`: the container the\nrecording moves into, of the same kind it sits in now. Find tools in the\ndestination project's `dock` (GetProject). A message moves into a\n`message_board`. A card moves into a card table (`kanban_board`) and lands\nin Triage, or in Done if it is completed; a card table column moves into a\ncard table too. A document, upload, cloud file, Google document or folder\nmoves into a `vault` (Docs & Files). A schedule entry moves into a\n`schedule`, a check-in question into a `questionnaire` (Automatic\nCheck-ins), an email forward into an `inbox` (Email Forwards), and a to-do\nlist into a `todoset` (To-dos). A to-do, or a to-do list group, moves into a\nto-do list, found with ListTodolists. The list may be in the to-do's own\nproject or another one, but it can't be a group, an archived or trashed\nlist, or the list the to-do is already in. A group moved into a list\nbecomes a group in that list.\n\nA dock tool itself (a message board, card table, Docs & Files, schedule, and\nso on) has no container to name. Move it by `destination_project_id`, or\nname the destination project's dock as `filing_destination_id`.\n\nOnly the recordings above, and the dock tools, move on their own. Everything\nelse moves only along with its parent and answers 403: comments,\nattachments, card steps, check-in answers, hill chart updates, external\nlinks, the card table columns every card table has (Triage, Not now, Done\nand On hold), and anything outside a tool, such as client correspondence and\napprovals. To move one, move the recording or tool it belongs to.\n\n400 when neither destination is given. 403 when the recording can't be\nmoved on its own, or the caller may not move it. 404 when the destination\nis not one the caller can move it into. 422 when the move cannot start,\nsuch as when the recording is already being moved or the destination\ncannot take it. A repeated move is harmless: while the first is pending it\nis 422, and once it is done, 404, because the recording has moved.",
+        "description": "Start moving a recording into another project; poll GetFiling for the result.\n\nThe move runs in the background and this answers 201 with a filing. Poll\nGetFiling with its id until `status` leaves `pending` and `processing`. Once\nthe move completes, the recording lives in the destination project under a\nnew id, the completed filing's `destination_recording.id`; its old id no\nlonger reaches it. A move always gives the recording a new id, even within\nits project. To move a to-do into another list in its own project and keep\nits id, use RepositionTodo with `parent_id` instead.\n\nName the destination with `filing_destination_id`: the container the\nrecording moves into, of the same kind it sits in now. Find tools in the\ndestination project's `dock` (GetProject). A message moves into a\n`message_board`. A card moves into a card table (`kanban_board`) and lands\nin Triage, or in Done if it is completed; a card table column moves into a\ncard table too. A document, upload, cloud file, Google document or folder\nmoves into a `vault` (Docs & Files). A schedule entry moves into a\n`schedule`, a check-in question into a `questionnaire` (Automatic\nCheck-ins), an email forward into an `inbox` (Email Forwards), and a to-do\nlist into a `todoset` (To-dos). A check-in answer moves into a question,\nfound with ListQuestions: in the answer's own project or another one, but not\nan archived or trashed question, or the one the answer is already under. It\nkeeps its author and the day it is grouped under. A to-do, or a to-do list\ngroup, moves into a to-do list, found with ListTodolists. The list may be in the to-do's own\nproject or another one, but it can't be a group, an archived or trashed\nlist, or the list the to-do is already in. A group moved into a list\nbecomes a group in that list.\n\nA dock tool itself (a message board, card table, Docs & Files, schedule, and\nso on) has no container to name. Move it by `destination_project_id`, or\nname the destination project's dock as `filing_destination_id`.\n\nOnly the recordings above, and the dock tools, move on their own. Everything\nelse moves only along with its parent and answers 403: comments,\nattachments, card steps, hill chart updates, external links, the card table\ncolumns every card table has (Triage, Not now, Done and On hold), and\nanything outside a tool, such as client correspondence and approvals. To move one, move the recording or tool it belongs to.\n\n400 when neither destination is given. 403 when the recording can't be\nmoved on its own, or the caller may not move it. 404 when the destination\nis not one the caller can move it into. 422 when the move cannot start,\nsuch as when the recording is already being moved or the destination\ncannot take it. A repeated move is harmless: while the first is pending it\nis 422, and once it is done, 404, because the recording has moved.",
         "operationId": "MoveRecording",
         "requestBody": {
           "content": {
@@ -26607,7 +26607,7 @@
         }
       },
       "put": {
-        "description": "Replace a schedule entry with a new complete representation.\nBasecamp keeps every field an entry update leaves out (bc3#15113): an\nomitted field is unchanged, and \"\", [] or false clears it. The SDK's replace\nsends an unset summary or description as \"\" and an unset all_day as false\n(explicitClears), so it still replaces those; participant_ids, url and\nhighlighted stay off the wire unless set, and are then kept, as they always\nwere. starts_at and ends_at are required on replace. A change that moves the\nwindow so that it ends before it starts is a 422.\nOn write, url is the entry's join link; on read the entry's url is its own\nBasecamp API URL, and the join link is join_url. Participants read back as\npeople, not ids.\nThe SDK's updateEntry sends only the fields its caller set, in this one PUT.\nRecurring entries are unreachable here. ensure_non_recurring_event redirects\nboth show and update to the entry's occurrence, so this operation serves\nnon-recurring entries only; read a recurring entry through\nGetScheduleEntryOccurrence.\ntime_zone_name, recurs_until and recurrence_schedule are not modeled. The\nlast two are nil on a non-recurring entry, the only kind this route\nserves, and BC3 keeps a stored time_zone_name when the request omits it.\nA drafted entry keeps its current subscribers when the request addresses\nneither subscriptions, notify, nor the participant parameters.",
+        "description": "Replace a schedule entry with a new complete representation.\nBasecamp keeps every field an entry update leaves out (bc3#15113): an\nomitted field is unchanged, and \"\", [] or false clears it. The SDK's replace\nsends an unset summary or description as \"\" and an unset all_day as false\n(explicitClears), so it still replaces those; participant_ids, url and\nhighlighted stay off the wire unless set, and are then kept, as they always\nwere. starts_at and ends_at are required on replace. A change that moves the\nwindow so that it ends before it starts is a 422.\nOn write, url is the entry's join link; on read the entry's url is its own\nBasecamp API URL, and the join link is join_url. Participants read back as\npeople, not ids.\nThe SDK's updateEntry sends only the fields its caller set, in this one PUT.\nRecurring entries are unreachable here. ensure_non_recurring_event redirects\nboth show and update to the entry's occurrence, so this operation serves\nnon-recurring entries only; read a recurring entry through\nGetScheduleEntryOccurrence and change it through\nReplaceScheduleEntryOccurrence.\ntime_zone_name, recurs_until and recurrence_schedule are not modeled. The\nlast two are nil on a non-recurring entry, the only kind this route\nserves, and BC3 keeps a stored time_zone_name when the request omits it.\nA drafted entry keeps its current subscribers when the request addresses\nneither subscriptions, notify, nor the participant parameters.",
         "operationId": "ReplaceScheduleEntry",
         "requestBody": {
           "content": {
@@ -26730,7 +26730,7 @@
     },
     "/{accountId}/schedule_entries/{entryId}/occurrences/{date}.json": {
       "get": {
-        "description": "Get a specific occurrence of a recurring schedule entry",
+        "description": "Get a specific occurrence of a recurring schedule entry\n\nChange it with ReplaceScheduleEntryOccurrence.",
         "operationId": "GetScheduleEntryOccurrence",
         "parameters": [
           {
@@ -26827,6 +26827,131 @@
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
+      "put": {
+        "description": "Change one date of a recurring schedule entry, or that date and every one after it; Basecamp clears what the request leaves out, so read the occurrence first, and use the returned entry, whose id can differ\n\nThis is how a recurring entry is changed: ReplaceScheduleEntry serves\nentries that don't recur. The date is the one an occurrence falls on, and\n404 answers one that has no occurrence. An entry that doesn't recur, which\nis what is left of a series once a change leaves it one occurrence, answers\nwith a redirect the SDK doesn't follow; change it with ReplaceScheduleEntry.\n\n**Send everything the changed occurrence should have.** starts_at and\nends_at are required, and Basecamp clears every other member the request\nleaves out: the participants, the description, the join link and the\nhighlight included. Read them first with GetScheduleEntryOccurrence.\n\nA change splits the series, so the occurrences before it keep their details.\n\nBy default it changes this occurrence alone, which becomes an entry of its\nown that doesn't recur. The original entry stops the day before it, and a new\nrecurring entry carries the series on from the next occurrence.\n\nWith `apply_edits_to_future` it changes this occurrence and every one after\nit. The original entry stops the day before it, and a new entry carries the\nseries on with the change. Later occurrences that no longer fall on the new\nschedule are trashed, or archived when they have comments.\n\nThe answer is the entry the changed occurrence now belongs to. Its id differs\nfrom the one addressed, except for a change to the first occurrence, which\nchanges the original entry itself. An occurrence's comments move with it.\n\nThe SDK sends this once and never resends it, not after a 429 or a lost\nanswer either. A change that was saved has already split the series, so the\nsame request again answers 404 or a redirect, or can split it once more.\nAfter a lost answer, read the schedule before trying again.",
+        "operationId": "ReplaceScheduleEntryOccurrence",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceScheduleEntryOccurrenceRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "date",
+            "in": "path",
+            "description": "The date the occurrence falls on now, before the change.",
+            "schema": {
+              "type": "string",
+              "description": "The date the occurrence falls on now, before the change.",
+              "format": "date",
+              "x-go-type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReplaceScheduleEntryOccurrence 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplaceScheduleEntryOccurrenceResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ValidationError 422 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Schedule"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 1,
           "baseDelayMs": 1000,
           "backoff": "exponential",
           "retryOn": [
@@ -35483,6 +35608,10 @@
           },
           "can_upload_files": {
             "type": "boolean"
+          },
+          "can_archive_and_trash_projects": {
+            "type": "boolean",
+            "description": "Whether the plan can archive projects and put them in the trash. When\nfalse, ArchiveProject answers 403, and TrashProject deletes the project\npermanently."
           }
         }
       },
@@ -38875,10 +39004,15 @@
             "items": {
               "type": "integer",
               "format": "int64"
-            }
+            },
+            "description": "People to notify about the new upload and subscribe to it."
           },
           "visible_to_clients": {
             "type": "boolean"
+          },
+          "notify": {
+            "type": "string",
+            "description": "Who to notify: \"default\" (the project's subscribers, without clients),\n\"everyone\" (everyone on the project who can see it), or \"custom\" (the people\nin subscriptions). \"default\" and \"everyone\" leave out the caller.\n\nOmit both this and subscriptions to notify nobody. A subscriptions array sent\nwithout notify is read as \"custom\"."
           }
         },
         "required": [
@@ -42678,7 +42812,7 @@
         "properties": {
           "filing_destination_id": {
             "type": "integer",
-            "description": "The container to move into, of the kind the recording sits in now: a card\ntable for a card, a message board for a message, a vault for a document,\nupload, cloud file, Google document or folder, a schedule for a schedule\nentry, a questionnaire for a check-in question, an inbox for an email\nforward, a to-do set for a to-do list, and a to-do list, in this project\nor another, for a to-do or to-do list group. For a dock tool, the\ndestination project's dock. Give this or destination_project_id.",
+            "description": "The container to move into, of the kind the recording sits in now: a card\ntable for a card, a message board for a message, a vault for a document,\nupload, cloud file, Google document or folder, a schedule for a schedule\nentry, a questionnaire for a check-in question, a question, in this project\nor another, for a check-in answer, an inbox for an email forward, a to-do\nset for a to-do list, and a to-do list, in this project or another, for a\nto-do or to-do list group. For a dock tool, the\ndestination project's dock. Give this or destination_project_id.",
             "format": "int64"
           },
           "destination_project_id": {
@@ -43870,7 +44004,7 @@
           },
           "edit_title_url": {
             "type": "string",
-            "description": "Present only when the Ping can be renamed: one with more than one other\nperson in it."
+            "description": "Present only when the Ping can be renamed: a group Ping, also when only\none other person is left in it."
           },
           "links": {
             "$ref": "#/components/schemas/PingLinks"
@@ -45776,6 +45910,72 @@
       "ReplaceDocumentResponseContent": {
         "$ref": "#/components/schemas/Document"
       },
+      "ReplaceScheduleEntryOccurrenceRequestContent": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "description": "Left out, it is cleared, and the entry reads back as \"Untitled\"."
+          },
+          "starts_at": {
+            "type": "string",
+            "description": "The occurrence's new start, as a bare date for an all-day entry or a full\ntimestamp otherwise. Same rule as CreateScheduleEntry: send it verbatim.",
+            "x-basecamp-date-or-date-time": true
+          },
+          "ends_at": {
+            "type": "string",
+            "description": "The occurrence's new end. See starts_at for the date-vs-timestamp rule.",
+            "x-basecamp-date-or-date-time": true
+          },
+          "description": {
+            "type": "string",
+            "description": "Left out, it is cleared."
+          },
+          "participant_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The people taking part. Left out, everyone is removed. They are subscribed\nto what the change applies to; with apply_edits_to_future they become its\nonly subscribers."
+          },
+          "all_day": {
+            "type": "boolean",
+            "description": "Whether it occupies whole days rather than a time range. Left out, it is\nfalse."
+          },
+          "url": {
+            "type": "string",
+            "description": "The join link, read back as `join_url`, never as `url`. Left out, it is\ncleared."
+          },
+          "highlighted": {
+            "type": "boolean",
+            "description": "Whether it is highlighted on the schedule. Left out, it is false."
+          },
+          "apply_edits_to_future": {
+            "type": "boolean",
+            "description": "Apply the change to every later occurrence too. Defaults to this one alone.\nSend recurrence_schedule with it, or the series stops recurring here."
+          },
+          "recurrence_schedule": {
+            "$ref": "#/components/schemas/ScheduleEntryRecurrence"
+          },
+          "recurs_until": {
+            "type": "string",
+            "description": "The date the recurrence ends, as `YYYY-MM-DD`. Used only with\nrecurrence_schedule. Left out, the series recurs indefinitely, also when\nit had an end date before.",
+            "format": "date",
+            "x-go-type": "types.Date",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          }
+        },
+        "required": [
+          "ends_at",
+          "starts_at"
+        ]
+      },
+      "ReplaceScheduleEntryOccurrenceResponseContent": {
+        "$ref": "#/components/schemas/ScheduleEntry"
+      },
       "ReplaceScheduleEntryRequestContent": {
         "type": "object",
         "properties": {
@@ -46322,7 +46522,7 @@
       },
       "ScheduleEntryRecurrence": {
         "type": "object",
-        "description": "The recurrence pattern a schedule entry is created with.\n\nBC3 permits exactly these five keys\n(`Schedules::Entries::BaseController#base_schedule_entry_params`). The\ntime of day, start date, duration and end date are derived from\nstarts_at, ends_at and recurs_until; they appear only in the response.\n\nBC3 discards an invalid pattern, or one with fewer than two occurrences\nbefore recurs_until, and still answers 201 with a non-recurring entry.\nCheck the response's recurrence_schedule.",
+        "description": "The recurrence pattern a schedule entry is created with, or that a series\ntakes on from a changed occurrence. ReplaceScheduleEntryOccurrence uses it\nonly with apply_edits_to_future.\n\nBC3 permits exactly these five keys\n(`Schedules::Entries::BaseController#base_schedule_entry_params`). The\ntime of day, start date, duration and end date are derived from\nstarts_at, ends_at and recurs_until; they appear only in the response.\n\nBC3 discards an invalid pattern, or one with fewer than two occurrences\nbefore recurs_until, and still answers with success and a non-recurring\nentry. Check the response's recurrence_schedule.",
         "properties": {
           "frequency": {
             "$ref": "#/components/schemas/RecurrenceFrequency"
@@ -49315,6 +49515,7 @@
           },
           "email_address": {
             "type": "string",
+            "description": "The person's login address. A Basecamp API token (`bc_at_\u2026`) can't change\nit: a different address is refused with 403 and nothing is saved. Change it\nin Basecamp on the web.",
             "format": "password"
           },
           "title": {

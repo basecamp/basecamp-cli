@@ -3,9 +3,11 @@ package commands
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"net/url"
 	"os"
@@ -907,6 +909,7 @@ func runUploadsList(cmd *cobra.Command, project, vaultID string, limit, page int
 func newUploadsCreateCmd(project, vaultID *string) *cobra.Command {
 	var description string
 	var visibleToClients bool
+	var notify uploadNotifyFlags
 
 	cmd := &cobra.Command{
 		Use:   "create <file>",
@@ -926,15 +929,19 @@ as an upload in the target folder (vault).`,
 			if err := requireNumericID(*vaultID, "folder ID"); err != nil {
 				return err
 			}
+			if err := notify.validate(cmd); err != nil {
+				return err
+			}
 			description, err = resolveContentValue(cmd, description, -1, "--description")
 			if err != nil {
 				return err
 			}
-			return runUploadFile(cmd, *project, *vaultID, filePath, description, visibleToClients)
+			return runUploadFile(cmd, *project, *vaultID, filePath, description, visibleToClients, notify)
 		},
 	}
 
 	cmd.Flags().StringVar(&description, "description", "", "Upload description (Markdown); use - to read from stdin")
+	notify.register(cmd)
 	cmd.Flags().BoolVar(&visibleToClients, "visible-to-clients", false, "Make the upload visible to clients (root Docs & Files folder only; a nested folder inherits its folder's visibility). Omit for the server default.")
 
 	allowDash(cmd, "flag:description")
@@ -949,6 +956,7 @@ func NewUploadCmd() *cobra.Command {
 	var vaultID string
 	var description string
 	var visibleToClients bool
+	var notify uploadNotifyFlags
 
 	cmd := &cobra.Command{
 		Use:   "upload <file>",
@@ -956,7 +964,9 @@ func NewUploadCmd() *cobra.Command {
 		Long: `Upload a file to a project's Docs & Files area.
 
 Shortcut for 'basecamp uploads create'. The file is uploaded as an
-attachment and then created as an upload in the target folder.`,
+attachment and then created as an upload in the target folder.
+
+Nobody is notified unless you say who with --notify or --subscribe.`,
 		Example: `  basecamp upload ./report.pdf --in my-project
   basecamp upload ./photo.png --folder 123 --description "Site photo"`,
 		Args: cobra.ExactArgs(1),
@@ -968,11 +978,14 @@ attachment and then created as an upload in the target folder.`,
 			if err := requireNumericID(vaultID, "folder ID"); err != nil {
 				return err
 			}
+			if err := notify.validate(cmd); err != nil {
+				return err
+			}
 			description, err = resolveContentValue(cmd, description, -1, "--description")
 			if err != nil {
 				return err
 			}
-			return runUploadFile(cmd, project, vaultID, filePath, description, visibleToClients)
+			return runUploadFile(cmd, project, vaultID, filePath, description, visibleToClients, notify)
 		},
 	}
 
@@ -981,6 +994,7 @@ attachment and then created as an upload in the target folder.`,
 	cmd.Flags().StringVar(&vaultID, "vault", "", "Folder ID (default: root)")
 	cmd.Flags().StringVar(&vaultID, "folder", "", "Folder ID (alias for --vault)")
 	cmd.Flags().StringVar(&description, "description", "", "Upload description (Markdown); use - to read from stdin")
+	notify.register(cmd)
 	cmd.Flags().BoolVar(&visibleToClients, "visible-to-clients", false, "Make the upload visible to clients (root Docs & Files folder only; a nested folder inherits its folder's visibility). Omit for the server default.")
 
 	allowDash(cmd, "flag:description")
@@ -1029,7 +1043,37 @@ func validateUploadPath(filePath string) (string, error) {
 	return filePath, nil
 }
 
-func runUploadFile(cmd *cobra.Command, project, vaultID, filePath, description string, visibleToClients bool) error {
+// uploadNotifyFlags choose who hears about a new file. Without them Basecamp
+// tells nobody, unlike a new message or document.
+type uploadNotifyFlags struct {
+	notify      string
+	subscribe   string
+	noSubscribe bool
+}
+
+func (f *uploadNotifyFlags) register(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&f.notify, "notify", "", "Notify and subscribe a group: default (people subscribed to project notifications) or everyone (everyone on the project; clients only when they can see the file)")
+	cmd.Flags().StringVar(&f.subscribe, "subscribe", "", "Notify and subscribe specific people (comma-separated names, emails, IDs, or \"me\")")
+	cmd.Flags().BoolVar(&f.noSubscribe, "no-subscribe", false, "Notify nobody and subscribe only yourself (the default)")
+}
+
+func (f *uploadNotifyFlags) validate(cmd *cobra.Command) error {
+	if err := rejectSubscribeConflict(cmd.Flags().Changed("subscribe"), f.noSubscribe, f.subscribe); err != nil {
+		return err
+	}
+	if !cmd.Flags().Changed("notify") {
+		return nil
+	}
+	if f.notify != "default" && f.notify != "everyone" {
+		return output.ErrUsageHint(fmt.Sprintf("--notify must be default or everyone, not %q", f.notify), "To notify specific people, use --subscribe <people>")
+	}
+	if cmd.Flags().Changed("subscribe") || f.noSubscribe {
+		return output.ErrUsage("--notify cannot be combined with --subscribe or --no-subscribe")
+	}
+	return nil
+}
+
+func runUploadFile(cmd *cobra.Command, project, vaultID, filePath, description string, visibleToClients bool, notify uploadNotifyFlags) error {
 	app := appctx.FromContext(cmd.Context())
 
 	if err := ensureAccount(cmd, app); err != nil {
@@ -1085,6 +1129,11 @@ func runUploadFile(cmd *cobra.Command, project, vaultID, filePath, description s
 		return err
 	}
 
+	subscriptions, err := applySubscribeFlags(cmd.Context(), app.Names, notify.subscribe, cmd.Flags().Changed("subscribe"), notify.noSubscribe)
+	if err != nil {
+		return err
+	}
+
 	// Step 1: Upload attachment
 	contentType := richtext.DetectMIME(filePath)
 	filename := filepath.Base(filePath)
@@ -1114,6 +1163,10 @@ func runUploadFile(cmd *cobra.Command, project, vaultID, filePath, description s
 		AttachableSGID:   resp.AttachableSGID,
 		BaseName:         strings.TrimSuffix(filename, filepath.Ext(filename)),
 		VisibleToClients: vis,
+		Subscriptions:    subscriptions,
+	}
+	if notify.notify != "" {
+		req.Notify = &notify.notify
 	}
 	if description != "" {
 		descHTML, resolveErr := resolveLocalImages(cmd, app, descHTML)
@@ -2813,6 +2866,7 @@ func filesMoveError(err error, itemID, folderID int64) error {
 }
 
 func newFilesDownloadCmd(project *string) *cobra.Command {
+	var overwrite bool
 	var outDir string
 
 	cmd := &cobra.Command{
@@ -2830,7 +2884,10 @@ You can pass either an upload ID, a Basecamp URL, or a storage URL:
 Storage URLs (from attachments in rich text) are downloaded directly
 via the API. No --in flag is needed for storage URLs.
 
-Use --out - to stream the file to stdout (for piping to other commands).`,
+Use --out - to stream the file to stdout (for piping to other commands).
+
+A file of the same name is left alone unless you pass --overwrite. A name that
+starts with a dot is saved with an underscore in front.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2879,7 +2936,7 @@ Use --out - to stream the file to stdout (for piping to other commands).`,
 				}
 				defer result.Body.Close()
 
-				filename, outputPath, bytesWritten, err := writeDownloadToFile(result, outDir, result.Filename)
+				filename, outputPath, bytesWritten, err := writeDownloadToFile(result, outDir, result.Filename, overwrite)
 				if err != nil {
 					return err
 				}
@@ -2925,7 +2982,7 @@ Use --out - to stream the file to stdout (for piping to other commands).`,
 			defer result.Body.Close()
 
 			fallback := fmt.Sprintf("upload-%d", uploadID)
-			filename, outputPath, bytesWritten, err := writeDownloadToFile(result, outDir, fallback)
+			filename, outputPath, bytesWritten, err := writeDownloadToFile(result, outDir, fallback, overwrite)
 			if err != nil {
 				return err
 			}
@@ -2959,6 +3016,7 @@ Use --out - to stream the file to stdout (for piping to other commands).`,
 	}
 
 	cmd.Flags().StringVarP(&outDir, "out", "o", "", "Output directory (default: current directory)")
+	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Replace a file of the same name")
 
 	// --out - means stream to stdout — exempt from the stdin dash guard.
 	allowDash(cmd, "flag:out")
@@ -2966,27 +3024,66 @@ Use --out - to stream the file to stdout (for piping to other commands).`,
 	return cmd
 }
 
-// createFile creates a file for writing, creating parent directories if needed.
-func createFile(path string) (*os.File, error) {
-	// Create parent directories if they don't exist
+// saveDownload writes body to path, creating parent directories if needed. It
+// refuses a path that already exists, symlinks included, unless overwrite is
+// set; then the finished download takes the path's place, so a symlink is
+// replaced rather than followed. A download that fails leaves nothing behind.
+func saveDownload(path string, body io.Reader, overwrite bool) (written int64, err error) {
 	dir := filepath.Dir(path)
-	if dir != "." && dir != "" {
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			return nil, err
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return 0, fmt.Errorf("failed to create output file: %w", err)
+	}
+
+	dest, mode := path, os.FileMode(0o666)
+	if overwrite {
+		dest = filepath.Join(dir, ".basecamp-download-"+rand.Text())
+		// A private file stays private. An executable one doesn't pass that on.
+		if old, err := os.Lstat(path); err == nil && old.Mode().IsRegular() {
+			mode &= old.Mode().Perm()
 		}
 	}
-	return os.Create(path)
+	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // G304: the path the user asked to save to
+	if err != nil {
+		return 0, fmt.Errorf("failed to create output file: %w", err)
+	}
+
+	mine, statErr := f.Stat()
+	written, err = io.Copy(f, body)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil && overwrite {
+		err = os.Rename(dest, path)
+	}
+	if err != nil {
+		// Something else may have put its own file there since.
+		if now, lstatErr := os.Lstat(dest); statErr == nil && lstatErr == nil && os.SameFile(mine, now) {
+			_ = os.Remove(dest)
+		}
+		return 0, fmt.Errorf("failed to write file: %w", err)
+	}
+	return written, nil
 }
 
-// copyFileContent copies from reader to writer and returns bytes written.
-func copyFileContent(dst *os.File, src io.Reader) (int64, error) {
-	return io.Copy(dst, src)
+// downloadFilename turns the name a file has in Basecamp into the name it is
+// saved under: a single path element that is never hidden. A leading dot gets
+// an underscore in front.
+func downloadFilename(name string) string {
+	name = filepath.Base(name)
+	if strings.Trim(name, ".") == "" || name == string(filepath.Separator) {
+		return "download"
+	}
+	if strings.HasPrefix(name, ".") {
+		return "_" + name
+	}
+	return name
 }
 
 // writeDownloadToFile writes a DownloadResult to a file in outDir, using
 // result.Filename if available, otherwise fallbackName. Returns the sanitized
-// filename, output path, and bytes written.
-func writeDownloadToFile(result *basecamp.DownloadResult, outDir, fallbackName string) (filename, outputPath string, written int64, err error) {
+// filename, output path, and bytes written. An existing file is left alone
+// unless overwrite is set.
+func writeDownloadToFile(result *basecamp.DownloadResult, outDir, fallbackName string, overwrite bool) (filename, outputPath string, written int64, err error) {
 	dir := outDir
 	if dir == "" {
 		dir = "."
@@ -2996,10 +3093,7 @@ func writeDownloadToFile(result *basecamp.DownloadResult, outDir, fallbackName s
 	if filename == "" {
 		filename = fallbackName
 	}
-	filename = filepath.Base(filename)
-	if filename == "." || filename == "" {
-		filename = "download"
-	}
+	filename = downloadFilename(filename)
 	outputPath = filepath.Join(dir, filename)
 
 	// Verify the resolved path is within dir to prevent traversal attacks
@@ -3015,15 +3109,15 @@ func writeDownloadToFile(result *basecamp.DownloadResult, outDir, fallbackName s
 		return "", "", 0, output.ErrUsage("Invalid filename: path traversal detected")
 	}
 
-	outFile, err := createFile(outputPath)
-	if err != nil {
-		return "", "", 0, fmt.Errorf("failed to create output file: %w", err)
+	written, err = saveDownload(outputPath, result.Body, overwrite)
+	if !overwrite && errors.Is(err, fs.ErrExist) {
+		return "", "", 0, output.ErrUsageHint(
+			fmt.Sprintf("%s already exists", outputPath),
+			"Pass --overwrite to replace it, or --out <dir> to save somewhere else",
+		)
 	}
-	defer outFile.Close()
-
-	written, err = copyFileContent(outFile, result.Body)
 	if err != nil {
-		return "", "", 0, fmt.Errorf("failed to write file: %w", err)
+		return "", "", 0, err
 	}
 	return filename, outputPath, written, nil
 }

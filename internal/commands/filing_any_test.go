@@ -163,7 +163,7 @@ func TestMoveRefusesBeforeFilingAnything(t *testing.T) {
 // there to be used.
 func TestAnyDestinationsAreTheFlagsTheItemsTake(t *testing.T) {
 	taken := map[string]bool{}
-	for typ, parentType := range map[string]string{"Message": "", "Kanban::Card": "", "Document": "", "Schedule::Entry": "", "Question": "", "Inbox::Forward": "", "Todolist": "", "Todo": ""} {
+	for typ, parentType := range map[string]string{"Message": "", "Kanban::Card": "", "Document": "", "Schedule::Entry": "", "Question": "", "Question::Answer": "", "Inbox::Forward": "", "Todolist": "", "Todo": ""} {
 		filing, ok := anyFilingFor(&basecamp.Recording{Type: basecamp.RecordingType(typ), Parent: &basecamp.Parent{Type: basecamp.RecordingType(parentType)}})
 		require.True(t, ok, typ)
 		taken[filing.flag] = true

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -227,6 +228,9 @@ func newAttachmentsDownloadCmd() *cobra.Command {
 Fetches the recording's rich text content, extracts <bc-attachment> elements,
 and downloads the referenced files in parallel. A file posted in a Ping or
 Campfire downloads from its chat line.
+
+Existing files are kept: a file whose name is taken is saved with a number
+added. A name that starts with a dot is saved with an underscore in front.
 
 You can pass a recording ID or URL:
   basecamp attachments download 789
@@ -781,10 +785,14 @@ func downloadParsedAttachments(ctx context.Context, app *appctx.App, attachments
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			mu.Lock()
-			name := uniqueFilename(dir, used, fname)
-			used[name] = true
-			mu.Unlock()
+			pickName := func() string {
+				mu.Lock()
+				defer mu.Unlock()
+				name := uniqueFilename(dir, used, fname)
+				used[name] = true
+				return name
+			}
+			name := pickName()
 
 			dl, err := app.Account().DownloadURL(ctx, dlURL)
 			if err != nil {
@@ -799,6 +807,15 @@ func downloadParsedAttachments(ctx context.Context, app *appctx.App, attachments
 			defer dl.Body.Close()
 
 			path, bytes, writeErr := writeBodyToFile(dl.Body, dir, name)
+			// Another process can take the name first. Nothing of the body has
+			// been read then, so the next free name gets all of it.
+			for range 10 {
+				if !errors.Is(writeErr, fs.ErrExist) {
+					break
+				}
+				name = pickName()
+				path, bytes, writeErr = writeBodyToFile(dl.Body, dir, name)
+			}
 			if writeErr != nil {
 				seq := completed.Add(1)
 				results[i] = attachmentResult{URL: dlURL, Filename: name, Status: "error", Error: writeErr.Error()}
@@ -832,10 +849,7 @@ func uniqueFilename(dir string, used map[string]bool, name string) string {
 	if name == "" {
 		name = "download"
 	}
-	name = filepath.Base(name)
-	if name == "." || name == "" {
-		name = "download"
-	}
+	name = downloadFilename(name)
 	candidate := name
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
@@ -845,9 +859,9 @@ func uniqueFilename(dir string, used map[string]bool, name string) string {
 	return candidate
 }
 
-// fileExists returns true if the path exists on disk.
+// fileExists returns true if anything is at path, a symlink that points nowhere included.
 func fileExists(path string) bool {
-	_, err := os.Stat(path)
+	_, err := os.Lstat(path)
 	return err == nil
 }
 
@@ -873,15 +887,9 @@ func writeBodyToFile(body io.Reader, dir, name string) (outputPath string, writt
 		return "", 0, output.ErrUsage("Invalid filename: path traversal detected")
 	}
 
-	outFile, err := createFile(outputPath)
+	written, err = saveDownload(outputPath, body, false)
 	if err != nil {
-		return "", 0, fmt.Errorf("failed to create output file: %w", err)
-	}
-	defer outFile.Close()
-
-	written, err = io.Copy(outFile, body)
-	if err != nil {
-		return "", 0, fmt.Errorf("failed to write file: %w", err)
+		return "", 0, err
 	}
 	return outputPath, written, nil
 }

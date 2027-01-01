@@ -52,19 +52,20 @@ type recordingReader func(ctx context.Context, api API, id int64) (recordingRead
 // to-do list and a to-do list group are both Todolist, and a folder is a
 // Vault; FilingContainerFor tells them apart by the parent the read reports.
 var filingReads = map[string]recordingReader{
-	"Kanban::Card":    reader(API.Cards, (*basecamp.CardsService).Get),
-	"Kanban::Column":  reader(API.CardColumns, (*basecamp.CardColumnsService).Get),
-	"Message":         reader(API.Messages, (*basecamp.MessagesService).Get),
-	"Document":        reader(API.Documents, (*basecamp.DocumentsService).Get),
-	"Upload":          reader(API.Uploads, (*basecamp.UploadsService).Get),
-	"CloudFile":       reader(API.CloudFiles, (*basecamp.CloudFilesService).Get),
-	"GoogleDocument":  reader(API.GoogleDocuments, (*basecamp.GoogleDocumentsService).Get),
-	"Vault":           reader(API.Vaults, (*basecamp.VaultsService).Get),
-	"Schedule::Entry": seriesReader(reader(API.Schedules, (*basecamp.SchedulesService).GetEntry)),
-	"Question":        reader(API.Checkins, (*basecamp.CheckinsService).GetQuestion),
-	"Inbox::Forward":  reader(API.Forwards, (*basecamp.ForwardsService).Get),
-	"Todolist":        reader(API.Todolists, (*basecamp.TodolistsService).Get),
-	"Todo":            reader(API.Todos, (*basecamp.TodosService).Get),
+	"Kanban::Card":     reader(API.Cards, (*basecamp.CardsService).Get),
+	"Kanban::Column":   reader(API.CardColumns, (*basecamp.CardColumnsService).Get),
+	"Message":          reader(API.Messages, (*basecamp.MessagesService).Get),
+	"Document":         reader(API.Documents, (*basecamp.DocumentsService).Get),
+	"Upload":           reader(API.Uploads, (*basecamp.UploadsService).Get),
+	"CloudFile":        reader(API.CloudFiles, (*basecamp.CloudFilesService).Get),
+	"GoogleDocument":   reader(API.GoogleDocuments, (*basecamp.GoogleDocumentsService).Get),
+	"Vault":            reader(API.Vaults, (*basecamp.VaultsService).Get),
+	"Schedule::Entry":  seriesReader(reader(API.Schedules, (*basecamp.SchedulesService).GetEntry)),
+	"Question":         reader(API.Checkins, (*basecamp.CheckinsService).GetQuestion),
+	"Question::Answer": reader(API.Checkins, (*basecamp.CheckinsService).GetAnswer),
+	"Inbox::Forward":   reader(API.Forwards, (*basecamp.ForwardsService).Get),
+	"Todolist":         reader(API.Todolists, (*basecamp.TodolistsService).Get),
+	"Todo":             reader(API.Todos, (*basecamp.TodosService).Get),
 }
 
 // reader adapts one SDK typed read into a recordingReader. The record goes
@@ -139,6 +140,7 @@ var containerNouns = map[basecamp.FilingContainer]string{
 	basecamp.FilingIntoVault:         "Docs & Files",
 	basecamp.FilingIntoSchedule:      "schedule",
 	basecamp.FilingIntoQuestionnaire: "Automatic Check-ins",
+	basecamp.FilingIntoQuestion:      "check-in question",
 	basecamp.FilingIntoInbox:         "Email Forwards",
 	basecamp.FilingIntoTodoset:       "To-dos",
 	basecamp.FilingIntoTodolist:      "to-do list",
@@ -157,14 +159,14 @@ func filingOperation(kind basecamp.FilingType) *catalog.Operation {
 			"enum":        filingTypes(),
 			"description": "Optional: the recording's type as Basecamp spells it (its JSON \"type\"), which is looked up when left out. When given, a recording of another type is refused. A to-do list group is a Todolist and a folder is a Vault.",
 		},
-		"project_id":   idSchema("The project to " + lower + " it into. Its one enabled tool of the recording's kind is the destination: its card table, message board, Docs & Files, schedule, Automatic Check-ins or Email Forwards, or for a to-do or to-do list group its one to-do list. A project with none, or several, is refused with what to pass instead. Pass project_id or container_id, not both."),
-		"container_id": idSchema("The container to " + lower + " it into, of the recording's kind: a card table, message board, Docs & Files tool, schedule, Automatic Check-ins, Email Forwards or To-dos tool from a project's dock, or a to-do list for a to-do or to-do list group. A folder is not a container; pass its Docs & Files here and the folder as folder_id."),
+		"project_id":   idSchema("The project to " + lower + " it into. Its one enabled tool of the recording's kind is the destination: its card table, message board, Docs & Files, schedule, Automatic Check-ins or Email Forwards, for a to-do or to-do list group its one to-do list, or for a check-in answer its one question. A project with none, or several, is refused with what to pass instead. Pass project_id or container_id, not both."),
+		"container_id": idSchema("The container to " + lower + " it into, of the recording's kind: a card table, message board, Docs & Files tool, schedule, Automatic Check-ins, Email Forwards or To-dos tool from a project's dock, a to-do list for a to-do or to-do list group, or a question for a check-in answer. A folder is not a container; pass its Docs & Files here and the folder as folder_id."),
 		"folder_id":    idSchema("A folder inside the destination Docs & Files to put it in. Only for documents, uploads, cloud files, Google documents and folders."),
 	}
 	doc := verbs + " a recording into another container, in its project or another one, as the web's " + verb + "… dialog does. " +
 		"Composed in basecamp-sdk (RecordingsService." + verb + "AndWait): it reads the recording, resolves the destination, starts the " + lower + " once, waits up to a minute for Basecamp to finish it, and reads back the new recording. Not backed by any single Basecamp endpoint, so this action carries no method and no path.\n\n" +
 		"Returns the new recording, as its type's own get action returns it, with source_id naming the recording it came from. A " + lower + " always gives the recording a new id. A card lands in the card table's Triage, or Done if it is completed.\n\n" +
-		"Comments, card steps, check-in answers and other recordings that go with their parent are not filed on their own, and neither is a whole tool (a project's Docs & Files or card table itself).\n\n" +
+		"Comments, card steps and other recordings that go with their parent are not filed on their own, and neither is a whole tool (a project's Docs & Files or card table itself).\n\n" +
 		"A failure says how far it got in error.type, and error.retry_safe says whether calling this action again is safe (a malformed call is refused as plain text instead). recording_unreadable and destination_unreadable are a read before the filing that failed, carrying the read's own error. recording_moved is an id that now redirects to recording_id, because the recording was moved: nothing was filed, which is how a retried move is refused once the first one landed. Without recording_type, a moved recording's old id is recording_unreadable (not found) instead, and nothing is filed either. not_filable is a recording that is not filed on its own. destination_missing, destination_disabled and destination_ambiguous filed nothing and name what to pass instead (destination_disabled carries the tool_id that basecamp_automation enable_tool turns on; destination_ambiguous lists candidates for container_id). filing_refused filed nothing. filing_unsettled was still running when the wait ended: do not " + lower + " again; check it with get_filing and the filing_id it carries. filing_failed was started and reported failed by Basecamp. filed_unread was filed under recording_id but could not be read back."
 	if kind == basecamp.FilingCopy {
 		properties["include_comments"] = map[string]any{
@@ -398,8 +400,8 @@ func lookUpType(ctx context.Context, api API, id int64) (string, error) {
 }
 
 // destinationInProject finds the one container of the kind in a project: its
-// enabled dock tool of that name, or for a to-do list, its To-dos tool's one
-// list. Only enabled tools count, as in the web's dialogs.
+// enabled dock tool of that name, or for a to-do list or question, the one in
+// its To-dos or Automatic Check-ins. Only enabled tools count, as in the web's dialogs.
 func destinationInProject(ctx context.Context, api API, container basecamp.FilingContainer, projectID int64) (int64, error) {
 	project, err := api.Projects().Get(ctx, projectID)
 	if err != nil {
@@ -408,6 +410,9 @@ func destinationInProject(ctx context.Context, api API, container basecamp.Filin
 	toolKind := container
 	if container == basecamp.FilingIntoTodolist {
 		toolKind = basecamp.FilingIntoTodoset
+	}
+	if container == basecamp.FilingIntoQuestion {
+		toolKind = basecamp.FilingIntoQuestionnaire
 	}
 	var enabled []basecamp.DockItem
 	var disabled *basecamp.DockItem
@@ -438,10 +443,11 @@ func destinationInProject(ctx context.Context, api API, container basecamp.Filin
 	}
 
 	// The candidates are what container_id takes: the tools themselves, or
-	// for a to-do list, the lists in every enabled To-dos tool.
+	// for a to-do list or question, those in every enabled tool that holds them.
 	candidates := make([]filingCandidate, 0, len(enabled))
 	plural := noun + " tools"
-	if container == basecamp.FilingIntoTodolist {
+	switch container {
+	case basecamp.FilingIntoTodolist:
 		plural = "to-do lists"
 		for _, tool := range enabled {
 			lists, err := api.Todolists().List(ctx, tool.ID, nil)
@@ -452,7 +458,18 @@ func destinationInProject(ctx context.Context, api API, container basecamp.Filin
 				candidates = append(candidates, filingCandidate{ID: list.ID, Title: list.Title})
 			}
 		}
-	} else {
+	case basecamp.FilingIntoQuestion:
+		plural = "check-in questions"
+		for _, tool := range enabled {
+			questions, err := api.Checkins().ListQuestions(ctx, tool.ID, nil)
+			if err != nil {
+				return 0, unreadable("destination_unreadable", fmt.Sprintf("Could not list the check-in questions in project %s's %s", project.Name, tool.Title), err)
+			}
+			for _, question := range questions.Questions {
+				candidates = append(candidates, filingCandidate{ID: question.ID, Title: question.Title})
+			}
+		}
+	default:
 		for _, tool := range enabled {
 			candidates = append(candidates, filingCandidate{ID: tool.ID, Title: tool.Title})
 		}

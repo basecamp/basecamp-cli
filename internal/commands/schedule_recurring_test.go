@@ -60,8 +60,8 @@ func TestScheduleUpdateRefusesAnEntryItCannotWriteBack(t *testing.T) {
 	for _, read := range []struct{ name, json, message, hint string }{
 		{
 			"recurring", recurringOccurrenceJSON,
-			"Schedule entry #789 is a recurring event, which this command can't update",
-			"Edit it in Basecamp: https://3.basecamp.com/99999/buckets/123/schedule_entries/789",
+			"Schedule entry #789 is a repeating event, which is changed by date",
+			"Add --date <YYYY-MM-DD> to change one date, and --future to change every later one too: basecamp schedule update 789 --date <YYYY-MM-DD> --project 123 --profile work. Or edit it in Basecamp: https://3.basecamp.com/99999/buckets/123/schedule_entries/789",
 		},
 		{
 			"moved", movedEntryJSON,
@@ -92,14 +92,15 @@ func TestScheduleUpdateRefusesAnEntryItCannotWriteBack(t *testing.T) {
 	}
 }
 
-// An update of a recurring event is refused, so showing one doesn't suggest it.
-func TestScheduleShowSuggestsNoUpdateOfARecurringEvent(t *testing.T) {
+// A recurring event is updated only by date, so showing one suggests that.
+func TestScheduleShowSuggestsUpdatingARecurringEventByDate(t *testing.T) {
 	api := &entryReadAPI{read: recurringOccurrenceJSON}
 	app, out := setupMessagesMockApp(t, api)
 	app.Flags.Hints = true
 
 	require.NoError(t, executeMessagesCommand(NewScheduleCmd(), app, "show", "789"))
 
-	assert.NotContains(t, out.String(), "basecamp schedule update")
+	assert.Contains(t, out.String(), "basecamp schedule update 789 --date")
+	assert.NotContains(t, out.String(), "basecamp schedule update 789 --summary")
 	assert.Contains(t, out.String(), "basecamp schedule show 789 --date")
 }

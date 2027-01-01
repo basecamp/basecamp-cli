@@ -125,7 +125,6 @@ func (c occurrenceCase) run(t *testing.T, target string) ([]string, error) {
 
 // Between them, these commands reach the entry through each shared extractor.
 var refusedOccurrenceCases = []occurrenceCase{
-	{"schedule update", NewScheduleCmd, "update %s --summary X"},
 	{"recordings trash", NewRecordingsCmd, "trash %s"},
 	{"recordings archive", NewRecordingsCmd, "archive %s"},
 	{"comments create", NewCommentsCmd, "create %s hello"},
@@ -160,13 +159,13 @@ func TestEntryURLAndIDStillReachTheEntry(t *testing.T) {
 		want   []string
 		wantID []string // when the bare ID asks differently from the URL
 	}{
-		{refusedOccurrenceCases[0], []string{"GET /99999/schedule_entries/789.json", "PUT /99999/schedule_entries/789.json"}, nil},
-		{refusedOccurrenceCases[1], []string{"PUT /99999/recordings/789/status/trashed.json"}, nil},
-		{refusedOccurrenceCases[2], []string{"PUT /99999/recordings/789/status/archived.json"}, nil},
-		{refusedOccurrenceCases[3], []string{"POST /99999/recordings/789/comments.json"}, nil},
-		{refusedOccurrenceCases[4], []string{"GET /99999/recordings/789/comments.json"}, nil},
-		{refusedOccurrenceCases[5], []string{"POST /99999/recordings/789/boosts.json"}, nil},
-		{refusedOccurrenceCases[6], []string{"POST /99999/recordings/789/subscription.json"}, nil},
+		{occurrenceCase{"schedule update", NewScheduleCmd, "update %s --summary X"}, []string{"GET /99999/schedule_entries/789.json", "PUT /99999/schedule_entries/789.json"}, nil},
+		{refusedOccurrenceCases[0], []string{"PUT /99999/recordings/789/status/trashed.json"}, nil},
+		{refusedOccurrenceCases[1], []string{"PUT /99999/recordings/789/status/archived.json"}, nil},
+		{refusedOccurrenceCases[2], []string{"POST /99999/recordings/789/comments.json"}, nil},
+		{refusedOccurrenceCases[3], []string{"GET /99999/recordings/789/comments.json"}, nil},
+		{refusedOccurrenceCases[4], []string{"POST /99999/recordings/789/boosts.json"}, nil},
+		{refusedOccurrenceCases[5], []string{"POST /99999/recordings/789/subscription.json"}, nil},
 		{
 			occurrenceCase{"attachments list", NewAttachmentsCmd, "list %s"},
 			[]string{"GET /99999/schedule_entries/789.json"},
@@ -324,6 +323,7 @@ func TestScheduleShowOccurrenceURLReadsItsComments(t *testing.T) {
 			assert.Equal(t, []string{
 				"basecamp comments create 1001 <text>",
 				"basecamp schedule entries --project 123 --schedule 456",
+				`basecamp schedule update 789 --date 20261022 --summary "..." --project 123`,
 				"basecamp comments list --all 1001",
 			}, env.cmds())
 		})
