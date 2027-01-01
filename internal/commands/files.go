@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"net/url"
 	"os"
@@ -2813,6 +2814,7 @@ func filesMoveError(err error, itemID, folderID int64) error {
 }
 
 func newFilesDownloadCmd(project *string) *cobra.Command {
+	var overwrite bool
 	var outDir string
 
 	cmd := &cobra.Command{
@@ -2830,7 +2832,10 @@ You can pass either an upload ID, a Basecamp URL, or a storage URL:
 Storage URLs (from attachments in rich text) are downloaded directly
 via the API. No --in flag is needed for storage URLs.
 
-Use --out - to stream the file to stdout (for piping to other commands).`,
+Use --out - to stream the file to stdout (for piping to other commands).
+
+A file of the same name is left alone unless you pass --overwrite. A name that
+starts with a dot is saved with an underscore in front.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
@@ -2879,7 +2884,7 @@ Use --out - to stream the file to stdout (for piping to other commands).`,
 				}
 				defer result.Body.Close()
 
-				filename, outputPath, bytesWritten, err := writeDownloadToFile(result, outDir, result.Filename)
+				filename, outputPath, bytesWritten, err := writeDownloadToFile(result, outDir, result.Filename, overwrite)
 				if err != nil {
 					return err
 				}
@@ -2925,7 +2930,7 @@ Use --out - to stream the file to stdout (for piping to other commands).`,
 			defer result.Body.Close()
 
 			fallback := fmt.Sprintf("upload-%d", uploadID)
-			filename, outputPath, bytesWritten, err := writeDownloadToFile(result, outDir, fallback)
+			filename, outputPath, bytesWritten, err := writeDownloadToFile(result, outDir, fallback, overwrite)
 			if err != nil {
 				return err
 			}
@@ -2959,6 +2964,7 @@ Use --out - to stream the file to stdout (for piping to other commands).`,
 	}
 
 	cmd.Flags().StringVarP(&outDir, "out", "o", "", "Output directory (default: current directory)")
+	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Replace a file of the same name")
 
 	// --out - means stream to stdout — exempt from the stdin dash guard.
 	allowDash(cmd, "flag:out")
@@ -2967,7 +2973,8 @@ Use --out - to stream the file to stdout (for piping to other commands).`,
 }
 
 // createFile creates a file for writing, creating parent directories if needed.
-func createFile(path string) (*os.File, error) {
+// It refuses a path that already exists, symlinks included, unless overwrite is set.
+func createFile(path string, overwrite bool) (*os.File, error) {
 	// Create parent directories if they don't exist
 	dir := filepath.Dir(path)
 	if dir != "." && dir != "" {
@@ -2975,7 +2982,33 @@ func createFile(path string) (*os.File, error) {
 			return nil, err
 		}
 	}
-	return os.Create(path)
+	if overwrite {
+		return os.Create(path)
+	}
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666) //nolint:gosec // G302: an ordinary user file, subject to umask
+}
+
+// downloadFilename turns the name a file has in Basecamp into the name it is
+// saved under: a single path element that is never hidden. A leading dot gets
+// an underscore in front.
+func downloadFilename(name string) string {
+	name = filepath.Base(name)
+	if strings.Trim(name, ".") == "" || name == string(filepath.Separator) {
+		return "download"
+	}
+	if strings.HasPrefix(name, ".") {
+		return "_" + name
+	}
+	return name
+}
+
+// discardPartial removes a file this download created but couldn't finish, so
+// that trying again isn't refused.
+func discardPartial(f *os.File, overwrite bool) {
+	if !overwrite {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+	}
 }
 
 // copyFileContent copies from reader to writer and returns bytes written.
@@ -2985,8 +3018,9 @@ func copyFileContent(dst *os.File, src io.Reader) (int64, error) {
 
 // writeDownloadToFile writes a DownloadResult to a file in outDir, using
 // result.Filename if available, otherwise fallbackName. Returns the sanitized
-// filename, output path, and bytes written.
-func writeDownloadToFile(result *basecamp.DownloadResult, outDir, fallbackName string) (filename, outputPath string, written int64, err error) {
+// filename, output path, and bytes written. An existing file is left alone
+// unless overwrite is set.
+func writeDownloadToFile(result *basecamp.DownloadResult, outDir, fallbackName string, overwrite bool) (filename, outputPath string, written int64, err error) {
 	dir := outDir
 	if dir == "" {
 		dir = "."
@@ -2996,10 +3030,7 @@ func writeDownloadToFile(result *basecamp.DownloadResult, outDir, fallbackName s
 	if filename == "" {
 		filename = fallbackName
 	}
-	filename = filepath.Base(filename)
-	if filename == "." || filename == "" {
-		filename = "download"
-	}
+	filename = downloadFilename(filename)
 	outputPath = filepath.Join(dir, filename)
 
 	// Verify the resolved path is within dir to prevent traversal attacks
@@ -3015,7 +3046,13 @@ func writeDownloadToFile(result *basecamp.DownloadResult, outDir, fallbackName s
 		return "", "", 0, output.ErrUsage("Invalid filename: path traversal detected")
 	}
 
-	outFile, err := createFile(outputPath)
+	outFile, err := createFile(outputPath, overwrite)
+	if errors.Is(err, fs.ErrExist) {
+		return "", "", 0, output.ErrUsageHint(
+			fmt.Sprintf("%s already exists", outputPath),
+			"Pass --overwrite to replace it, or --out <dir> to save somewhere else",
+		)
+	}
 	if err != nil {
 		return "", "", 0, fmt.Errorf("failed to create output file: %w", err)
 	}
@@ -3023,6 +3060,7 @@ func writeDownloadToFile(result *basecamp.DownloadResult, outDir, fallbackName s
 
 	written, err = copyFileContent(outFile, result.Body)
 	if err != nil {
+		discardPartial(outFile, overwrite)
 		return "", "", 0, fmt.Errorf("failed to write file: %w", err)
 	}
 	return filename, outputPath, written, nil

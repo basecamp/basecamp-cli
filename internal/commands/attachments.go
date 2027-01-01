@@ -228,6 +228,9 @@ Fetches the recording's rich text content, extracts <bc-attachment> elements,
 and downloads the referenced files in parallel. A file posted in a Ping or
 Campfire downloads from its chat line.
 
+Existing files are kept: a file whose name is taken is saved with a number
+added. A name that starts with a dot is saved with an underscore in front.
+
 You can pass a recording ID or URL:
   basecamp attachments download 789
   basecamp attachments download https://3.basecamp.com/0000123/buckets/456/messages/789
@@ -832,10 +835,7 @@ func uniqueFilename(dir string, used map[string]bool, name string) string {
 	if name == "" {
 		name = "download"
 	}
-	name = filepath.Base(name)
-	if name == "." || name == "" {
-		name = "download"
-	}
+	name = downloadFilename(name)
 	candidate := name
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
@@ -845,9 +845,9 @@ func uniqueFilename(dir string, used map[string]bool, name string) string {
 	return candidate
 }
 
-// fileExists returns true if the path exists on disk.
+// fileExists returns true if anything is at path, a symlink that points nowhere included.
 func fileExists(path string) bool {
-	_, err := os.Stat(path)
+	_, err := os.Lstat(path)
 	return err == nil
 }
 
@@ -873,7 +873,7 @@ func writeBodyToFile(body io.Reader, dir, name string) (outputPath string, writt
 		return "", 0, output.ErrUsage("Invalid filename: path traversal detected")
 	}
 
-	outFile, err := createFile(outputPath)
+	outFile, err := createFile(outputPath, false)
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to create output file: %w", err)
 	}
@@ -881,6 +881,7 @@ func writeBodyToFile(body io.Reader, dir, name string) (outputPath string, writt
 
 	written, err = io.Copy(outFile, body)
 	if err != nil {
+		discardPartial(outFile, false)
 		return "", 0, fmt.Errorf("failed to write file: %w", err)
 	}
 	return outputPath, written, nil
