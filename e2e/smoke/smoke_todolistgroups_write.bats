@@ -74,3 +74,21 @@ setup_file() {
   assert_success
   assert_json_value '.data.parent.id' "$QA_TODOLIST"
 }
+
+@test "todolistgroups to-list and todolists to-group turn a group into a list and back" {
+  run_smoke basecamp todolistgroups create "Smoke nested group $(date +%s)" \
+    --list "$QA_TODOLIST" -p "$QA_PROJECT" --json
+  assert_success
+  local gid
+  gid=$(echo "$output" | jq -r '.data.id')
+
+  run_smoke basecamp todolistgroups to-list "$gid" -p "$QA_PROJECT" --json
+  assert_success
+  assert_json_value '.data.id' "$gid"
+  assert_json_value '.data.parent.type' 'Todoset'
+
+  run_smoke basecamp todolists to-group "$gid" --into "$QA_TODOLIST" --visible-to-clients -p "$QA_PROJECT" --json
+  assert_success
+  assert_json_value '.data.id' "$gid"
+  assert_json_value '.data.parent.id' "$QA_TODOLIST"
+}

@@ -41,6 +41,7 @@ to disambiguate when needed.`,
 		newTodolistsCreateCmd(&project, &todosetID),
 		newTodolistsUpdateCmd(&project),
 		newTodolistsPositionCmd(&project),
+		newTodolistsToGroupCmd(&project),
 		newTodolistsCopyCmd(&project),
 		newRecordableTrashCmd("todolist"),
 		newRecordableArchiveCmd("todolist"),
@@ -990,7 +991,7 @@ func destinationFlagChanged(cmd *cobra.Command) bool {
 
 const todolistFilingNotes = "A top-level to-do list goes into a project's To-dos (--to-project, plus --to-todoset when the project has several); " +
 	"a group (a list inside a list) goes into a to-do list (--to-list, or --to-project when the project has one list) and stays a group there. " +
-	"--to-todoset for a group, or --to-list for a list, is refused. " +
+	"--to-todoset for a group, or --to-list for a list, is refused: todolists to-group and todolistgroups to-list turn one into the other within a project, keeping the id. " +
 	"The new list or group comes with its to-dos and has a NEW id (data.id; the original's is data.source_id). " +
 	"Basecamp refuses a group as the destination and an archived list."
 
@@ -1107,7 +1108,7 @@ func listFiling(cmd *cobra.Command, app *appctx.App, kind basecamp.FilingType, l
 	if dest.toList != "" {
 		return recordingFiling{}, output.ErrUsageHint(
 			fmt.Sprintf("%d (%s) is a to-do list, which goes into a project's To-dos, not into a list", list.ID, list.Name),
-			"Use --to-project <project>, and --to-todoset <id> when it has several To-dos",
+			fmt.Sprintf("Use --to-project <project>, and --to-todoset <id> when it has several To-dos. To make it a group in a list of its own project: basecamp todolists to-group %d --into <list>", list.ID),
 		)
 	}
 	todoset := &basecamp.Todoset{ID: list.Parent.ID, Title: list.Parent.Title, Bucket: list.Bucket}
@@ -1141,7 +1142,7 @@ func groupFiling(cmd *cobra.Command, app *appctx.App, kind basecamp.FilingType, 
 	if dest.toTodoset != "" {
 		return recordingFiling{}, output.ErrUsageHint(
 			fmt.Sprintf("%d (%s) is a group, which goes into a to-do list, not into To-dos", group.ID, group.Name),
-			"Use --to-list <list> (with --to-project <project> for a list name)",
+			fmt.Sprintf("Use --to-list <list> (with --to-project <project> for a list name). To make it a list of its own in its project: basecamp todolistgroups to-list %d", group.ID),
 		)
 	}
 	into := &basecamp.Todolist{ID: group.Parent.ID, Name: group.Parent.Title, Bucket: group.Bucket}

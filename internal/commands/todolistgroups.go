@@ -37,6 +37,7 @@ Todolist groups allow you to organize todolists into collapsible sections.`,
 		newTodolistgroupsUpdateCmd(),
 		newTodolistgroupsPositionCmd(&project),
 		newTodolistgroupsUngroupCmd(&project, &todolist),
+		newTodolistgroupsToListCmd(&project),
 		newTodolistsCopyCmd(&project),
 	)
 
