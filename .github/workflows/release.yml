@@ -80,7 +80,8 @@ jobs:
       - name: Run release quality gate
         run: |
           make check-lint-lockstep fmt-check vet lint test test-e2e provenance-check check-naming check-surface
-          go test -tags dev -race -count=1 ./...
+          # -timeout is per package; internal/connector outgrows Go's default 10m.
+          go test -tags dev -race -count=1 -timeout 30m ./...
 
       - name: Run govulncheck
         run: |
