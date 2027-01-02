@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,6 +24,14 @@ func ungroupServer(t *testing.T, parentType string) (*httptest.Server, *[]string
 		calls = append(calls, call)
 		if r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
+			if strings.HasSuffix(r.URL.Path, "/321.json") {
+				_, _ = w.Write([]byte(`{"id": 321, "name": "Launch", "visible_to_clients": true, "bucket": {"id": 777, "name": "P", "type": "Project"}, "parent": {"id": 300, "type": "Todoset"}}`))
+				return
+			}
+			if strings.HasSuffix(r.URL.Path, "/789.json") {
+				_, _ = w.Write([]byte(`{"id": 789, "name": "Later", "bucket": {"id": 777, "name": "P", "type": "Project"}, "parent": {"id": 300, "type": "Todoset"}}`))
+				return
+			}
 			_, _ = w.Write([]byte(`{"id": 456, "name": "Phase 1", "bucket": {"id": 777, "name": "P", "type": "Project"}, "parent": {"id": 321, "type": "` + parentType + `"}}`))
 			return
 		}
@@ -40,8 +49,11 @@ func TestTodolistgroupsUngroupMovesTheTodosIntoTheHoldingList(t *testing.T) {
 
 	assert.Equal(t, []string{
 		"GET /99999/todolists/456.json",
+		"GET /99999/todolists/321.json",
+		"GET /99999/todolists/456.json",
+		"GET /99999/todolists/321.json",
 		"DELETE /99999/todolists/321/groups/456.json?ungroup=true",
-	}, *calls)
+	}, *calls, "the group, its list, which clients see, whether they see the group, then the change")
 	var env struct {
 		Data map[string]any `json:"data"`
 	}
@@ -56,7 +68,7 @@ func TestTodolistgroupsUngroupIntoAnotherList(t *testing.T) {
 
 	require.NoError(t, executeCommand(NewTodolistgroupsCmd(), app, "ungroup", "456", "--list", "321", "--into", "789"))
 
-	assert.NotContains(t, *calls, "GET /99999/todolists/456.json", "--list names the holding list, so the group is not read")
+	assert.NotContains(t, *calls, "GET /99999/todolists/456.json", "--list names the holding list, and clients can't see 789, so the group is not read")
 	sent := (*calls)[len(*calls)-1]
 	assert.Contains(t, sent, "DELETE /99999/todolists/321/groups/456.json?")
 	assert.Contains(t, sent, "ungroup=true")

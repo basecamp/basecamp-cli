@@ -19,6 +19,7 @@ import (
 	"github.com/basecamp/basecamp-cli/internal/appctx"
 	"github.com/basecamp/basecamp-cli/internal/completion"
 	"github.com/basecamp/basecamp-cli/internal/dateparse"
+	"github.com/basecamp/basecamp-cli/internal/exposure"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/richtext"
 	"github.com/basecamp/basecamp-cli/internal/urlarg"
@@ -2728,7 +2729,7 @@ func fileTodos(cmd *cobra.Command, kind basecamp.FilingType, args []string, toPr
 			return err
 		}
 	} else if cmd.Flags().Changed(visibleToClientsFlag) {
-		return output.ErrUsage("--visible-to-clients applies only with --to-list or --to-project: a copy in the to-do's own list is as visible as the to-do")
+		return output.ErrUsage("--visible-to-clients applies only with --to-list or --to-project. To copy one hidden in the trash within its own list, name that list")
 	}
 
 	app := appctx.FromContext(cmd.Context())
@@ -2804,7 +2805,7 @@ func fileTodos(cmd *cobra.Command, kind basecamp.FilingType, args []string, toPr
 		}
 		// A to-do follows the list it is in, a moment later; a loose one is
 		// always hidden.
-		todo.VisibleToClients = home != nil && home.VisibleToClients
+		todo.VisibleToClients = home != nil && home.VisibleToClients && !exposure.KeptHidden(todo.Status, todo.VisibleToClients)
 		filing := todoFiling(app, kind, todo, into, includeComments)
 		if filing.exposes = into.VisibleToClients && !todo.VisibleToClients; filing.exposes && flagValue(cmd, visibleToClientsFlag) != "true" {
 			what := "the to-do and its comments"
@@ -2917,7 +2918,7 @@ func todoShowsClients(ctx context.Context, app *appctx.App, todo *basecamp.Todo,
 	if err != nil || !seen {
 		return false, err
 	}
-	if todo.Parent == nil || todo.Parent.Type != "Todolist" {
+	if todo.Parent == nil || todo.Parent.Type != "Todolist" || exposure.KeptHidden(todo.Status, todo.VisibleToClients) {
 		return true, nil
 	}
 	list, err := app.Account().Todolists().Get(ctx, todo.Parent.ID)

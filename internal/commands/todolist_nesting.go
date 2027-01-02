@@ -191,10 +191,7 @@ func refuseShowingClients(list, dest *basecamp.Todolist, what string, allowed bo
 // hiddenFromClientsError refuses to put something hidden from clients in dest,
 // which they can see. what names what would be shown to them.
 func hiddenFromClientsError(id int64, name string, dest *basecamp.Todolist, what string) error {
-	return output.ErrUsageHint(
-		fmt.Sprintf("%d (%s) is hidden from clients, and %d (%s) is visible to them, so %s would be too", id, name, dest.ID, dest.Name, what),
-		"Pick a list hidden from clients. Pass --visible-to-clients only once the person you work for has agreed that clients may see it",
-	)
+	return showsClientsError(id, name, dest.ID, dest.Name, "list", what)
 }
 
 // clientsSee reports whether clients can see what is in a to-do list or group.

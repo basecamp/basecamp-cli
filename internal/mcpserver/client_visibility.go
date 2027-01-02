@@ -7,57 +7,77 @@ import (
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
 	"github.com/basecamp/mcp/catalog"
+
+	"github.com/basecamp/basecamp-cli/internal/exposure"
 )
 
 // A to-do list group or to-do takes on the client visibility of the list it
-// goes into, so a move or copy can show clients what was hidden from them.
+// goes into, a card or column that of its card table, a document, file or
+// folder that of its folder, and a check-in answer that of its question. So a
+// move or copy can show clients what was hidden from them.
 // Basecamp does that without asking. These actions refuse it unless the call
 // sets allow_visible_to_clients, which never reaches Basecamp.
 const allowClientsParam = "allow_visible_to_clients"
 
-const allowClientsDescription = syntheticSummaryTag + "set to true only once the person you work for has agreed that clients may see it. " +
-	"Without it, a to-do, to-do list or group hidden from clients is refused when it would go where they can see it, and nothing is changed. It is checked before the request and not sent to Basecamp."
-
-const askBeforeShowingClients = "Nothing was changed. Use a list hidden from clients, or ask the person you work for, and pass " + allowClientsParam + " true only once they agree that clients may see it"
-
-// parentMoves are the model operations whose parent_id puts a to-do, list or
-// group somewhere else, by operation ID, with the parameter naming what moves.
-var parentMoves = map[string]string{
-	"RepositionTodo":          "todoId",
-	"RepositionTodolist":      "todolistId",
-	"RepositionTodolistGroup": "groupId",
-	"UngroupTodolistGroup":    "groupId",
+// allowClientsDescription describes the parameter for an action that moves what.
+func allowClientsDescription(what string) string {
+	return syntheticSummaryTag + "set to true only once the person you work for has agreed that clients may see it. " +
+		"Without it, " + what + " hidden from clients is refused when it would go where they can see it, and nothing is changed. It is checked before the request and not sent to Basecamp."
 }
 
-// installAllowClientsParam declares allow_visible_to_clients on parentMoves.
-// Each must still be there and take a parent_id, so a model sync that renames
-// one stops the load instead of leaving it unchecked.
+const askBeforeShowingClients = "Nothing was changed. Pick a destination hidden from clients, or ask the person you work for, and pass " + allowClientsParam + " true only once they agree that clients may see it"
+
+// checkedMove is a model operation that puts something somewhere else: the
+// parameters naming what moves and where to, and what it moves in words.
+type checkedMove struct {
+	source, place string
+	what          string
+	// home names the parameter that stands for place when that is left out.
+	home string
+	// check returns the refusal for a move that would show clients something.
+	check func(ctx context.Context, api API, m checkedMove, sourceID, placeID int64) error
+}
+
+// checkedMoves are those operations by ID.
+var checkedMoves = map[string]checkedMove{
+	"RepositionTodo":          {source: "todoId", place: "parent_id", what: "a to-do", check: refuseShowingTodos},
+	"RepositionTodolist":      {source: "todolistId", place: "parent_id", what: "a to-do list or group", check: refuseShowingTodos},
+	"RepositionTodolistGroup": {source: "groupId", place: "parent_id", what: "a group", check: refuseShowingTodos},
+	"UngroupTodolistGroup":    {source: "groupId", place: "parent_id", what: "a group", check: refuseShowingTodos, home: "todolistId"},
+	"MoveCard":                {source: "cardId", place: "column_id", what: "a card", check: refuseShowingPlaced},
+	"MoveCardColumn":          {source: "source_id", place: "target_id", what: "a column", check: refuseShowingPlaced},
+	"MoveRecordingToVault":    {source: "recordingId", place: "parent_id", what: "a document, file or folder", check: refuseShowingPlaced},
+}
+
+// installAllowClientsParam declares allow_visible_to_clients on checkedMoves.
+// Each must still be there and take both parameters, so a model sync that
+// renames one stops the load instead of leaving it unchecked.
 func installAllowClientsParam(cat *catalog.Catalog) error {
 	found := 0
 	for _, d := range cat.Domains {
 		for _, op := range d.Operations {
-			source, ok := parentMoves[op.ID]
+			m, ok := checkedMoves[op.ID]
 			if !ok {
 				continue
 			}
 			found++
-			if !takesParam(op, source) || !takesParam(op, "parent_id") || takesParam(op, allowClientsParam) {
-				return fmt.Errorf("operation %q must take %q and \"parent_id\", and not %q", op.ID, source, allowClientsParam)
+			if !takesParam(op, m.source) || !takesParam(op, m.place) || takesParam(op, allowClientsParam) {
+				return fmt.Errorf("operation %q must take %q and %q, and not %q", op.ID, m.source, m.place, allowClientsParam)
 			}
 			if properties, ok := op.Body["properties"].(map[string]any); ok {
-				properties[allowClientsParam] = map[string]any{"type": "boolean", "description": allowClientsDescription}
+				properties[allowClientsParam] = map[string]any{"type": "boolean", "description": allowClientsDescription(m.what)}
 				continue
 			}
 			op.Params = append(op.Params, catalog.Param{
 				Name:        allowClientsParam,
 				In:          "query",
-				Description: allowClientsDescription,
+				Description: allowClientsDescription(m.what),
 				Schema:      map[string]any{"type": "boolean"},
 			})
 		}
 	}
-	if found != len(parentMoves) {
-		return fmt.Errorf("the model serves %d of the %d operations that need %q", found, len(parentMoves), allowClientsParam)
+	if found != len(checkedMoves) {
+		return fmt.Errorf("the model serves %d of the %d operations that need %q", found, len(checkedMoves), allowClientsParam)
 	}
 	return nil
 }
@@ -87,10 +107,10 @@ func takeAllowClients(params map[string]any) (bool, error) {
 	return allowed, nil
 }
 
-// refuseShowingClients stops one of parentMoves that would show clients what is
+// refuseShowingClients stops one of checkedMoves that would show clients what is
 // hidden from them, unless the call allows it.
 func refuseShowingClients(ctx context.Context, api API, op *catalog.Operation, params map[string]any) error {
-	name, ok := parentMoves[op.ID]
+	m, ok := checkedMoves[op.ID]
 	if !ok {
 		return nil
 	}
@@ -98,29 +118,51 @@ func refuseShowingClients(ctx context.Context, api API, op *catalog.Operation, p
 	if err != nil {
 		return err
 	}
-	if params["parent_id"] == nil {
+	place := m.place
+	if params[place] == nil && m.home != "" {
+		place = m.home
+	}
+	if params[place] == nil {
 		if allowed {
-			return fmt.Errorf("nothing was changed: %s applies only with a parent_id to move it to", allowClientsParam)
+			return fmt.Errorf("nothing was changed: %s applies only with a %s to move it to", allowClientsParam, m.place)
 		}
 		return nil
 	}
 	// Basecamp reads an ID leniently ("456x"), so one that isn't plain is
 	// refused rather than checked as one record and sent on as another.
-	parentID, err := recordID(params["parent_id"])
+	placeID, err := recordID(params[place])
 	if err != nil {
-		return fmt.Errorf("parameter \"parent_id\": %w", err)
+		return fmt.Errorf("parameter %q: %w", place, err)
 	}
-	sourceID, err := recordID(params[name])
+	sourceID, err := recordID(params[m.source])
 	if err != nil {
-		return fmt.Errorf("parameter %q: %w", name, err)
+		return fmt.Errorf("parameter %q: %w", m.source, err)
 	}
 	if allowed {
 		return nil
 	}
+	return m.check(ctx, api, m, sourceID, placeID)
+}
 
+// refuseShowingPlaced checks a card, column or file going into a column, card
+// table or folder.
+func refuseShowingPlaced(ctx context.Context, api API, m checkedMove, sourceID, placeID int64) error {
+	shown, err := exposure.Check(ctx, api, sourceID, placeID)
+	if err != nil {
+		return fmt.Errorf("nothing was changed: could not check whether clients would see %s %d in %s %d (a move to another project gives a recording a new ID): %w. "+
+			"Pass %s true only once the person you work for agrees that clients may see it", m.source, sourceID, m.place, placeID, err, allowClientsParam)
+	}
+	if shown == nil {
+		return nil
+	}
+	return errors.New(wouldShowClients(shown.Source.ID, shown.Source.Title, shown.Place.ID, shown.Place.Title))
+}
+
+// refuseShowingTodos checks a to-do, list or group going into a list or group.
+func refuseShowingTodos(ctx context.Context, api API, m checkedMove, sourceID, parentID int64) error {
 	dest, visible, err := clientsSeeInto(ctx, api, parentID)
 	if err != nil {
-		return fmt.Errorf("nothing was changed: could not read parent_id %d to check whether clients can see it: %w", parentID, err)
+		return fmt.Errorf("nothing was changed: could not read to-do list %d to check whether clients can see it: %w", parentID, err)
 	}
 	if !visible {
 		return nil
@@ -130,12 +172,12 @@ func refuseShowingClients(ctx context.Context, api API, op *catalog.Operation, p
 		visible, err = clientsSeeRecording(ctx, api, source)
 	}
 	if err != nil {
-		return fmt.Errorf("nothing was changed: could not read %s %d to check whether clients can see it (a move gives a recording a new ID): %w", name, sourceID, err)
+		return fmt.Errorf("nothing was changed: could not read %s %d to check whether clients can see it (a move gives a recording a new ID): %w", m.source, sourceID, err)
 	}
 	if visible {
 		return nil
 	}
-	return errors.New(wouldShowClients(source.ID, source.Title, dest))
+	return errors.New(wouldShowClients(source.ID, source.Title, dest.ID, dest.Title))
 }
 
 // refuseMovingAsFile stops move_recording_to_vault from moving anything but a
@@ -165,8 +207,8 @@ func refuseMovingAsFile(ctx context.Context, api API, op *catalog.Operation, par
 		"Use basecamp_recordings move, or for a to-do, to-do list or group within its project, the reposition actions of basecamp_todos", id, recording.Type)
 }
 
-func wouldShowClients(id int64, title string, dest *basecamp.Todolist) string {
-	return fmt.Sprintf("%d (%s) is hidden from clients, and %d (%s) is visible to them, so this would show it to them with everything in it. %s", id, title, dest.ID, dest.Title, askBeforeShowingClients)
+func wouldShowClients(id int64, title string, placeID int64, placeTitle string) string {
+	return fmt.Sprintf("%d (%s) is hidden from clients, and %d (%s) is visible to them, so this would show it to them with everything in it. %s", id, title, placeID, placeTitle, askBeforeShowingClients)
 }
 
 // clientsSeeInto reads the to-do list or group a move or copy names as its
@@ -199,6 +241,9 @@ func clientsSeeList(ctx context.Context, api API, list *basecamp.Todolist) (bool
 // clientsSeeRecording reports whether clients can see a to-do, to-do list or
 // group.
 func clientsSeeRecording(ctx context.Context, api API, recording *basecamp.Recording) (bool, error) {
+	if exposure.KeptHidden(recording.Status, recording.VisibleToClients) {
+		return false, nil
+	}
 	if recording.Type == "Todolist" && (recording.Parent == nil || recording.Parent.Type != "Todolist") {
 		return recording.VisibleToClients, nil
 	}

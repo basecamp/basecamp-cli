@@ -12,6 +12,7 @@ import (
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
 
 	"github.com/basecamp/basecamp-cli/internal/appctx"
+	"github.com/basecamp/basecamp-cli/internal/exposure"
 	"github.com/basecamp/basecamp-cli/internal/output"
 	"github.com/basecamp/basecamp-cli/internal/urlarg"
 )
@@ -1198,6 +1199,13 @@ func groupFiling(cmd *cobra.Command, app *appctx.App, kind basecamp.FilingType, 
 			fmt.Sprintf("Reorder it there with: basecamp todolistgroups move %d --position <position>", group.ID),
 		)
 	}
+	keptHidden := exposure.KeptHidden(group.Status, group.VisibleToClients)
+	if !destinationSet && keptHidden {
+		var err error
+		if into, err = app.Account().Todolists().Get(cmd.Context(), group.Parent.ID); err != nil {
+			return recordingFiling{}, convertSDKError(err)
+		}
+	}
 	if into.VisibleToClients {
 		// A group follows its list, and Basecamp updates it a moment after the
 		// list, so the list it is in answers for it.
@@ -1208,7 +1216,7 @@ func groupFiling(cmd *cobra.Command, app *appctx.App, kind basecamp.FilingType, 
 				return recordingFiling{}, convertSDKError(err)
 			}
 		}
-		group.VisibleToClients = home.VisibleToClients
+		group.VisibleToClients = home.VisibleToClients && !keptHidden
 	}
 	what := "the group"
 	if kind == basecamp.FilingCopy {
