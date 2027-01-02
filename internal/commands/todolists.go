@@ -776,6 +776,7 @@ func rejectVisibilityWithReposition(cmd *cobra.Command) error {
 func addToListFlags(cmd *cobra.Command, toProject, toList *string, verb string) {
 	cmd.Flags().StringVar(toProject, "to-project", "", verb+" into this project (ID or name); add --to-list unless it has one to-do list")
 	cmd.Flags().StringVar(toList, "to-list", "", verb+" into this to-do list (ID, URL, or a name with --to-project)")
+	cmd.Flags().Bool(visibleToClientsFlag, false, "Allow a to-do hidden from clients to become visible to them")
 }
 
 // validateToListFlags checks --to-project and --to-list before any request.
@@ -1007,6 +1008,7 @@ func (d *todolistDestination) addFlags(cmd *cobra.Command, verb string) {
 const (
 	visibleToClientsFlag  = "visible-to-clients"
 	visibleToClientsUsage = "For a group: allow one hidden from clients to become visible to them"
+	clientsSeeItNow       = "clients can see it now"
 )
 
 func destinationFlagChanged(cmd *cobra.Command) bool {
@@ -1249,7 +1251,7 @@ func readFiledTodolist(app *appctx.App, source *basecamp.Todolist, exposed bool)
 		}
 		note := ""
 		if exposed {
-			note = "; clients can see it now"
+			note = clientsSeeItNow
 		}
 		return filedRecording{
 			result: filedTodolistResult{Todolist: list, SourceID: source.ID},

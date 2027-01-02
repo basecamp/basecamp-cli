@@ -15,6 +15,7 @@ import (
 
 func newTodolistgroupsUngroupCmd(project, todolist *string) *cobra.Command {
 	var into string
+	var visibleToClients bool
 
 	cmd := &cobra.Command{
 		Use:   "ungroup <id>",
@@ -23,18 +24,26 @@ func newTodolistgroupsUngroupCmd(project, todolist *string) *cobra.Command {
 the list or group --into names (in the same project), and the emptied group
 is trashed. A group with comments is left in place, empty.
 
+To-dos take on their list's visibility to clients. A group hidden from clients
+is therefore refused when --into is visible to them, unless you pass
+--visible-to-clients.
+
   basecamp todolistgroups ungroup 456
   basecamp todolistgroups ungroup 456 --into 789`,
 		Args: cobra.ExactArgs(1),
 		Annotations: map[string]string{
 			"agent_notes": "The group's to-dos keep their ids; only their list changes. " +
 				"--into must be a to-do list or group in the same project; Basecamp answers 404 otherwise. " +
-				"The holding list is read from the group unless --list names it.",
+				"The holding list is read from the group unless --list names it. " +
+				"Never add --visible-to-clients on your own: it shows the group's to-dos and their comments to clients, so ask the person first.",
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := appctx.FromContext(cmd.Context())
 			if app == nil {
 				return fmt.Errorf("app not initialized")
+			}
+			if cmd.Flags().Changed(visibleToClientsFlag) && into == "" {
+				return output.ErrUsage("--visible-to-clients applies only with --into: the group's own list keeps its to-dos as visible as they are")
 			}
 
 			scope := newFollowUpScope(app)
@@ -91,8 +100,18 @@ is trashed. A group with comments is left in place, empty.
 			if intoID != 0 {
 				opts = &basecamp.UngroupOptions{ParentID: intoID}
 			}
+			exposes := false
+			if intoID != 0 {
+				if exposes, err = ungroupShowsClients(cmd, app, groupID, intoID, visibleToClients); err != nil {
+					return err
+				}
+			}
 			if err := groups.Ungroup(cmd.Context(), holderID, groupID, opts); err != nil {
-				return convertSDKError(err)
+				err = convertSDKError(err)
+				if exposes && !refusedBeforeFiling(output.AsError(err)) {
+					return sayClientsMaySee(err, "the group's to-dos")
+				}
+				return err
 			}
 
 			// Best-effort: the write needs only the group and its list, so a
@@ -110,6 +129,10 @@ is trashed. A group with comments is left in place, empty.
 			if intoID != 0 {
 				destination = intoID
 			}
+			summary := fmt.Sprintf("Group ungrouped; its to-dos are in %d", destination)
+			if exposes {
+				summary += "; clients can see them now"
+			}
 			list := fmt.Sprintf("basecamp todos list --list %d", destination)
 			if projectID != "" {
 				list += " --in " + projectID
@@ -119,7 +142,7 @@ is trashed. A group with comments is left in place, empty.
 				"ungrouped":   true,
 				"todolist_id": destination,
 			},
-				output.WithSummary(fmt.Sprintf("Group ungrouped; its to-dos are in %d", destination)),
+				output.WithSummary(summary),
 				output.WithBreadcrumbs(output.Breadcrumb{
 					Action:      "list",
 					Cmd:         list + scope.args(app.Config.AccountID),
@@ -129,7 +152,34 @@ is trashed. A group with comments is left in place, empty.
 		},
 	}
 
+	cmd.Flags().BoolVar(&visibleToClients, visibleToClientsFlag, false, "With --into: allow to-dos hidden from clients to become visible to them")
 	cmd.Flags().StringVar(&into, "into", "", "To-do list or group ID to move the to-dos into (default: the list holding the group)")
 
 	return cmd
+}
+
+// ungroupShowsClients reports whether ungrouping into another list makes the
+// group's to-dos visible to clients when they were hidden, and refuses it
+// unless allowed.
+func ungroupShowsClients(cmd *cobra.Command, app *appctx.App, groupID, intoID int64, allowed bool) (bool, error) {
+	todolists := app.Account().Todolists()
+	dest, err := todolists.Get(cmd.Context(), intoID)
+	if err != nil {
+		return false, convertSDKError(err)
+	}
+	seen, err := clientsSee(cmd.Context(), app, dest)
+	if err != nil || !seen {
+		return false, err
+	}
+	group, err := todolists.Get(cmd.Context(), groupID)
+	if err != nil {
+		return false, convertSDKError(err)
+	}
+	if seen, err = clientsSee(cmd.Context(), app, group); err != nil || seen {
+		return false, err
+	}
+	if !allowed {
+		return false, hiddenFromClientsError(group.ID, group.Name, dest, "its to-dos and their comments")
+	}
+	return true, nil
 }

@@ -56,10 +56,11 @@ func TestTodolistgroupsUngroupIntoAnotherList(t *testing.T) {
 
 	require.NoError(t, executeCommand(NewTodolistgroupsCmd(), app, "ungroup", "456", "--list", "321", "--into", "789"))
 
-	require.Len(t, *calls, 1, "--list names the holding list, so the group is not read")
-	assert.Contains(t, (*calls)[0], "DELETE /99999/todolists/321/groups/456.json?")
-	assert.Contains(t, (*calls)[0], "ungroup=true")
-	assert.Contains(t, (*calls)[0], "parent_id=789")
+	assert.NotContains(t, *calls, "GET /99999/todolists/456.json", "--list names the holding list, so the group is not read")
+	sent := (*calls)[len(*calls)-1]
+	assert.Contains(t, sent, "DELETE /99999/todolists/321/groups/456.json?")
+	assert.Contains(t, sent, "ungroup=true")
+	assert.Contains(t, sent, "parent_id=789")
 	var env struct {
 		Data map[string]any `json:"data"`
 	}

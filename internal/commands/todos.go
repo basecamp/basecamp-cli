@@ -2482,14 +2482,18 @@ Reorder within its list, or move to another list in the same project and keep
 its ID, with --to (1 = top) and --list:
   basecamp todos move 789 --to 1
   basecamp todos move 789 --to 1 --list "Sprint 1" --in myproject
-  basecamp todos move <todo-url> --to 1 --list <todolist-url>`,
+  basecamp todos move <todo-url> --to 1 --list <todolist-url>
+
+A to-do takes on its list's visibility to clients, so one hidden from clients
+goes into a list they can see only with --visible-to-clients.`,
 		Annotations: map[string]string{
 			"agent_notes": "--to-project/--to-list file the to-dos into a to-do list in any project (the web's Move…): --to-list takes a list ID, URL, or a name looked up in --to-project; --to-project alone needs a project with one to-do list. " +
 				"Several IDs move one by one; each is reported, and the command fails if any failed, naming which moved. " +
 				"A filed to-do gets a NEW id (data.id; the old one is data.source_id); the old id stops accepting changes, and reading it follows the move. " +
 				"Basecamp refuses a group as the destination (use its list), an archived list, and the list the to-do is already in. " +
 				"--to/--list reorder one to-do or move it to another list in its own project, keeping its id; a --list in another project fails with the --to-project command to run. " +
-				"--to-project/--to-list cannot be combined with --to, --position or --list.",
+				"--to-project/--to-list cannot be combined with --to, --position or --list. " +
+				todoVisibilityNotes,
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
@@ -2524,6 +2528,9 @@ its ID, with --to (1 = top) and --list:
 			if position == 0 {
 				return output.ErrUsage("--to is required (1 = top)")
 			}
+			if cmd.Flags().Changed(visibleToClientsFlag) && list == "" {
+				return output.ErrUsage("--visible-to-clients applies only to a to-do moved to another list with --to-list, --to-project or --list")
+			}
 
 			// Extract todo ID and project from URL if provided
 			todoIDStr, todoProjectID, err := extractWithProject(args[0])
@@ -2538,6 +2545,7 @@ its ID, with --to (1 = top) and --list:
 
 			// Resolve destination todolist when --list is provided
 			var parentID *int64
+			exposes := false
 			if list != "" {
 				listIDStr, listProjectID, err := extractWithProject(list)
 				if err != nil {
@@ -2577,7 +2585,7 @@ its ID, with --to (1 = top) and --list:
 
 				// The reposition only moves a to-do between lists of its own
 				// project. Both URLs name their projects, so a mismatch is
-				// refused here; requireListInTodosProject reads both otherwise.
+				// refused here; readListInTodosProject reads both otherwise.
 				if todoProjectID != "" && listProjectID != "" && resolvedProject != listProjectID {
 					return foreignListError(todoID, todoProjectID, listIDStr, listProjectID)
 				}
@@ -2598,20 +2606,39 @@ its ID, with --to (1 = top) and --list:
 				if parseErr != nil {
 					return output.ErrUsage("Invalid todolist ID")
 				}
-				if err := requireListInTodosProject(cmd, app, todoID, listID); err != nil {
+				todo, destination, err := readListInTodosProject(cmd, app, todoID, listID)
+				if err != nil {
 					return err
+				}
+				if destination == nil && cmd.Flags().Changed(visibleToClientsFlag) {
+					return output.ErrUsage("--visible-to-clients does not apply: a to-do directly in To-dos, in no list, is always hidden from clients")
+				}
+				if destination != nil {
+					if exposes, err = todoShowsClients(cmd.Context(), app, todo, destination); err != nil {
+						return err
+					}
+					if exposes && flagValue(cmd, visibleToClientsFlag) != "true" {
+						return hiddenFromClientsError(todo.ID, todo.Title, destination, "the to-do and its comments")
+					}
 				}
 				parentID = &listID
 			}
 
 			err = app.Account().Todos().Reposition(cmd.Context(), todoID, position, parentID)
 			if err != nil {
-				return convertSDKError(err)
+				err = convertSDKError(err)
+				if exposes && !refusedBeforeFiling(output.AsError(err)) {
+					return sayClientsMaySee(err, "it")
+				}
+				return err
 			}
 
 			summary := fmt.Sprintf("Moved todo #%d to position %d", todoID, position)
 			if parentID != nil {
 				summary = fmt.Sprintf("Moved todo #%d to list #%d at position %d", todoID, *parentID, position)
+			}
+			if exposes {
+				summary += "; " + clientsSeeItNow
 			}
 
 			response := map[string]any{"repositioned": true, "position": position}
@@ -2640,6 +2667,10 @@ its ID, with --to (1 = top) and --list:
 	return guardFilingFlags(cmd)
 }
 
+const todoVisibilityNotes = "A to-do takes on its list's visibility to clients, so one hidden from clients is refused when the destination list is visible to them. " +
+	"Never add --visible-to-clients on your own: it shows the to-do and its comments to clients, so ask the person first. " +
+	"A public link on the destination list shows the to-do to anyone who has the link, and nothing here detects one."
+
 func newTodosCopyCmd() *cobra.Command {
 	var toProject, toList string
 	var includeComments bool
@@ -2656,6 +2687,9 @@ With no destination, each copy goes into the list its to-do is in:
   basecamp todos copy 789 790 791 --to-list 1069479999 --include-comments
   basecamp todos copy 789 --to-list https://3.basecamp.com/0000123/buckets/456/todolists/321
 
+A to-do takes on its list's visibility to clients, so one hidden from clients
+is copied into a list they can see only with --visible-to-clients.
+
 Basecamp makes each copy in the background; the command waits for it and
 shows the new to-dos.`,
 		Annotations: map[string]string{
@@ -2664,7 +2698,8 @@ shows the new to-dos.`,
 				"Several IDs copy one by one; each is reported, and the command fails if any failed, naming which were copied. " +
 				"Output is the new to-do; its id is data.id and the original's is data.source_id. " +
 				"Basecamp refuses a group as the destination (use its list) and an archived list. " +
-				"Never re-run a copy that failed with in_progress or a may-have-started hint: each run makes another copy; check an in_progress one with basecamp filings show <filing id>.",
+				"Never re-run a copy that failed with in_progress or a may-have-started hint: each run makes another copy; check an in_progress one with basecamp filings show <filing id>. " +
+				todoVisibilityNotes,
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
@@ -2692,6 +2727,8 @@ func fileTodos(cmd *cobra.Command, kind basecamp.FilingType, args []string, toPr
 		if err := validateToListFlags(toProject, toList); err != nil {
 			return err
 		}
+	} else if cmd.Flags().Changed(visibleToClientsFlag) {
+		return output.ErrUsage("--visible-to-clients applies only with --to-list or --to-project: a copy in the to-do's own list is as visible as the to-do")
 	}
 
 	app := appctx.FromContext(cmd.Context())
@@ -2765,7 +2802,18 @@ func fileTodos(cmd *cobra.Command, kind basecamp.FilingType, args []string, toPr
 				fmt.Sprintf("Reorder it there with: basecamp todos move %d --to <position>", todo.ID),
 			)
 		}
-		filings = append(filings, todoFiling(app, kind, todo, into, includeComments))
+		// A to-do follows the list it is in, a moment later; a loose one is
+		// always hidden.
+		todo.VisibleToClients = home != nil && home.VisibleToClients
+		filing := todoFiling(app, kind, todo, into, includeComments)
+		if filing.exposes = into.VisibleToClients && !todo.VisibleToClients; filing.exposes && flagValue(cmd, visibleToClientsFlag) != "true" {
+			what := "the to-do and its comments"
+			if kind == basecamp.FilingCopy {
+				what = "the copy"
+			}
+			return hiddenFromClientsError(todo.ID, todo.Title, into, what)
+		}
+		filings = append(filings, filing)
 	}
 	return runFilings(cmd, app, scope, filings)
 }
@@ -2821,7 +2869,13 @@ func todoFiling(app *appctx.App, kind basecamp.FilingType, todo *basecamp.Todo, 
 			if err != nil {
 				return filedRecording{}, err
 			}
-			return filedTodo(filed, todo.ID), nil
+			result := filedTodo(filed, todo.ID)
+			// What landed can read as hidden until Basecamp catches up with
+			// its list.
+			if (list.VisibleToClients || filed.VisibleToClients) && !todo.VisibleToClients {
+				result.note = clientsSeeItNow
+			}
+			return result, nil
 		},
 	}
 }
@@ -2855,35 +2909,56 @@ func filedTodo(todo *basecamp.Todo, sourceID int64) filedRecording {
 	}
 }
 
-// requireListInTodosProject refuses a --list in another project before the
+// todoShowsClients reports whether putting a to-do in dest, a list or group,
+// makes it visible to clients when it was hidden. A to-do follows the list it
+// is in; a loose one is always hidden.
+func todoShowsClients(ctx context.Context, app *appctx.App, todo *basecamp.Todo, dest *basecamp.Todolist) (bool, error) {
+	seen, err := clientsSee(ctx, app, dest)
+	if err != nil || !seen {
+		return false, err
+	}
+	if todo.Parent == nil || todo.Parent.Type != "Todolist" {
+		return true, nil
+	}
+	list, err := app.Account().Todolists().Get(ctx, todo.Parent.ID)
+	if err != nil {
+		return false, convertSDKError(err)
+	}
+	seen, err = clientsSee(ctx, app, list)
+	return !seen, err
+}
+
+// readListInTodosProject reads a to-do and the --list it is to move into, and
+// refuses a --list in another project before the
 // reposition, which only moves a to-do within its own project. The reposition
-// also takes the project's To-dos, which moves the to-do out of its list.
-func requireListInTodosProject(cmd *cobra.Command, app *appctx.App, todoID, listID int64) error {
+// also takes the project's To-dos, which moves the to-do out of its list; the
+// list is nil then.
+func readListInTodosProject(cmd *cobra.Command, app *appctx.App, todoID, listID int64) (*basecamp.Todo, *basecamp.Todolist, error) {
 	todo, err := app.Account().Todos().Get(cmd.Context(), todoID)
 	if err != nil {
-		return convertSDKError(err)
+		return nil, nil, convertSDKError(err)
 	}
 	list, err := app.Account().Todolists().Get(cmd.Context(), listID)
 	if err != nil && basecamp.AsError(err).Code == basecamp.CodeNotFound {
 		todoset, todosetErr := app.Account().Todosets().Get(cmd.Context(), listID)
 		if todosetErr != nil {
-			return convertSDKError(err)
+			return nil, nil, convertSDKError(err)
 		}
 		if todo.Bucket == nil || todoset.Bucket == nil || todo.Bucket.ID == todoset.Bucket.ID {
-			return nil
+			return todo, nil, nil
 		}
-		return output.ErrUsageHint(
+		return nil, nil, output.ErrUsageHint(
 			fmt.Sprintf("To-dos %d is in project %d, not in the to-do's project %d", todoset.ID, todoset.Bucket.ID, todo.Bucket.ID),
 			fmt.Sprintf("--list only moves a to-do within its project, and Basecamp moves one to another project only into a to-do list: basecamp todos move %d --to-project %d --to-list <list>", todo.ID, todoset.Bucket.ID),
 		)
 	}
 	if err != nil {
-		return convertSDKError(err)
+		return nil, nil, convertSDKError(err)
 	}
 	if todo.Bucket == nil || list.Bucket == nil || todo.Bucket.ID == list.Bucket.ID {
-		return nil
+		return todo, list, nil
 	}
-	return foreignListError(todo.ID, strconv.FormatInt(todo.Bucket.ID, 10), strconv.FormatInt(list.ID, 10), strconv.FormatInt(list.Bucket.ID, 10))
+	return nil, nil, foreignListError(todo.ID, strconv.FormatInt(todo.Bucket.ID, 10), strconv.FormatInt(list.ID, 10), strconv.FormatInt(list.Bucket.ID, 10))
 }
 
 func foreignListError(todoID int64, todoProjectID, listID, listProjectID string) error {

@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -184,10 +185,30 @@ func refuseShowingClients(list, dest *basecamp.Todolist, what string, allowed bo
 	if allowed || !showsClients(list, dest) {
 		return nil
 	}
+	return hiddenFromClientsError(list.ID, list.Name, dest, what+" and everything in it")
+}
+
+// hiddenFromClientsError refuses to put something hidden from clients in dest,
+// which they can see. what names what would be shown to them.
+func hiddenFromClientsError(id int64, name string, dest *basecamp.Todolist, what string) error {
 	return output.ErrUsageHint(
-		fmt.Sprintf("%d (%s) is hidden from clients, and %d (%s) is visible to them, so %s and everything in it would be too", list.ID, list.Name, dest.ID, dest.Name, what),
+		fmt.Sprintf("%d (%s) is hidden from clients, and %d (%s) is visible to them, so %s would be too", id, name, dest.ID, dest.Name, what),
 		"Pick a list hidden from clients. Pass --visible-to-clients only once the person you work for has agreed that clients may see it",
 	)
+}
+
+// clientsSee reports whether clients can see what is in a to-do list or group.
+// A group follows its list, and Basecamp updates it a moment after the list, so
+// a group's list answers for it.
+func clientsSee(ctx context.Context, app *appctx.App, list *basecamp.Todolist) (bool, error) {
+	if !isTodolistGroup(list) {
+		return list.VisibleToClients, nil
+	}
+	home, err := app.Account().Todolists().Get(ctx, list.Parent.ID)
+	if err != nil {
+		return false, convertSDKError(err)
+	}
+	return home.VisibleToClients, nil
 }
 
 // todolistNesting moves one to-do list or group to another parent within its

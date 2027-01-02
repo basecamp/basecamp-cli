@@ -72,6 +72,10 @@ func (s *nestingServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(s.status)
 		return
 	}
+	if r.Method == http.MethodDelete { // ungrouping
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	var sent struct {
 		ParentID int `json:"parent_id"`
 	}
