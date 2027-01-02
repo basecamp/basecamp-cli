@@ -46,6 +46,7 @@ type mockTodoFilingTransport struct {
 	drop          map[string]bool
 	stuck         map[string]bool
 	unreadable    map[string]bool
+	visible       []int // to-do lists that clients can see
 
 	mu       sync.Mutex
 	requests []string
@@ -61,6 +62,9 @@ func (m *mockTodoFilingTransport) RoundTrip(req *http.Request) (*http.Response, 
 	path := strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/99999"), ".json")
 	m.requests = append(m.requests, req.Method+" "+path)
 	respond := func(status int, body string) (*http.Response, error) {
+		for _, id := range m.visible {
+			body = strings.ReplaceAll(body, fmt.Sprintf(`{"id":%d,"name"`, id), fmt.Sprintf(`{"id":%d,"visible_to_clients":true,"name"`, id))
+		}
 		header := make(http.Header)
 		header.Set("Content-Type", "application/json")
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: header}, nil
@@ -148,9 +152,9 @@ func (m *mockTodoFilingTransport) RoundTrip(req *http.Request) (*http.Response, 
 	case "/todosets/300", "/todosets/900", "/todosets/950", "/todosets/700":
 		bucket := map[string]int{"300": 123, "900": 999, "950": 999, "700": 777}[parts[1]]
 		return respond(200, fmt.Sprintf(`{"id":%s,"title":"To-dos","bucket":{"id":%d,"name":%q}}`, parts[1], bucket, filingProjectNames[bucket]))
-	case "/todolists/310":
+	case "/todolists/310", "/recordings/310":
 		return respond(200, filingListJSON(310, "Backlog", 123, "Todoset", 300))
-	case "/todolists/311":
+	case "/todolists/311", "/recordings/311":
 		return respond(200, filingListJSON(311, "Ideas", 123, "Todolist", 310))
 	case "/todolists/901":
 		return respond(200, filingListJSON(901, "Launch", 999, "Todoset", 900))

@@ -36,6 +36,9 @@ type recordingFiling struct {
 	parentID        int64
 	toProjectID     int64
 	includeComments bool
+	// exposes is set when a recording hidden from clients lands where they can
+	// see it.
+	exposes bool
 
 	// destination describes where it goes for errors: "card table 900 (Ideas)".
 	destination string
@@ -62,6 +65,8 @@ type filedRecording struct {
 	bucket      *basecamp.Bucket
 	parent      *basecamp.Parent
 	breadcrumbs []output.Breadcrumb
+	// note ends the summary, when there is more to say than where it landed.
+	note string
 }
 
 // filingOutcome is how far a filing got, which decides whether running it
@@ -86,8 +91,23 @@ const (
 // before the command resolved its account, as newFollowUpScope requires.
 func runFiling(cmd *cobra.Command, app *appctx.App, scope followUpScope, f recordingFiling) error {
 	f.scope = scope.args(app.Config.AccountID)
-	filed, _, err := fileRecording(cmd.Context(), app, f)
+	filed, outcome, err := fileRecording(cmd.Context(), app, f)
 	if err != nil {
+		if f.exposes && outcome != filingRefused {
+			unsure := *output.AsError(err)
+			what := "it"
+			if f.kind == basecamp.FilingCopy {
+				what = "the copy"
+			}
+			exposure := fmt.Sprintf("Clients may be able to see %s now.", what)
+			if unsure.Code == output.CodeAuth {
+				// Kept in front: the login advice replaces only its own start.
+				unsure.Hint = strings.TrimSpace(unsure.Hint + " " + exposure)
+			} else {
+				unsure.Hint = strings.TrimSpace(exposure + " " + unsure.Hint)
+			}
+			return &unsure
+		}
 		return err
 	}
 	_, _, past := f.verbs()
@@ -240,7 +260,7 @@ func textCause(err error) error {
 // filedOK outputs a recording that a move, copy or teleport made, with a
 // summary naming the one it came from and where it landed.
 func filedOK(app *appctx.App, noun, past string, sourceID int64, filed filedRecording) error {
-	summary := fmt.Sprintf("%s %s #%d to %s as %s #%d", past, noun, sourceID, filed.place(), noun, filed.id)
+	summary := fmt.Sprintf("%s %s #%d to %s as %s #%d", past, noun, sourceID, filed.place(), noun, filed.id) + filed.note
 	return app.OK(filed.result, output.WithSummary(summary), output.WithBreadcrumbs(filed.breadcrumbs...))
 }
 

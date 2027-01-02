@@ -366,6 +366,10 @@ within its list (1 = top).
   basecamp todolistgroups move 456 --to-list https://3.basecamp.com/0000001/buckets/2/todolists/321
   basecamp todolistgroups position 456 --position 1
 
+A group takes on its list's visibility to clients. A group hidden from clients
+is therefore refused when the list it goes into is visible to them, unless you
+pass --visible-to-clients.
+
 Given a top-level to-do list instead, it moves the list into a project's
 To-dos (--to-project, --to-todoset), as todolists move does.`,
 		Args: cobra.ExactArgs(1),
@@ -379,6 +383,9 @@ To-dos (--to-project, --to-todoset), as todolists move does.`,
 					return err
 				}
 				return fileTodolist(cmd, basecamp.FilingMove, args[0], *project, dest, false)
+			}
+			if err := rejectVisibilityWithReposition(cmd); err != nil {
+				return err
 			}
 			if position == 0 {
 				return output.ErrUsage("--position is required (1-based)")

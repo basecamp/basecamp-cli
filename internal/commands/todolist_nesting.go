@@ -83,11 +83,8 @@ doesn't tell the CLI that a list has one, so check first.`,
 			if err := n.checkGroupDestination(dest); err != nil {
 				return err
 			}
-			if dest.VisibleToClients && !list.VisibleToClients && !visibleToClients {
-				return output.ErrUsageHint(
-					fmt.Sprintf("%d (%s) is hidden from clients, and %d (%s) is visible to them, so the group and everything in it would be too", list.ID, list.Name, dest.ID, dest.Name),
-					"Pick a list hidden from clients. Pass --visible-to-clients only once the person you work for has agreed that clients may see it",
-				)
+			if err := refuseShowingClients(list, dest, "the group", visibleToClients); err != nil {
+				return err
 			}
 			if position == 0 {
 				position = math.MaxInt32 // the end, where Basecamp adds a new group
@@ -102,7 +99,7 @@ doesn't tell the CLI that a list has one, so check first.`,
 				}
 				return err
 			}
-			n.exposes = dest.VisibleToClients && !list.VisibleToClients
+			n.exposes = showsClients(list, dest)
 			return n.finish(cmd, dest.ID,
 				fmt.Sprintf("Turned to-do list #%d into a group in %s (#%d)", list.ID, dest.Name, dest.ID),
 				output.Breadcrumb{Action: "undo", Cmd: fmt.Sprintf("basecamp todolistgroups to-list %d", list.ID), Description: "Turn it back into a list"},
@@ -172,6 +169,25 @@ list instead, use: basecamp todolistgroups ungroup`,
 	cmd.Flags().IntVar(&position, "position", 1, "Position among the project's to-do lists, 1-based (1 = top)")
 
 	return guardFilingFlags(cmd)
+}
+
+// showsClients reports whether putting list in dest makes it visible to
+// clients when it was hidden: a group takes on its list's visibility.
+func showsClients(list, dest *basecamp.Todolist) bool {
+	return dest.VisibleToClients && !list.VisibleToClients
+}
+
+// refuseShowingClients refuses to put a list or group hidden from clients in a
+// list they can see, which Basecamp does without asking, unless allowed. what
+// names the group that lands there.
+func refuseShowingClients(list, dest *basecamp.Todolist, what string, allowed bool) error {
+	if allowed || !showsClients(list, dest) {
+		return nil
+	}
+	return output.ErrUsageHint(
+		fmt.Sprintf("%d (%s) is hidden from clients, and %d (%s) is visible to them, so %s and everything in it would be too", list.ID, list.Name, dest.ID, dest.Name, what),
+		"Pick a list hidden from clients. Pass --visible-to-clients only once the person you work for has agreed that clients may see it",
+	)
 }
 
 // todolistNesting moves one to-do list or group to another parent within its
