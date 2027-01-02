@@ -215,8 +215,12 @@ func openLedger(ctx context.Context, path string, owner bool) (*Ledger, error) {
 	return l, nil
 }
 
-// retryBusy retries fn while SQLite reports the database busy, for up to five
-// seconds.
+// busyRetryLimit is how long retryBusy keeps trying. A variable so that a test
+// of who gets the ledger does not also time how fast the machine is.
+var busyRetryLimit = 5 * time.Second
+
+// retryBusy retries fn while SQLite reports the database busy, for up to
+// busyRetryLimit.
 //
 // The busy timeout covers ordinary contention, but not all of it: switching a
 // fresh database into WAL mode takes a lock the busy handler is not consulted
@@ -224,7 +228,7 @@ func openLedger(ctx context.Context, path string, owner bool) (*Ledger, error) {
 // starting connector — can get SQLITE_BUSY immediately. The migration is
 // idempotent, so trying again is safe.
 func retryBusy(fn func() error) error {
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(busyRetryLimit)
 	for {
 		err := fn()
 		if err == nil || !isBusy(err) || time.Now().After(deadline) {
