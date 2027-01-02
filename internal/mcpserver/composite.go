@@ -138,7 +138,8 @@ func recordingsDomain() *catalog.Domain {
 
 // installComposites adds the composite surface to a loaded catalog: the
 // recordings domain, which takes over the model's move, copy and filing
-// operations, and the mentions parameter on messages.create_comment.
+// operations, the mentions parameter on messages.create_comment, and
+// allow_visible_to_clients on the to-do moves (see client_visibility.go).
 // It runs after rescopeToAccount, which walks model paths the composite
 // operations deliberately do not have.
 func installComposites(cat *catalog.Catalog) error {
@@ -152,6 +153,9 @@ func installComposites(cat *catalog.Catalog) error {
 		return err
 	}
 	cat.Domains = append(cat.Domains, recordings)
+	if err := installAllowClientsParam(cat); err != nil {
+		return err
+	}
 	return installMentionsParam(cat)
 }
 

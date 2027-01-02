@@ -30,6 +30,7 @@ const (
 	fakeProjectID  = 77
 	fakeFilingID   = 9
 	fakeListID     = 600
+	fakeHomeID     = 55
 	fakeQuestionID = 778
 )
 
@@ -52,6 +53,8 @@ type fakeBasecamp struct {
 	unreadable map[string]int
 	// listsIn overrides lists for the To-dos tool with that id.
 	listsIn map[string][]basecamp.Todolist
+	// visibility says whether clients see the to-do list with that id.
+	visibility map[int]bool
 	// start answers the POST that starts the filing; nil starts it.
 	start http.HandlerFunc
 	// statuses are what GetFiling reports, one per poll, the last repeated.
@@ -102,6 +105,13 @@ func (f *fakeBasecamp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.json(w, http.StatusOK, []map[string]any{{"id": fakeQuestionID, "type": "Question", "title": "Only question"}})
 	case r.Method == http.MethodGet && trailingID.MatchString(path):
 		id, _ := strconv.Atoi(trailingID.FindStringSubmatch(path)[1])
+		if list, ok := f.visibility[id]; ok || id == fakeListID || id == fakeHomeID {
+			f.json(w, http.StatusOK, map[string]any{
+				"id": id, "type": "Todolist", "title": "List", "visible_to_clients": list,
+				"parent": map[string]any{"id": 506, "type": "Todoset", "title": "To-dos"},
+			})
+			return
+		}
 		if id != fakeSourceID && id != fakeNewID {
 			f.t.Errorf("unexpected read: %s", path)
 			w.WriteHeader(http.StatusNotFound)
@@ -123,7 +133,7 @@ func (f *fakeBasecamp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"id":     id,
 			"type":   f.recordType,
 			"title":  "Thing",
-			"parent": map[string]any{"id": 55, "type": f.parentType, "title": "Old home"},
+			"parent": map[string]any{"id": fakeHomeID, "type": f.parentType, "title": "Old home"},
 			"bucket": map[string]any{"id": fakeProjectID, "name": "Dest", "type": "Project"},
 		})
 	default:
