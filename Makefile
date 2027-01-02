@@ -133,8 +133,11 @@ qa-report:
 
 # Run tests with race detector
 .PHONY: race-test
+# -timeout is per package, and Go's default 10 minutes is less than
+# internal/connector takes under -race on a busy machine. Keep it in step with
+# the release gate in .github/workflows/release.yml.
 race-test: check-toolchain
-	BASECAMP_NO_KEYRING=1 $(GOTEST) $(BUILD_TAGS) -race -count=1 ./...
+	BASECAMP_NO_KEYRING=1 $(GOTEST) $(BUILD_TAGS) -race -count=1 -timeout 30m ./...
 
 # Run tests with coverage
 .PHONY: test-coverage

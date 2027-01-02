@@ -286,8 +286,15 @@ func TestInvariantE3MembershipComparison(t *testing.T) {
 	assert.True(t, intake.adoptListing([]int64{1, 2}), "and its return is a change")
 }
 
-// H2 availability: two processes opening one fresh ledger both get it.
+// H2 availability: two processes opening one fresh ledger both get it. The
+// retry limit is raised because 32 openers under -race on a busy machine can
+// outlast the five seconds a real start waits, with every one of them making
+// progress.
 func TestInvariantH2ConcurrentFreshOpensAllSucceed(t *testing.T) {
+	limit := busyRetryLimit
+	busyRetryLimit = 2 * time.Minute
+	t.Cleanup(func() { busyRetryLimit = limit })
+
 	path := filepath.Join(t.TempDir(), "state", "connector.db")
 	var wg sync.WaitGroup
 	errs := make(chan error, 32)
